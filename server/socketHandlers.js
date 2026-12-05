@@ -1,205 +1,405 @@
 const roomManager = require('./roomManager');
 
+let registeredIo = null;
+
 function broadcastRoomState(io, room) {
   if (!room) return;
   room.players.forEach(player => {
+    if (!player.isConnected) return;
     const clientState = roomManager.getClientState(room, player.id);
     io.to(player.id).emit('room_state', clientState);
   });
 }
 
+function parsePayload(payload, callback) {
+  const data = payload && typeof payload === 'object' && !Array.isArray(payload) ? payload : {};
+  const cb = typeof payload === 'function' ? payload : callback;
+  return { data, cb };
+}
+
 function registerSocketHandlers(io, socket) {
+  if (registeredIo !== io) {
+    registeredIo = io;
+    roomManager.setOnRoomUpdated((room) => broadcastRoomState(io, room));
+  }
+
   // 1. Create Room
-  socket.on('create_room', ({ playerName, avatar }, callback) => {
+  socket.on('create_room', (payload, callback) => {
+    const { data, cb } = parsePayload(payload, callback);
     try {
-      const room = roomManager.createRoom(socket.id, playerName, avatar);
+      const prevCode = roomManager.socketToRoom.get(socket.id);
+      if (prevCode) {
+        socket.leave(`room_${prevCode}`);
+        const prevRes = roomManager.leaveRoom(socket.id, { explicit: true });
+        if (prevRes && prevRes.room && !prevRes.deleted) {
+          broadcastRoomState(io, prevRes.room);
+        }
+      }
+
+      const room = roomManager.createRoom(socket.id, data.playerName, data.avatar);
       socket.join(`room_${room.code}`);
       const clientState = roomManager.getClientState(room, socket.id);
-      if (typeof callback === 'function') {
-        callback({ success: true, roomCode: room.code, state: clientState });
+      const reconnectToken = room.players[0]?.reconnectToken;
+      if (typeof cb === 'function') {
+        cb({ success: true, roomCode: room.code, reconnectToken, state: clientState });
       }
       broadcastRoomState(io, room);
     } catch (err) {
-      if (typeof callback === 'function') callback({ error: err.message });
+      if (typeof cb === 'function') cb({ error: err.message });
     }
   });
 
   // 2. Join Room
-  socket.on('join_room', ({ roomCode, playerName, avatar }, callback) => {
+  socket.on('join_room', (payload, callback) => {
+    const { data, cb } = parsePayload(payload, callback);
     try {
-      const res = roomManager.joinRoom(roomCode, socket.id, playerName, avatar);
+      const prevCode = roomManager.socketToRoom.get(socket.id);
+      const res = roomManager.joinRoom(
+        data.roomCode,
+        socket.id,
+        data.playerName,
+        data.avatar,
+        data.reconnectToken
+      );
       if (res.error) {
-        if (typeof callback === 'function') callback({ error: res.error });
+        if (typeof cb === 'function') cb({ error: res.error });
         return;
+      }
+
+      if (prevCode && prevCode !== res.room.code) {
+        socket.leave(`room_${prevCode}`);
+        const prevRoom = roomManager.rooms.get(prevCode);
+        if (prevRoom) {
+          broadcastRoomState(io, prevRoom);
+        }
+      }
+
+      if (res.replacedSocketId) {
+        const oldSocket = io.sockets.sockets.get(res.replacedSocketId);
+        if (oldSocket) {
+          oldSocket.leave(`room_${res.room.code}`);
+          oldSocket.disconnect(true);
+        }
       }
 
       socket.join(`room_${res.room.code}`);
       const clientState = roomManager.getClientState(res.room, socket.id);
-      if (typeof callback === 'function') {
-        callback({ success: true, roomCode: res.room.code, state: clientState, reconnected: res.reconnected });
+      if (typeof cb === 'function') {
+        cb({
+          success: true,
+          roomCode: res.room.code,
+          reconnectToken: res.reconnectToken,
+          state: clientState,
+          reconnected: res.reconnected
+        });
       }
       broadcastRoomState(io, res.room);
     } catch (err) {
-      if (typeof callback === 'function') callback({ error: err.message });
+      if (typeof cb === 'function') cb({ error: err.message });
     }
   });
 
   // 3. Update Settings (Host only)
-  socket.on('update_settings', ({ newSettings }, callback) => {
-    const roomCode = roomManager.socketToRoom.get(socket.id);
-    if (!roomCode) return;
+  socket.on('update_settings', (payload, callback) => {
+    const { data, cb } = parsePayload(payload, callback);
+    try {
+      const roomCode = roomManager.socketToRoom.get(socket.id);
+      if (!roomCode) {
+        if (typeof cb === 'function') cb({ error: 'Not in a room' });
+        return;
+      }
 
-    const res = roomManager.updateSettings(roomCode, socket.id, newSettings);
-    if (res.error) {
-      if (typeof callback === 'function') callback({ error: res.error });
-      return;
+      const res = roomManager.updateSettings(roomCode, socket.id, data.newSettings);
+      if (res.error) {
+        if (typeof cb === 'function') cb({ error: res.error });
+        return;
+      }
+      broadcastRoomState(io, res.room);
+      if (typeof cb === 'function') cb({ success: true });
+    } catch (err) {
+      if (typeof cb === 'function') cb({ error: err.message });
     }
-    broadcastRoomState(io, res.room);
-    if (typeof callback === 'function') callback({ success: true });
   });
 
   // 4. Start Game (Host only)
-  socket.on('start_game', (_, callback) => {
-    const roomCode = roomManager.socketToRoom.get(socket.id);
-    if (!roomCode) return;
+  socket.on('start_game', (payload, callback) => {
+    const { cb } = parsePayload(payload, callback);
+    try {
+      const roomCode = roomManager.socketToRoom.get(socket.id);
+      if (!roomCode) {
+        if (typeof cb === 'function') cb({ error: 'Not in a room' });
+        return;
+      }
 
-    const res = roomManager.startGame(roomCode, socket.id);
-    if (res.error) {
-      if (typeof callback === 'function') callback({ error: res.error });
-      return;
+      const res = roomManager.startGame(roomCode, socket.id);
+      if (res.error) {
+        if (typeof cb === 'function') cb({ error: res.error });
+        return;
+      }
+      broadcastRoomState(io, res.room);
+      if (typeof cb === 'function') cb({ success: true });
+    } catch (err) {
+      if (typeof cb === 'function') cb({ error: err.message });
     }
-    broadcastRoomState(io, res.room);
-    if (typeof callback === 'function') callback({ success: true });
   });
 
   // 5. Player Ready (viewed role)
-  socket.on('player_ready', () => {
-    const roomCode = roomManager.socketToRoom.get(socket.id);
-    if (!roomCode) return;
+  socket.on('player_ready', (payload, callback) => {
+    const { cb } = parsePayload(payload, callback);
+    try {
+      const roomCode = roomManager.socketToRoom.get(socket.id);
+      if (!roomCode) {
+        if (typeof cb === 'function') cb({ error: 'Not in a room' });
+        return;
+      }
 
-    const room = roomManager.playerReady(roomCode, socket.id);
-    if (room) {
-      broadcastRoomState(io, room);
+      const room = roomManager.playerReady(roomCode, socket.id);
+      if (room) {
+        broadcastRoomState(io, room);
+        if (typeof cb === 'function') cb({ success: true });
+      } else if (typeof cb === 'function') {
+        cb({ error: 'Cannot mark ready right now' });
+      }
+    } catch (err) {
+      if (typeof cb === 'function') cb({ error: err.message });
     }
   });
 
   // 5b. Submit Answer (Question Imposter Mode)
-  socket.on('submit_answer', ({ answer }, callback) => {
-    const roomCode = roomManager.socketToRoom.get(socket.id);
-    if (!roomCode) return;
+  socket.on('submit_answer', (payload, callback) => {
+    const { data, cb } = parsePayload(payload, callback);
+    try {
+      const roomCode = roomManager.socketToRoom.get(socket.id);
+      if (!roomCode) {
+        if (typeof cb === 'function') cb({ error: 'Not in a room' });
+        return;
+      }
 
-    const res = roomManager.submitAnswer(roomCode, socket.id, answer);
-    if (res.error) {
-      if (typeof callback === 'function') callback({ error: res.error });
-      return;
+      const res = roomManager.submitAnswer(roomCode, socket.id, data.answer);
+      if (res.error) {
+        if (typeof cb === 'function') cb({ error: res.error });
+        return;
+      }
+
+      broadcastRoomState(io, res.room);
+      if (typeof cb === 'function') cb({ success: true });
+    } catch (err) {
+      if (typeof cb === 'function') cb({ error: err.message });
     }
-
-    broadcastRoomState(io, res.room);
-    if (typeof callback === 'function') callback({ success: true });
   });
 
   // 5c. Add Custom Question Pair
-  socket.on('add_custom_question', ({ normalQuestion, imposterQuestion }, callback) => {
-    const roomCode = roomManager.socketToRoom.get(socket.id);
-    if (!roomCode) return;
+  socket.on('add_custom_question', (payload, callback) => {
+    const { data, cb } = parsePayload(payload, callback);
+    try {
+      const roomCode = roomManager.socketToRoom.get(socket.id);
+      if (!roomCode) {
+        if (typeof cb === 'function') cb({ error: 'Not in a room' });
+        return;
+      }
 
-    const res = roomManager.addCustomQuestion(roomCode, socket.id, { normalQuestion, imposterQuestion });
-    if (res.error) {
-      if (typeof callback === 'function') callback({ error: res.error });
-      return;
+      const res = roomManager.addCustomQuestion(roomCode, socket.id, {
+        normalQuestion: data.normalQuestion,
+        imposterQuestion: data.imposterQuestion
+      });
+      if (res.error) {
+        if (typeof cb === 'function') cb({ error: res.error });
+        return;
+      }
+
+      broadcastRoomState(io, res.room);
+      if (typeof cb === 'function') cb({ success: true, customPair: res.customPair });
+    } catch (err) {
+      if (typeof cb === 'function') cb({ error: err.message });
     }
-
-    broadcastRoomState(io, res.room);
-    if (typeof callback === 'function') callback({ success: true, customPair: res.customPair });
   });
 
   // 5d. Remove Custom Question Pair
-  socket.on('remove_custom_question', ({ questionId }, callback) => {
-    const roomCode = roomManager.socketToRoom.get(socket.id);
-    if (!roomCode) return;
+  socket.on('remove_custom_question', (payload, callback) => {
+    const { data, cb } = parsePayload(payload, callback);
+    try {
+      const roomCode = roomManager.socketToRoom.get(socket.id);
+      if (!roomCode) {
+        if (typeof cb === 'function') cb({ error: 'Not in a room' });
+        return;
+      }
 
-    const res = roomManager.removeCustomQuestion(roomCode, socket.id, questionId);
-    if (res.error) {
-      if (typeof callback === 'function') callback({ error: res.error });
-      return;
+      const res = roomManager.removeCustomQuestion(roomCode, socket.id, data.questionId);
+      if (res.error) {
+        if (typeof cb === 'function') cb({ error: res.error });
+        return;
+      }
+
+      broadcastRoomState(io, res.room);
+      if (typeof cb === 'function') cb({ success: true });
+    } catch (err) {
+      if (typeof cb === 'function') cb({ error: err.message });
     }
-
-    broadcastRoomState(io, res.room);
-    if (typeof callback === 'function') callback({ success: true });
   });
 
   // 6. Next Clue / Clues Done
-  socket.on('next_clue', () => {
-    const roomCode = roomManager.socketToRoom.get(socket.id);
-    if (!roomCode) return;
+  socket.on('next_clue', (payload, callback) => {
+    const { cb } = parsePayload(payload, callback);
+    try {
+      const roomCode = roomManager.socketToRoom.get(socket.id);
+      if (!roomCode) {
+        if (typeof cb === 'function') cb({ error: 'Not in a room' });
+        return;
+      }
 
-    const room = roomManager.nextClue(roomCode, socket.id);
-    if (room) {
-      broadcastRoomState(io, room);
+      const room = roomManager.nextClue(roomCode, socket.id);
+      if (room) {
+        broadcastRoomState(io, room);
+        if (typeof cb === 'function') cb({ success: true });
+      } else if (typeof cb === 'function') {
+        cb({ error: 'Cannot advance clue right now' });
+      }
+    } catch (err) {
+      if (typeof cb === 'function') cb({ error: err.message });
     }
   });
 
   // 7. Start Voting
-  socket.on('start_voting', () => {
-    const roomCode = roomManager.socketToRoom.get(socket.id);
-    if (!roomCode) return;
+  socket.on('start_voting', (payload, callback) => {
+    const { cb } = parsePayload(payload, callback);
+    try {
+      const roomCode = roomManager.socketToRoom.get(socket.id);
+      if (!roomCode) {
+        if (typeof cb === 'function') cb({ error: 'Not in a room' });
+        return;
+      }
 
-    const room = roomManager.startVoting(roomCode, socket.id);
-    if (room) {
-      broadcastRoomState(io, room);
+      const room = roomManager.startVoting(roomCode, socket.id);
+      if (room) {
+        broadcastRoomState(io, room);
+        if (typeof cb === 'function') cb({ success: true });
+      } else if (typeof cb === 'function') {
+        cb({ error: 'Cannot start voting right now' });
+      }
+    } catch (err) {
+      if (typeof cb === 'function') cb({ error: err.message });
     }
   });
 
   // 8. Submit Vote (Supports 1 or 2 suspect IDs)
-  socket.on('submit_vote', ({ targetIds }, callback) => {
-    const roomCode = roomManager.socketToRoom.get(socket.id);
-    if (!roomCode) return;
+  socket.on('submit_vote', (payload, callback) => {
+    const { data, cb } = parsePayload(payload, callback);
+    try {
+      const roomCode = roomManager.socketToRoom.get(socket.id);
+      if (!roomCode) {
+        if (typeof cb === 'function') cb({ error: 'Not in a room' });
+        return;
+      }
 
-    const res = roomManager.submitVote(roomCode, socket.id, targetIds);
-    if (res.error) {
-      if (typeof callback === 'function') callback({ error: res.error });
-      return;
+      const res = roomManager.submitVote(roomCode, socket.id, data.targetIds);
+      if (res.error) {
+        if (typeof cb === 'function') cb({ error: res.error });
+        return;
+      }
+
+      broadcastRoomState(io, res.room);
+      if (typeof cb === 'function') cb({ success: true });
+    } catch (err) {
+      if (typeof cb === 'function') cb({ error: err.message });
     }
-
-    broadcastRoomState(io, res.room);
-    if (typeof callback === 'function') callback({ success: true });
   });
 
   // 9. Imposter Word Guess
-  socket.on('submit_imposter_guess', ({ guessedWord }, callback) => {
-    const roomCode = roomManager.socketToRoom.get(socket.id);
-    if (!roomCode) return;
+  socket.on('submit_imposter_guess', (payload, callback) => {
+    const { data, cb } = parsePayload(payload, callback);
+    try {
+      const roomCode = roomManager.socketToRoom.get(socket.id);
+      if (!roomCode) {
+        if (typeof cb === 'function') cb({ error: 'Not in a room' });
+        return;
+      }
 
-    const res = roomManager.submitImposterGuess(roomCode, socket.id, guessedWord);
-    if (res.error) {
-      if (typeof callback === 'function') callback({ error: res.error });
-      return;
+      const res = roomManager.submitImposterGuess(roomCode, socket.id, data.guessedWord);
+      if (res.error) {
+        if (typeof cb === 'function') cb({ error: res.error });
+        return;
+      }
+
+      broadcastRoomState(io, res.room);
+      if (typeof cb === 'function') cb({ success: true, isCorrect: res.isCorrect });
+    } catch (err) {
+      if (typeof cb === 'function') cb({ error: err.message });
     }
+  });
 
-    broadcastRoomState(io, res.room);
-    if (typeof callback === 'function') callback({ success: true, isCorrect: res.isCorrect });
+  // 9b. Skip Disconnected Imposter Guess (Host only)
+  socket.on('skip_imposter_guess', (payload, callback) => {
+    const { cb } = parsePayload(payload, callback);
+    try {
+      const roomCode = roomManager.socketToRoom.get(socket.id);
+      if (!roomCode) {
+        if (typeof cb === 'function') cb({ error: 'Not in a room' });
+        return;
+      }
+
+      const res = roomManager.skipImposterGuess(roomCode, socket.id);
+      if (res.error) {
+        if (typeof cb === 'function') cb({ error: res.error });
+        return;
+      }
+
+      broadcastRoomState(io, res.room);
+      if (typeof cb === 'function') cb({ success: true });
+    } catch (err) {
+      if (typeof cb === 'function') cb({ error: err.message });
+    }
   });
 
   // 10. Play Again (Host only)
-  socket.on('play_again', (_, callback) => {
-    const roomCode = roomManager.socketToRoom.get(socket.id);
-    if (!roomCode) return;
+  socket.on('play_again', (payload, callback) => {
+    const { cb } = parsePayload(payload, callback);
+    try {
+      const roomCode = roomManager.socketToRoom.get(socket.id);
+      if (!roomCode) {
+        if (typeof cb === 'function') cb({ error: 'Not in a room' });
+        return;
+      }
 
-    const res = roomManager.playAgain(roomCode, socket.id);
-    if (res.error) {
-      if (typeof callback === 'function') callback({ error: res.error });
-      return;
+      const res = roomManager.playAgain(roomCode, socket.id);
+      if (res.error) {
+        if (typeof cb === 'function') cb({ error: res.error });
+        return;
+      }
+
+      broadcastRoomState(io, res.room);
+      if (typeof cb === 'function') cb({ success: true });
+    } catch (err) {
+      if (typeof cb === 'function') cb({ error: err.message });
     }
+  });
 
-    broadcastRoomState(io, res.room);
-    if (typeof callback === 'function') callback({ success: true });
+  // 10b. Leave Room explicitly
+  socket.on('leave_room', (payload, callback) => {
+    const { cb } = parsePayload(payload, callback);
+    try {
+      const roomCode = roomManager.socketToRoom.get(socket.id);
+      if (roomCode) {
+        socket.leave(`room_${roomCode}`);
+      }
+      const res = roomManager.leaveRoom(socket.id, { explicit: true });
+      if (res && res.room && !res.deleted) {
+        broadcastRoomState(io, res.room);
+      }
+      if (typeof cb === 'function') cb({ success: true });
+    } catch (err) {
+      if (typeof cb === 'function') cb({ error: err.message });
+    }
   });
 
   // 11. Disconnect
   socket.on('disconnect', () => {
-    const res = roomManager.leaveRoom(socket.id);
-    if (res && res.room && !res.deleted) {
-      broadcastRoomState(io, res.room);
+    try {
+      const res = roomManager.leaveRoom(socket.id);
+      if (res && res.room && !res.deleted) {
+        broadcastRoomState(io, res.room);
+      }
+    } catch (err) {
+      console.error('Error during disconnect cleanup:', err.message);
     }
   });
 }

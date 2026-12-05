@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const { getLocalIpAddress } = require('./networkUtils');
 
 // Load curated words & questions
@@ -12,7 +13,8 @@ const questionsData = JSON.parse(
 const questionCategories = Array.from(new Set(questionsData.map(q => q.category)));
 
 // Path to persistent custom questions storage
-const CUSTOM_QUESTIONS_PATH = path.join(__dirname, 'custom_questions.json');
+const CUSTOM_QUESTIONS_PATH =
+  process.env.CUSTOM_QUESTIONS_PATH || path.join(__dirname, 'custom_questions.json');
 
 function loadCustomQuestions() {
   try {
@@ -39,7 +41,158 @@ class RoomManager {
   constructor() {
     this.rooms = new Map(); // roomCode -> roomData
     this.socketToRoom = new Map(); // socketId -> roomCode
+    this.roomCleanupTimers = new Map(); // roomCode -> Timeout
+    this.lobbyDisconnectTimers = new Map(); // `${roomCode}:${lowerName}` -> Timeout
+    this.onRoomUpdated = null;
+    this.lobbyGraceMs = 30000;
+    this.roomCleanupMs = 5 * 60 * 1000;
     this.persistentCustomQuestions = loadCustomQuestions();
+  }
+
+  setOnRoomUpdated(fn) {
+    this.onRoomUpdated = typeof fn === 'function' ? fn : null;
+  }
+
+  generateReconnectToken() {
+    return crypto.randomBytes(16).toString('hex');
+  }
+
+  clearRoomLobbyTimers(code) {
+    const prefix = `${code}:`;
+    for (const [key, timer] of this.lobbyDisconnectTimers.entries()) {
+      if (key.startsWith(prefix)) {
+        clearTimeout(timer);
+        this.lobbyDisconnectTimers.delete(key);
+      }
+    }
+  }
+
+  scheduleRoomCleanup(code, delayMs = this.roomCleanupMs) {
+    this.cancelRoomCleanup(code);
+    const timer = setTimeout(() => {
+      this.roomCleanupTimers.delete(code);
+      const room = this.rooms.get(code);
+      if (room && !room.players.some(p => p.isConnected)) {
+        this.clearRoomLobbyTimers(code);
+        this.rooms.delete(code);
+      }
+    }, delayMs);
+    if (timer.unref) timer.unref();
+    this.roomCleanupTimers.set(code, timer);
+  }
+
+  cancelRoomCleanup(code) {
+    const existing = this.roomCleanupTimers.get(code);
+    if (existing) {
+      clearTimeout(existing);
+      this.roomCleanupTimers.delete(code);
+    }
+  }
+
+  clearLobbyDisconnectTimer(key) {
+    const existing = this.lobbyDisconnectTimers.get(key);
+    if (existing) {
+      clearTimeout(existing);
+      this.lobbyDisconnectTimers.delete(key);
+    }
+  }
+
+  migratePlayerId(room, oldId, newId) {
+    if (!oldId || !newId || oldId === newId) return;
+
+    if (!room.idAliases) room.idAliases = {};
+    for (const key of Object.keys(room.idAliases)) {
+      if (room.idAliases[key] === oldId) {
+        room.idAliases[key] = newId;
+      }
+    }
+    room.idAliases[oldId] = newId;
+
+    const targetPlayer = room.players.find(p => p.id === oldId);
+    if (targetPlayer) {
+      targetPlayer.id = newId;
+    }
+
+    if (room.hostId === oldId) {
+      room.hostId = newId;
+    }
+
+    room.imposterIds = room.imposterIds.map(id => (id === oldId ? newId : id));
+    room.clueOrder = room.clueOrder.map(id => (id === oldId ? newId : id));
+
+    if (room.readyPlayers && room.readyPlayers.has(oldId)) {
+      room.readyPlayers.delete(oldId);
+      room.readyPlayers.add(newId);
+    }
+
+    if (Object.prototype.hasOwnProperty.call(room.answers, oldId)) {
+      room.answers[newId] = room.answers[oldId];
+      delete room.answers[oldId];
+    }
+
+    if (Object.prototype.hasOwnProperty.call(room.votes, oldId)) {
+      room.votes[newId] = room.votes[oldId];
+      delete room.votes[oldId];
+    }
+    for (const voterId of Object.keys(room.votes)) {
+      room.votes[voterId] = room.votes[voterId].map(tid => (tid === oldId ? newId : tid));
+    }
+
+    if (room.voteResults) {
+      if (Array.isArray(room.voteResults.accusedIds)) {
+        room.voteResults.accusedIds = room.voteResults.accusedIds.map(id =>
+          id === oldId ? newId : id
+        );
+      }
+      if (Array.isArray(room.voteResults.tiedIds)) {
+        room.voteResults.tiedIds = room.voteResults.tiedIds.map(id =>
+          id === oldId ? newId : id
+        );
+      }
+      if (
+        room.voteResults.voteCounts &&
+        Object.prototype.hasOwnProperty.call(room.voteResults.voteCounts, oldId)
+      ) {
+        room.voteResults.voteCounts[newId] = room.voteResults.voteCounts[oldId];
+        delete room.voteResults.voteCounts[oldId];
+      }
+    }
+
+    if (Array.isArray(room.customQuestions)) {
+      room.customQuestions.forEach(q => {
+        if (q.authorId === oldId) {
+          q.authorId = newId;
+        }
+      });
+    }
+  }
+
+  checkPhaseAutoAdvance(code) {
+    const room = this.rooms.get(code);
+    if (!room) return;
+    const connectedPlayers = room.players.filter(p => p.isConnected);
+    if (connectedPlayers.length === 0) return;
+
+    if (room.phase === 'role_reveal') {
+      const allReady = connectedPlayers.every(p => room.readyPlayers.has(p.id));
+      if (allReady) {
+        room.phase = 'clue_round';
+        room.currentClueIndex = 0;
+        this.advancePastDisconnectedSpeakers(room);
+      }
+    } else if (room.phase === 'question_answering') {
+      const allAnswered = connectedPlayers.every(p => !!room.answers[p.id]);
+      if (allAnswered) {
+        room.phase = 'question_reveal';
+      }
+    } else if (room.phase === 'clue_round') {
+      this.advancePastDisconnectedSpeakers(room);
+    } else if (room.phase === 'voting') {
+      const allVoted = connectedPlayers.every(p => room.votes[p.id]);
+      if (allVoted) {
+        this.tallyVotes(code);
+      }
+    }
   }
 
   generateRoomCode() {
@@ -55,14 +208,19 @@ class RoomManager {
   }
 
   createRoom(hostSocketId, playerName, avatar = '🦊') {
+    if (this.socketToRoom.has(hostSocketId)) {
+      this.leaveRoom(hostSocketId, { explicit: true });
+    }
+
     const roomCode = this.generateRoomCode();
     const hostPlayer = {
       id: hostSocketId,
-      name: playerName.trim() || 'Host',
+      name: (playerName || '').trim() || 'Host',
       avatar,
       isHost: true,
       isConnected: true,
-      ready: false
+      ready: false,
+      reconnectToken: this.generateReconnectToken()
     };
 
     const room = {
@@ -89,6 +247,7 @@ class RoomManager {
       readyPlayers: new Set(),
       votes: {}, // voterId -> [targetId1, ...]
       voteResults: null, // { accusedIds, voteCounts, tied }
+      idAliases: {}, // oldSocketId -> currentId
       guessOptions: [],
       winner: null,
       winReason: null
@@ -99,29 +258,118 @@ class RoomManager {
     return room;
   }
 
-  joinRoom(roomCode, socketId, playerName, avatar = '🐱') {
-    const code = roomCode.trim().toUpperCase();
+  joinRoom(roomCode, socketId, playerName, avatar = '🐱', reconnectToken = null) {
+    const code = (roomCode || '').trim().toUpperCase();
+    const cleanName = (playerName || '').trim();
     const room = this.rooms.get(code);
 
     if (!room) {
       return { error: 'Room not found. Check the 4-letter code!' };
     }
 
-    // Check if re-joining by name
-    const existingPlayer = room.players.find(
-      p => p.name.toLowerCase() === playerName.trim().toLowerCase()
-    );
+    // Prevent same socket from cloning a second player in the same room
+    const sameSocketPlayer = room.players.find(p => p.id === socketId);
+    if (sameSocketPlayer) {
+      if (!cleanName || sameSocketPlayer.name.toLowerCase() === cleanName.toLowerCase()) {
+        if (this.socketToRoom.has(socketId) && this.socketToRoom.get(socketId) !== code) {
+          this.leaveRoom(socketId, { explicit: true });
+        }
+        sameSocketPlayer.isConnected = true;
+        if (!sameSocketPlayer.reconnectToken) {
+          sameSocketPlayer.reconnectToken = this.generateReconnectToken();
+        }
+        this.clearLobbyDisconnectTimer(`${code}:${sameSocketPlayer.name.toLowerCase()}`);
+        this.cancelRoomCleanup(code);
+        if (!room.players.some(p => p.id === room.hostId && p.isConnected)) {
+          room.players.forEach(p => {
+            p.isHost = false;
+          });
+          sameSocketPlayer.isHost = true;
+          room.hostId = socketId;
+        }
+        this.socketToRoom.set(socketId, code);
+        if (room.phase !== 'lobby') {
+          this.checkPhaseAutoAdvance(code);
+        }
+        return {
+          room,
+          reconnected: true,
+          reconnectToken: sameSocketPlayer.reconnectToken
+        };
+      }
+      return { error: 'You are already in this room!' };
+    }
+
+    // Look up existing player by reconnectToken first, then by name
+    let existingPlayer = null;
+    if (reconnectToken) {
+      existingPlayer = room.players.find(
+        p => p.reconnectToken && p.reconnectToken === reconnectToken
+      );
+    }
+    if (!existingPlayer && cleanName) {
+      existingPlayer = room.players.find(
+        p => p.name.toLowerCase() === cleanName.toLowerCase()
+      );
+    }
 
     if (existingPlayer) {
-      // Reconnect existing player
-      this.socketToRoom.delete(existingPlayer.id);
-      existingPlayer.id = socketId;
+      const tokenMatched = Boolean(
+        reconnectToken && existingPlayer.reconnectToken === reconnectToken
+      );
+      const hasDifferentToken = Boolean(
+        reconnectToken &&
+          existingPlayer.reconnectToken &&
+          existingPlayer.reconnectToken !== reconnectToken
+      );
+      const hasProtectedLobbySlot =
+        room.phase === 'lobby' && Boolean(existingPlayer.reconnectToken);
+
+      if (
+        !tokenMatched &&
+        (existingPlayer.isConnected || hasProtectedLobbySlot || hasDifferentToken)
+      ) {
+        return { error: 'That name is already taken in this room! Please pick another name.' };
+      }
+
+      if (this.socketToRoom.has(socketId) && this.socketToRoom.get(socketId) !== code) {
+        this.leaveRoom(socketId, { explicit: true });
+      }
+
+      const oldId = existingPlayer.id;
+      const replacedSocketId = existingPlayer.isConnected && oldId !== socketId ? oldId : null;
+
+      this.socketToRoom.delete(oldId);
+      this.clearLobbyDisconnectTimer(`${code}:${existingPlayer.name.toLowerCase()}`);
+      this.cancelRoomCleanup(code);
+
+      this.migratePlayerId(room, oldId, socketId);
       existingPlayer.isConnected = true;
-      if (existingPlayer.isHost) {
+      if (!existingPlayer.reconnectToken || !tokenMatched) {
+        existingPlayer.reconnectToken = this.generateReconnectToken();
+      }
+
+      // Recover host if no connected player is currently host
+      if (!room.players.some(p => p.id === room.hostId && p.isConnected)) {
+        room.players.forEach(p => {
+          p.isHost = false;
+        });
+        existingPlayer.isHost = true;
         room.hostId = socketId;
       }
+
       this.socketToRoom.set(socketId, code);
-      return { room, reconnected: true };
+
+      if (room.phase !== 'lobby') {
+        this.checkPhaseAutoAdvance(code);
+      }
+
+      return {
+        room,
+        reconnected: true,
+        reconnectToken: existingPlayer.reconnectToken,
+        replacedSocketId
+      };
     }
 
     if (room.phase !== 'lobby') {
@@ -132,21 +380,47 @@ class RoomManager {
       return { error: 'Room is full (maximum 16 players)!' };
     }
 
+    let finalName = cleanName || `Player ${room.players.length + 1}`;
+    if (!cleanName) {
+      let suffix = room.players.length + 1;
+      while (room.players.some(p => p.name.toLowerCase() === finalName.toLowerCase())) {
+        suffix += 1;
+        finalName = `Player ${suffix}`;
+      }
+    }
+
+    if (this.socketToRoom.has(socketId) && this.socketToRoom.get(socketId) !== code) {
+      this.leaveRoom(socketId, { explicit: true });
+    }
+
+    this.cancelRoomCleanup(code);
+
+    const hasConnectedHost = room.players.some(p => p.id === room.hostId && p.isConnected);
+    if (!hasConnectedHost) {
+      room.players.forEach(p => {
+        p.isHost = false;
+      });
+    }
+
     const newPlayer = {
       id: socketId,
-      name: playerName.trim() || `Player ${room.players.length + 1}`,
+      name: finalName,
       avatar,
-      isHost: false,
+      isHost: !hasConnectedHost,
       isConnected: true,
-      ready: false
+      ready: false,
+      reconnectToken: this.generateReconnectToken()
     };
 
     room.players.push(newPlayer);
+    if (!hasConnectedHost) {
+      room.hostId = socketId;
+    }
     this.socketToRoom.set(socketId, code);
-    return { room, reconnected: false };
+    return { room, reconnected: false, reconnectToken: newPlayer.reconnectToken };
   }
 
-  leaveRoom(socketId) {
+  leaveRoom(socketId, { explicit = false } = {}) {
     const code = this.socketToRoom.get(socketId);
     if (!code) return null;
 
@@ -163,34 +437,124 @@ class RoomManager {
     }
 
     const player = room.players[playerIndex];
+    this.socketToRoom.delete(socketId);
 
     if (room.phase === 'lobby') {
-      // Remove completely if in lobby
-      room.players.splice(playerIndex, 1);
-      this.socketToRoom.delete(socketId);
+      const timerKey = `${code}:${player.name.toLowerCase()}`;
+      if (explicit) {
+        this.clearLobbyDisconnectTimer(timerKey);
+        room.players.splice(playerIndex, 1);
 
-      if (room.players.length === 0) {
-        this.rooms.delete(code);
-        return { roomCode: code, deleted: true };
-      }
+        const connectedPlayers = room.players.filter(p => p.isConnected);
+        if (room.players.length === 0) {
+          this.cancelRoomCleanup(code);
+          this.clearRoomLobbyTimers(code);
+          this.rooms.delete(code);
+          return { roomCode: code, deleted: true };
+        }
 
-      // Reassign host if host left
-      if (player.isHost) {
-        room.players[0].isHost = true;
-        room.hostId = room.players[0].id;
+        if (connectedPlayers.length === 0) {
+          const hasPendingGrace = room.players.some(p =>
+            this.lobbyDisconnectTimers.has(`${code}:${p.name.toLowerCase()}`)
+          );
+          if (!hasPendingGrace) {
+            this.cancelRoomCleanup(code);
+            this.clearRoomLobbyTimers(code);
+            this.rooms.delete(code);
+            return { roomCode: code, deleted: true };
+          }
+          return { roomCode: code, room, deleted: false };
+        }
+
+        if (!connectedPlayers.some(p => p.id === room.hostId)) {
+          room.players.forEach(p => {
+            p.isHost = false;
+          });
+          connectedPlayers[0].isHost = true;
+          room.hostId = connectedPlayers[0].id;
+        }
+      } else {
+        // Transient disconnect in lobby: keep slot briefly so mobile app-switchers can return
+        player.isConnected = false;
+        const connectedPlayers = room.players.filter(p => p.isConnected);
+
+        if (connectedPlayers.length > 0 && !connectedPlayers.some(p => p.id === room.hostId)) {
+          room.players.forEach(p => {
+            p.isHost = false;
+          });
+          connectedPlayers[0].isHost = true;
+          room.hostId = connectedPlayers[0].id;
+        }
+
+        this.clearLobbyDisconnectTimer(timerKey);
+        const timer = setTimeout(() => {
+          this.lobbyDisconnectTimers.delete(timerKey);
+          const currentRoom = this.rooms.get(code);
+          if (!currentRoom || currentRoom.phase !== 'lobby') return;
+          const idx = currentRoom.players.findIndex(p => p === player && !p.isConnected);
+          if (idx === -1) return;
+          currentRoom.players.splice(idx, 1);
+          const remainingConnected = currentRoom.players.filter(p => p.isConnected);
+          if (currentRoom.players.length === 0) {
+            this.cancelRoomCleanup(code);
+            this.clearRoomLobbyTimers(code);
+            this.rooms.delete(code);
+            return;
+          }
+          if (remainingConnected.length === 0) {
+            const hasPendingGrace = currentRoom.players.some(p =>
+              this.lobbyDisconnectTimers.has(`${code}:${p.name.toLowerCase()}`)
+            );
+            if (!hasPendingGrace) {
+              this.cancelRoomCleanup(code);
+              this.clearRoomLobbyTimers(code);
+              this.rooms.delete(code);
+            }
+            return;
+          }
+          if (!remainingConnected.some(p => p.id === currentRoom.hostId)) {
+            currentRoom.players.forEach(p => {
+              p.isHost = false;
+            });
+            remainingConnected[0].isHost = true;
+            currentRoom.hostId = remainingConnected[0].id;
+          }
+          if (this.onRoomUpdated) {
+            this.onRoomUpdated(currentRoom);
+          }
+        }, this.lobbyGraceMs);
+        if (timer.unref) timer.unref();
+        this.lobbyDisconnectTimers.set(timerKey, timer);
       }
     } else {
-      // In-game: mark as disconnected so they can reconnect if page refreshed
+      // In-game: mark as disconnected (and detach socketId on explicit leave)
       player.isConnected = false;
-      this.socketToRoom.delete(socketId);
 
-      // Check if all connected players have voted during voting phase
-      if (room.phase === 'voting') {
-        const connectedPlayers = room.players.filter(p => p.isConnected);
-        const allVoted = connectedPlayers.every(p => room.votes[p.id]);
-        if (allVoted && connectedPlayers.length > 0) {
-          this.tallyVotes(code);
-        }
+      if (explicit) {
+        const detachedId = `left_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+        player.reconnectToken = null;
+        this.migratePlayerId(room, socketId, detachedId);
+      }
+
+      const connectedPlayers = room.players.filter(p => p.isConnected);
+
+      if (connectedPlayers.length > 0 && !connectedPlayers.some(p => p.id === room.hostId)) {
+        room.players.forEach(p => {
+          p.isHost = false;
+        });
+        connectedPlayers[0].isHost = true;
+        room.hostId = connectedPlayers[0].id;
+      }
+
+      if (connectedPlayers.length > 0) {
+        this.checkPhaseAutoAdvance(code);
+      } else if (explicit && room.phase === 'results') {
+        this.cancelRoomCleanup(code);
+        this.clearRoomLobbyTimers(code);
+        this.rooms.delete(code);
+        return { roomCode: code, deleted: true };
+      } else {
+        this.scheduleRoomCleanup(code, this.roomCleanupMs);
       }
     }
 
@@ -325,11 +689,10 @@ class RoomManager {
       };
     }
 
-    const playerIds = connectedPlayers.map(p => p.id);
-
+    let qPool = null;
     if (room.settings.gameMode === 'questions') {
       const customQuestions = room.customQuestions || [];
-      let qPool = questionsData;
+      qPool = questionsData;
 
       if (room.settings.questionCategoryId === 'Custom Questions') {
         if (customQuestions.length === 0) {
@@ -343,7 +706,15 @@ class RoomManager {
         // 'all' topics: include both curated and custom questions
         qPool = [...customQuestions, ...questionsData];
       }
+    }
 
+    // Prune any disconnected ghost players before dealing roles
+    room.players = connectedPlayers;
+    this.clearRoomLobbyTimers(roomCode);
+
+    const playerIds = connectedPlayers.map(p => p.id);
+
+    if (room.settings.gameMode === 'questions') {
       const chosenPair = qPool[Math.floor(Math.random() * qPool.length)];
 
       // Author Cannot Be Imposter Rule:
@@ -375,6 +746,7 @@ class RoomManager {
       room.readyPlayers = new Set();
       room.votes = {};
       room.voteResults = null;
+      room.idAliases = {};
       room.guessOptions = [];
       room.winner = null;
       room.winReason = null;
@@ -415,6 +787,7 @@ class RoomManager {
     room.readyPlayers = new Set();
     room.votes = {};
     room.voteResults = null;
+    room.idAliases = {};
     room.guessOptions = guessOptions;
     room.winner = null;
     room.winReason = null;
@@ -422,17 +795,36 @@ class RoomManager {
     return { room };
   }
 
+  advancePastDisconnectedSpeakers(room) {
+    while (room.phase === 'clue_round' && room.currentClueIndex < room.clueOrder.length) {
+      const speakerId = room.clueOrder[room.currentClueIndex];
+      const speaker = room.players.find(p => p.id === speakerId);
+      if (speaker && speaker.isConnected) {
+        break;
+      }
+      room.currentClueIndex += 1;
+    }
+
+    if (room.phase === 'clue_round' && room.currentClueIndex >= room.clueOrder.length) {
+      room.phase = 'voting';
+      room.votes = {};
+    }
+  }
+
   playerReady(roomCode, socketId) {
     const room = this.rooms.get(roomCode);
     if (!room || room.phase !== 'role_reveal') return null;
 
     room.readyPlayers.add(socketId);
-    const connectedCount = room.players.filter(p => p.isConnected).length;
+    const connectedPlayers = room.players.filter(p => p.isConnected);
+    const allReady =
+      connectedPlayers.length > 0 && connectedPlayers.every(p => room.readyPlayers.has(p.id));
 
-    // Advance to clue round if everyone is ready
-    if (room.readyPlayers.size >= connectedCount) {
+    // Advance to clue round if everyone connected is ready
+    if (allReady) {
       room.phase = 'clue_round';
       room.currentClueIndex = 0;
+      this.advancePastDisconnectedSpeakers(room);
     }
 
     return room;
@@ -494,20 +886,28 @@ class RoomManager {
       return { error: 'Invalid vote format' };
     }
 
+    const resolvedTargets = targetIds.map(tid =>
+      typeof tid === 'string' &&
+      room.idAliases &&
+      Object.prototype.hasOwnProperty.call(room.idAliases, tid)
+        ? room.idAliases[tid]
+        : tid
+    );
+
     const requiredVotes = room.settings.imposterCount;
-    if (targetIds.length !== requiredVotes) {
+    if (resolvedTargets.length !== requiredVotes) {
       return { error: `You must vote for exactly ${requiredVotes} suspect(s)!` };
     }
 
     // Disallow duplicates in the same ballot
-    const uniqueTargets = new Set(targetIds);
+    const uniqueTargets = new Set(resolvedTargets);
     if (uniqueTargets.size !== requiredVotes) {
       return { error: 'You cannot vote for the same suspect twice!' };
     }
 
     // Verify all targets are valid connected players and not the voter
     const validPlayerIds = new Set(room.players.map(p => p.id));
-    for (const tid of targetIds) {
+    for (const tid of resolvedTargets) {
       if (!validPlayerIds.has(tid)) {
         return { error: 'Voted for an invalid player!' };
       }
@@ -516,7 +916,7 @@ class RoomManager {
       }
     }
 
-    room.votes[voterId] = targetIds;
+    room.votes[voterId] = resolvedTargets;
 
     // Check if all connected players have voted
     const connectedPlayers = room.players.filter(p => p.isConnected);
@@ -649,11 +1049,35 @@ class RoomManager {
     return { room, isCorrect };
   }
 
+  skipImposterGuess(roomCode, requesterId) {
+    const room = this.rooms.get(roomCode);
+    if (!room || room.phase !== 'imposter_guess') {
+      return { error: 'Not in imposter guess phase' };
+    }
+    if (room.hostId !== requesterId) {
+      return { error: 'Only the host can skip the imposter guess' };
+    }
+
+    const connectedImposters = room.players.filter(
+      p => p.isConnected && room.imposterIds.includes(p.id)
+    );
+    if (connectedImposters.length > 0) {
+      return { error: 'An imposter is still connected and guessing!' };
+    }
+
+    room.phase = 'results';
+    room.winner = 'innocents';
+    room.winReason = 'The caught Imposter disconnected before guessing the secret word!';
+    return { room };
+  }
+
   playAgain(roomCode, requesterId) {
     const room = this.rooms.get(roomCode);
     if (!room) return { error: 'Room not found' };
     if (room.hostId !== requesterId) return { error: 'Only the host can reset the game' };
+    if (room.phase === 'lobby') return { error: 'Room is already in the lobby' };
 
+    room.players = room.players.filter(p => p.isConnected);
     room.phase = 'lobby';
     room.currentCategory = null;
     room.currentWord = null;
@@ -665,6 +1089,7 @@ class RoomManager {
     room.readyPlayers.clear();
     room.votes = {};
     room.voteResults = null;
+    room.idAliases = {};
     room.guessOptions = [];
     room.winner = null;
     room.winReason = null;
@@ -797,6 +1222,9 @@ class RoomManager {
       currentClueIndex: room.currentClueIndex,
       currentCluePlayerId: room.clueOrder[room.currentClueIndex] || null,
       guessOptions: isImposter || showAllSecrets ? room.guessOptions : [],
+      imposterDisconnected:
+        room.phase === 'imposter_guess' &&
+        !room.players.some(p => p.isConnected && room.imposterIds.includes(p.id)),
       voteResults: room.voteResults,
       secretWord: showAllSecrets ? room.currentWord : null,
       revealedQuestion: showAnswers && room.currentQuestionPair ? room.currentQuestionPair.normalQuestion : null,
