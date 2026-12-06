@@ -237,6 +237,29 @@ function registerSocketHandlers(io, socket) {
     }
   });
 
+  // 5e. Clear Custom Questions in Room (Host only)
+  socket.on('clear_custom_questions', (payload, callback) => {
+    const { cb } = parsePayload(payload, callback);
+    try {
+      const roomCode = roomManager.socketToRoom.get(socket.id);
+      if (!roomCode) {
+        if (typeof cb === 'function') cb({ error: 'Not in a room' });
+        return;
+      }
+
+      const res = roomManager.clearCustomQuestions(roomCode, socket.id);
+      if (res.error) {
+        if (typeof cb === 'function') cb({ error: res.error });
+        return;
+      }
+
+      broadcastRoomState(io, res.room);
+      if (typeof cb === 'function') cb({ success: true });
+    } catch (err) {
+      if (typeof cb === 'function') cb({ error: err.message });
+    }
+  });
+
   // 6. Next Clue / Clues Done
   socket.on('next_clue', (payload, callback) => {
     const { data, cb } = parsePayload(payload, callback);

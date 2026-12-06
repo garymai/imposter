@@ -121,7 +121,7 @@ export default function QuestionAnswering() {
                 <CheckCircle2 className="w-5 h-5" />
                 <span>Answer Submitted!</span>
               </div>
-              <div className="p-2.5 bg-slate-950/80 border border-slate-800 rounded-xl text-slate-200 font-semibold text-sm">
+              <div className="p-2.5 bg-slate-950/80 border border-slate-800 rounded-xl text-slate-200 font-semibold text-sm break-words">
                 "{submittedAnswer}"
               </div>
               <p className="text-xs text-slate-400">
@@ -187,20 +187,26 @@ export default function QuestionAnswering() {
           </div>
 
           <div className="flex flex-wrap gap-1.5">
-            {players.map((p) => (
-              <div
-                key={p.id}
-                className={`text-xs px-2 py-1 rounded-lg flex items-center gap-1 border transition ${
-                  p.hasAnswered
-                    ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
-                    : 'bg-slate-950 border-slate-800 text-slate-500'
-                }`}
-              >
-                <span>{p.avatar}</span>
-                <span className="truncate max-w-[70px]">{p.name}</span>
-                {p.hasAnswered && <CheckCircle2 className="w-3 h-3 text-emerald-400" />}
-              </div>
-            ))}
+            {players.map((p) => {
+              const isOffline = p.isConnected === false;
+              return (
+                <div
+                  key={p.id}
+                  className={`text-xs px-2 py-1 rounded-lg flex items-center gap-1 border transition ${
+                    isOffline
+                      ? 'bg-slate-950/60 border-slate-800/60 text-slate-500 opacity-60'
+                      : p.hasAnswered
+                      ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                      : 'bg-slate-950 border-slate-800 text-slate-500'
+                  }`}
+                >
+                  <span>{p.avatar}</span>
+                  <span className="truncate max-w-[70px]">{p.name}</span>
+                  {isOffline && <span className="text-[10px] text-slate-500">(Offline)</span>}
+                  {p.hasAnswered && <CheckCircle2 className="w-3 h-3 text-emerald-400" />}
+                </div>
+              );
+            })}
           </div>
         </div>
       </div>

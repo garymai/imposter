@@ -21,7 +21,39 @@ function loadCustomQuestions() {
     if (fs.existsSync(CUSTOM_QUESTIONS_PATH)) {
       const content = fs.readFileSync(CUSTOM_QUESTIONS_PATH, 'utf-8');
       const data = JSON.parse(content);
-      if (Array.isArray(data)) return data;
+      if (Array.isArray(data)) {
+        return data
+          .filter(
+            q =>
+              q &&
+              typeof q === 'object' &&
+              typeof q.normalQuestion === 'string' &&
+              typeof q.imposterQuestion === 'string'
+          )
+          .map((q, idx) => {
+            const normalQuestion = cleanString(q.normalQuestion, 150);
+            const imposterQuestion = cleanString(q.imposterQuestion, 150);
+            if (
+              !normalQuestion ||
+              !imposterQuestion ||
+              normalQuestion.toLowerCase() === imposterQuestion.toLowerCase()
+            ) {
+              return null;
+            }
+            return {
+              id: cleanString(q.id, 100) || `custom_loaded_${Date.now()}_${idx}`,
+              authorId: typeof q.authorId === 'string' ? q.authorId : null,
+              authorName: cleanString(q.authorName, 30) || 'A Player',
+              category: 'Custom Questions',
+              icon: cleanString(q.icon, 10) || '⭐',
+              normalQuestion,
+              imposterQuestion,
+              isCustom: true,
+              createdAt: typeof q.createdAt === 'string' ? q.createdAt : new Date().toISOString()
+            };
+          })
+          .filter(Boolean);
+      }
     }
   } catch (err) {
     console.warn('Could not load custom_questions.json:', err.message);
@@ -44,6 +76,12 @@ function shuffleArray(arr) {
     [copy[i], copy[j]] = [copy[j], copy[i]];
   }
   return copy;
+}
+
+function cleanString(val, maxLen) {
+  if (typeof val !== 'string') return '';
+  const normalized = val.replace(/\s+/g, ' ').trim();
+  return typeof maxLen === 'number' ? normalized.slice(0, maxLen).trim() : normalized;
 }
 
 class RoomManager {
@@ -224,8 +262,8 @@ class RoomManager {
     const roomCode = this.generateRoomCode();
     const hostPlayer = {
       id: hostSocketId,
-      name: (playerName || '').trim() || 'Host',
-      avatar,
+      name: cleanString(playerName, 30) || 'Host',
+      avatar: cleanString(avatar, 10) || '🦊',
       isHost: true,
       isConnected: true,
       ready: false,
@@ -269,8 +307,9 @@ class RoomManager {
   }
 
   joinRoom(roomCode, socketId, playerName, avatar = '🐱', reconnectToken = null) {
-    const code = (roomCode || '').trim().toUpperCase();
-    const cleanName = (playerName || '').trim();
+    const code = cleanString(roomCode, 10).toUpperCase();
+    const cleanName = cleanString(playerName, 30);
+    const cleanAvatar = cleanString(avatar, 10) || '🐱';
     const room = this.rooms.get(code);
 
     if (!room) {
@@ -415,7 +454,7 @@ class RoomManager {
     const newPlayer = {
       id: socketId,
       name: finalName,
-      avatar,
+      avatar: cleanAvatar,
       isHost: !hasConnectedHost,
       isConnected: true,
       ready: false,
@@ -574,13 +613,18 @@ class RoomManager {
   updateSettings(roomCode, requesterId, newSettings) {
     const room = this.rooms.get(roomCode);
     if (!room) return { error: 'Room not found' };
+    const requester = room.players.find(p => p.id === requesterId && p.isConnected);
+    if (!requester) return { error: 'You are not an active player in this room' };
     if (room.hostId !== requesterId) return { error: 'Only the host can modify settings' };
     if (room.phase !== 'lobby') return { error: 'Settings can only be changed in the lobby' };
+    if (!newSettings || typeof newSettings !== 'object' || Array.isArray(newSettings)) {
+      return { error: 'Invalid settings' };
+    }
 
     if (newSettings.gameMode === 'classic' || newSettings.gameMode === 'questions') {
       room.settings.gameMode = newSettings.gameMode;
     }
-    if (typeof newSettings.imposterCount === 'number') {
+    if (Number.isInteger(newSettings.imposterCount)) {
       room.settings.imposterCount = Math.max(1, Math.min(2, newSettings.imposterCount));
     }
     if (
@@ -599,8 +643,8 @@ class RoomManager {
     ) {
       room.settings.questionCategoryId = newSettings.questionCategoryId;
     }
-    if (typeof newSettings.discussionTime === 'number') {
-      room.settings.discussionTime = Math.max(30, Math.min(300, newSettings.discussionTime));
+    if (Number.isFinite(newSettings.discussionTime)) {
+      room.settings.discussionTime = Math.max(30, Math.min(300, Math.round(newSettings.discussionTime)));
     }
     if (typeof newSettings.allowImposterTeammateReveal === 'boolean') {
       room.settings.allowImposterTeammateReveal = newSettings.allowImposterTeammateReveal;
@@ -612,13 +656,20 @@ class RoomManager {
     return { room };
   }
 
-  addCustomQuestion(roomCode, socketId, { normalQuestion, imposterQuestion }) {
+  addCustomQuestion(roomCode, socketId, payload = {}) {
     const room = this.rooms.get(roomCode);
     if (!room) return { error: 'Room not found' };
     if (room.phase !== 'lobby') return { error: 'Custom questions can only be added in the lobby' };
 
-    const cleanNormal = (normalQuestion || '').trim();
-    const cleanImposter = (imposterQuestion || '').trim();
+    const player = room.players.find(p => p.id === socketId && p.isConnected);
+    if (!player) {
+      return { error: 'You are not an active player in this room' };
+    }
+
+    const { normalQuestion, imposterQuestion } =
+      payload && typeof payload === 'object' ? payload : {};
+    const cleanNormal = cleanString(normalQuestion);
+    const cleanImposter = cleanString(imposterQuestion);
 
     if (!cleanNormal || !cleanImposter) {
       return { error: 'Both Normal Question and Imposter Question are required!' };
@@ -626,6 +677,10 @@ class RoomManager {
 
     if (cleanNormal.length > 150 || cleanImposter.length > 150) {
       return { error: 'Questions must be 150 characters or less' };
+    }
+
+    if (cleanNormal.toLowerCase() === cleanImposter.toLowerCase()) {
+      return { error: 'Normal Question and Imposter Question must be different!' };
     }
 
     if (!room.customQuestions) {
@@ -641,13 +696,21 @@ class RoomManager {
       return { error: 'This question pair is already in the room!' };
     }
 
-    const player = room.players.find(p => p.id === socketId);
-    const authorName = player ? player.name : 'A Player';
+    if (!this.persistentCustomQuestions) {
+      this.persistentCustomQuestions = [];
+    }
+    const existingPersistent = this.persistentCustomQuestions.find(
+      q =>
+        q.normalQuestion.toLowerCase() === cleanNormal.toLowerCase() &&
+        q.imposterQuestion.toLowerCase() === cleanImposter.toLowerCase()
+    );
 
     const customPair = {
-      id: `custom_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+      id: existingPersistent
+        ? existingPersistent.id
+        : `custom_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
       authorId: socketId,
-      authorName,
+      authorName: player.name || 'A Player',
       category: 'Custom Questions',
       icon: '⭐',
       normalQuestion: cleanNormal,
@@ -659,16 +722,8 @@ class RoomManager {
     room.customQuestions.push(customPair);
 
     // Persist to server custom_questions.json storage
-    if (!this.persistentCustomQuestions) {
-      this.persistentCustomQuestions = [];
-    }
-    const isDuplicate = this.persistentCustomQuestions.some(
-      q =>
-        q.normalQuestion.toLowerCase() === cleanNormal.toLowerCase() &&
-        q.imposterQuestion.toLowerCase() === cleanImposter.toLowerCase()
-    );
-    if (!isDuplicate) {
-      this.persistentCustomQuestions.push(customPair);
+    if (!existingPersistent) {
+      this.persistentCustomQuestions.push({ ...customPair });
       saveCustomQuestions(this.persistentCustomQuestions);
     }
 
@@ -680,9 +735,17 @@ class RoomManager {
     if (!room) return { error: 'Room not found' };
     if (room.phase !== 'lobby') return { error: 'Custom questions can only be removed in the lobby' };
 
+    const requester = room.players.find(p => p.id === socketId && p.isConnected);
+    if (!requester) {
+      return { error: 'You are not an active player in this room' };
+    }
+
+    const cleanId = cleanString(questionId, 100);
+    if (!cleanId) return { error: 'Question not found' };
+
     if (!room.customQuestions) return { room };
 
-    const index = room.customQuestions.findIndex(q => q.id === questionId);
+    const index = room.customQuestions.findIndex(q => q.id === cleanId);
     if (index === -1) return { error: 'Question not found' };
 
     const q = room.customQuestions[index];
@@ -707,7 +770,12 @@ class RoomManager {
     // Remove from persistent storage and save
     if (this.persistentCustomQuestions) {
       this.persistentCustomQuestions = this.persistentCustomQuestions.filter(
-        item => item.id !== questionId
+        item =>
+          item.id !== cleanId &&
+          !(
+            item.normalQuestion.toLowerCase() === q.normalQuestion.toLowerCase() &&
+            item.imposterQuestion.toLowerCase() === q.imposterQuestion.toLowerCase()
+          )
       );
       saveCustomQuestions(this.persistentCustomQuestions);
     }
@@ -715,10 +783,27 @@ class RoomManager {
     return { room };
   }
 
+  clearCustomQuestions(roomCode, requesterId) {
+    const room = this.rooms.get(roomCode);
+    if (!room) return { error: 'Room not found' };
+    const requester = room.players.find(p => p.id === requesterId && p.isConnected);
+    if (!requester) return { error: 'You are not an active player in this room' };
+    if (room.hostId !== requesterId) return { error: 'Only the host can clear custom questions' };
+    if (room.phase !== 'lobby') return { error: 'Custom questions can only be cleared in the lobby' };
+
+    room.customQuestions = [];
+    if (room.settings.questionCategoryId === 'Custom Questions') {
+      room.settings.questionCategoryId = 'all';
+    }
+    return { room };
+  }
+
   startGame(roomCode, requesterId) {
     const room = this.rooms.get(roomCode);
     if (!room) return { error: 'Room not found' };
     if (room.hostId !== requesterId) return { error: 'Only the host can start the game' };
+    const requester = room.players.find(p => p.id === requesterId && p.isConnected);
+    if (!requester) return { error: 'You are not an active player in this room' };
     if (room.phase !== 'lobby') return { error: 'Game is already in progress' };
 
     const minPlayers = room.settings.imposterCount === 2 ? 5 : 3;
@@ -780,7 +865,7 @@ class RoomManager {
       const imposterIds = shuffledEligible.slice(0, room.settings.imposterCount);
 
       room.phase = 'question_answering';
-      room.currentCategory = { id: chosenPair.id, name: chosenPair.category, icon: chosenPair.icon };
+      room.currentCategory = { id: chosenPair.category, name: chosenPair.category, icon: chosenPair.icon };
       room.currentQuestionPair = chosenPair;
       room.currentWord = null;
       room.answers = {};
@@ -859,6 +944,9 @@ class RoomManager {
     const room = this.rooms.get(roomCode);
     if (!room || room.phase !== 'role_reveal') return null;
 
+    const player = room.players.find(p => p.id === socketId && p.isConnected);
+    if (!player) return null;
+
     room.readyPlayers.add(socketId);
     const connectedPlayers = room.players.filter(p => p.isConnected);
     const allReady =
@@ -880,11 +968,16 @@ class RoomManager {
       return { error: 'Not in question answering phase' };
     }
 
+    const player = room.players.find(p => p.id === socketId && p.isConnected);
+    if (!player) {
+      return { error: 'You are not an active player in this room' };
+    }
+
     if (room.answers[socketId]) {
       return { error: 'You have already submitted your answer!' };
     }
 
-    const cleanAnswer = (answer || '').trim();
+    const cleanAnswer = cleanString(answer);
     if (!cleanAnswer) {
       return { error: 'Answer cannot be empty' };
     }
@@ -897,7 +990,8 @@ class RoomManager {
 
     // Advance to question reveal / discussion if everyone has answered
     const connectedPlayers = room.players.filter(p => p.isConnected);
-    const allAnswered = connectedPlayers.every(p => !!room.answers[p.id]);
+    const allAnswered =
+      connectedPlayers.length > 0 && connectedPlayers.every(p => !!room.answers[p.id]);
 
     if (allAnswered) {
       room.phase = 'question_reveal';
@@ -909,6 +1003,9 @@ class RoomManager {
   nextClue(roomCode, requesterId, expectedIndex) {
     const room = this.rooms.get(roomCode);
     if (!room || room.phase !== 'clue_round') return null;
+
+    const requester = room.players.find(p => p.id === requesterId && p.isConnected);
+    if (!requester) return null;
 
     const currentSpeakerId = room.clueOrder[room.currentClueIndex];
     if (requesterId !== room.hostId && requesterId !== currentSpeakerId) {
@@ -927,6 +1024,8 @@ class RoomManager {
   startVoting(roomCode, requesterId) {
     const room = this.rooms.get(roomCode);
     if (!room) return null;
+    const requester = room.players.find(p => p.id === requesterId && p.isConnected);
+    if (!requester) return null;
     if (room.hostId !== requesterId) return null;
     if (room.phase !== 'clue_round' && room.phase !== 'question_reveal') return null;
 
@@ -939,6 +1038,11 @@ class RoomManager {
     const room = this.rooms.get(roomCode);
     if (!room || room.phase !== 'voting') {
       return { error: 'Voting is not active' };
+    }
+
+    const voter = room.players.find(p => p.id === voterId && p.isConnected);
+    if (!voter) {
+      return { error: 'You are not an active player in this room' };
     }
 
     if (room.votes[voterId]) {
@@ -983,7 +1087,8 @@ class RoomManager {
 
     // Check if all connected players have voted
     const connectedPlayers = room.players.filter(p => p.isConnected);
-    const allVoted = connectedPlayers.every(p => room.votes[p.id]);
+    const allVoted =
+      connectedPlayers.length > 0 && connectedPlayers.every(p => room.votes[p.id]);
 
     if (allVoted) {
       this.tallyVotes(roomCode);
@@ -1125,11 +1230,16 @@ class RoomManager {
       return { error: 'Not in imposter guess phase' };
     }
 
+    const guesser = room.players.find(p => p.id === guesserId && p.isConnected);
+    if (!guesser) {
+      return { error: 'You are not an active player in this room' };
+    }
+
     if (!room.imposterIds.includes(guesserId)) {
       return { error: 'Only a caught imposter can submit the guess' };
     }
 
-    const rawTrimmed = typeof guessedWord === 'string' ? guessedWord.trim() : '';
+    const rawTrimmed = cleanString(guessedWord);
     if (!rawTrimmed) {
       return { error: 'Guess cannot be empty' };
     }
@@ -1164,6 +1274,10 @@ class RoomManager {
     if (!room || room.phase !== 'imposter_guess') {
       return { error: 'Not in imposter guess phase' };
     }
+    const requester = room.players.find(p => p.id === requesterId && p.isConnected);
+    if (!requester) {
+      return { error: 'You are not an active player in this room' };
+    }
     if (room.hostId !== requesterId) {
       return { error: 'Only the host can skip the imposter guess' };
     }
@@ -1187,6 +1301,8 @@ class RoomManager {
   playAgain(roomCode, requesterId) {
     const room = this.rooms.get(roomCode);
     if (!room) return { error: 'Room not found' };
+    const requester = room.players.find(p => p.id === requesterId && p.isConnected);
+    if (!requester) return { error: 'You are not an active player in this room' };
     if (room.hostId !== requesterId) return { error: 'Only the host can reset the game' };
     if (room.phase === 'lobby') return { error: 'Room is already in the lobby' };
 
@@ -1344,7 +1460,10 @@ class RoomManager {
       clueOrder: room.clueOrder,
       currentClueIndex: room.currentClueIndex,
       currentCluePlayerId: room.clueOrder[room.currentClueIndex] || null,
-      guessOptions: isImposter || showAllSecrets ? room.guessOptions : [],
+      guessOptions:
+        (room.phase === 'imposter_guess' && isImposter) || showAllSecrets
+          ? room.guessOptions
+          : [],
       imposterDisconnected:
         room.phase === 'imposter_guess' &&
         !room.players.some(p => p.isConnected && room.imposterIds.includes(p.id)),

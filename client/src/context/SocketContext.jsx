@@ -325,6 +325,15 @@ export const SocketProvider = ({ children }) => {
     });
   }, [socket, emitWithAck, reportError]);
 
+  const clearCustomQuestions = useCallback((callback) => {
+    emitWithAck(socket, 'clear_custom_questions', {}, (res) => {
+      if (res?.error && typeof callback !== 'function') {
+        reportError(res.error);
+      }
+      if (typeof callback === 'function') callback(res);
+    });
+  }, [socket, emitWithAck, reportError]);
+
   const nextClue = useCallback((expectedIndex, callback) => {
     const cleanIndex = typeof expectedIndex === 'number' ? expectedIndex : undefined;
     const sentCode = gameStateRef.current?.code;
@@ -424,6 +433,7 @@ export const SocketProvider = ({ children }) => {
         submitAnswer,
         addCustomQuestion,
         removeCustomQuestion,
+        clearCustomQuestions,
         nextClue,
         startVoting,
         submitVote,

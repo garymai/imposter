@@ -762,6 +762,186 @@ assert.strictEqual(emptyCqRoom.settings.questionCategoryId, 'all', 'Custom Quest
 
 console.log('✅ Disconnected-imposter voting, token takeover, explicit leave cleanup, grace timers, idAliases, and total-disconnect host recovery verified');
 
+// 40. Spoiler gating, non-string input hardening, clearCustomQuestions & cross-room persistent ID sync
+const secRoom = roomManager.createRoom('sec_0', 12345, { bad: true });
+assert.strictEqual(secRoom.players[0].name, 'Host', 'Non-string playerName falls back safely');
+assert.strictEqual(secRoom.players[0].avatar, '🦊', 'Non-string avatar falls back safely');
+roomManager.joinRoom(secRoom.code, 'sec_1', 'Bob', '🐶');
+roomManager.joinRoom(secRoom.code, 'sec_2', 'Charlie', '🐱');
+
+const badSettings = roomManager.updateSettings(secRoom.code, 'sec_0', null);
+assert.ok(badSettings.error, 'Null settings returns error without throwing');
+const arrSettings = roomManager.updateSettings(secRoom.code, 'sec_0', ['bad']);
+assert.ok(arrSettings.error, 'Array settings rejected cleanly');
+roomManager.updateSettings(secRoom.code, 'sec_0', { imposterCount: 1.5, discussionTime: NaN });
+assert.strictEqual(secRoom.settings.imposterCount, 1, 'Float imposterCount ignored instead of deadlocking voting');
+assert.strictEqual(secRoom.settings.discussionTime, 90, 'NaN discussionTime ignored');
+
+const identicalCustom = roomManager.addCustomQuestion(secRoom.code, 'sec_0', {
+  normalQuestion: 'Same prompt?',
+  imposterQuestion: 'same prompt?'
+});
+assert.ok(identicalCustom.error, 'Identical normal and imposter questions rejected');
+const nullCustomAdd = roomManager.addCustomQuestion(secRoom.code, 'sec_0', null);
+assert.ok(nullCustomAdd.error, 'Null payload on addCustomQuestion rejected safely');
+const badCustomRem = roomManager.removeCustomQuestion(secRoom.code, 'sec_0', null);
+assert.ok(badCustomRem.error, 'Null questionId on removeCustomQuestion rejected safely');
+
+fs.writeFileSync(
+  customQuestionsTestFile,
+  JSON.stringify([null, { bad: true }, { id: 'ok1', normalQuestion: 'Q1', imposterQuestion: 'Q2' }]),
+  'utf-8'
+);
+const filteredLoaderMgr = new roomManager.constructor();
+assert.strictEqual(filteredLoaderMgr.persistentCustomQuestions.length, 1, 'Malformed disk entries filtered out');
+assert.strictEqual(filteredLoaderMgr.persistentCustomQuestions[0].id, 'ok1');
+fs.writeFileSync(customQuestionsTestFile, '[]', 'utf-8');
+roomManager.persistentCustomQuestions = [];
+
+roomManager.startGame(secRoom.code, 'sec_0');
+const secImpId = secRoom.imposterIds[0];
+const secInnIds = secRoom.players.filter(p => p.id !== secImpId).map(p => p.id);
+const rolePhaseImpState = roomManager.getClientState(secRoom, secImpId);
+assert.deepStrictEqual(
+  rolePhaseImpState.guessOptions,
+  [],
+  'guessOptions MUST NOT be leaked to imposter during role_reveal'
+);
+secRoom.players.forEach(p => roomManager.playerReady(secRoom.code, p.id));
+const cluePhaseImpState = roomManager.getClientState(secRoom, secImpId);
+assert.deepStrictEqual(
+  cluePhaseImpState.guessOptions,
+  [],
+  'guessOptions MUST NOT be leaked to imposter during clue_round'
+);
+roomManager.startVoting(secRoom.code, 'sec_0');
+roomManager.submitVote(secRoom.code, secInnIds[0], [secImpId]);
+roomManager.submitVote(secRoom.code, secInnIds[1], [secImpId]);
+roomManager.submitVote(secRoom.code, secImpId, [secInnIds[0]]);
+assert.strictEqual(secRoom.phase, 'imposter_guess');
+const guessPhaseImpState = roomManager.getClientState(secRoom, secImpId);
+assert.ok(
+  guessPhaseImpState.guessOptions.length > 0,
+  'guessOptions is populated for imposter during imposter_guess'
+);
+const badGuessRes = roomManager.submitImposterGuess(secRoom.code, secImpId, {});
+assert.ok(badGuessRes.error, 'Non-string imposter guess returns error without throwing');
+const secImpPlayer = secRoom.players.find(p => p.id === secImpId);
+roomManager.leaveRoom(secImpId);
+const disconnectedGuessRes = roomManager.submitImposterGuess(secRoom.code, secImpId, 'Anything');
+assert.ok(disconnectedGuessRes.error, 'Disconnected imposter cannot submit guess while offline');
+roomManager.joinRoom(secRoom.code, secImpId, secImpPlayer.name, secImpPlayer.avatar, secImpPlayer.reconnectToken);
+roomManager.submitImposterGuess(secRoom.code, secImpId, 'DefinitelyNotTheWordXYZ');
+assert.strictEqual(secRoom.phase, 'results');
+assert.ok(
+  roomManager.getClientState(secRoom, secInnIds[0]).guessOptions.length > 0,
+  'guessOptions visible in results'
+);
+
+// Question mode category ID does not leak chosenPair.id & non-string answer returns error
+roomManager.playAgain(secRoom.code, secRoom.hostId);
+roomManager.updateSettings(secRoom.code, secRoom.hostId, { gameMode: 'questions', questionCategoryId: 'all' });
+roomManager.startGame(secRoom.code, secRoom.hostId);
+const qModeState = roomManager.getClientState(secRoom, secRoom.hostId);
+assert.strictEqual(
+  qModeState.roleInfo.category.id,
+  secRoom.currentQuestionPair.category,
+  'Question mode category.id must not leak chosenPair.id'
+);
+const badAnswer = roomManager.submitAnswer(secRoom.code, secRoom.hostId, 456);
+assert.ok(badAnswer.error, 'Non-string answer returns error without throwing');
+
+// Cross-room persistent custom question ID reuse + clearCustomQuestions
+roomManager.playAgain(secRoom.code, secRoom.hostId);
+roomManager.persistentCustomQuestions = [];
+const syncRoomA = roomManager.createRoom('sync_a', 'AliceA', '👑');
+const syncRoomB = roomManager.createRoom('sync_b', 'AliceB', '👑');
+const addA = roomManager.addCustomQuestion(syncRoomA.code, 'sync_a', {
+  normalQuestion: 'Synced Q1?',
+  imposterQuestion: 'Synced Q2?'
+});
+const addB = roomManager.addCustomQuestion(syncRoomB.code, 'sync_b', {
+  normalQuestion: 'Synced Q1?',
+  imposterQuestion: 'Synced Q2?'
+});
+assert.strictEqual(addA.customPair.id, addB.customPair.id, 'Concurrent rooms reuse persistent question ID');
+roomManager.removeCustomQuestion(syncRoomB.code, 'sync_b', addB.customPair.id);
+assert.strictEqual(
+  roomManager.persistentCustomQuestions.length,
+  0,
+  'Removing synced question deletes it from persistentCustomQuestions'
+);
+
+// Host clearCustomQuestions resets room custom questions & Custom Questions category
+roomManager.addCustomQuestion(syncRoomA.code, 'sync_a', {
+  normalQuestion: 'Host Clear Normal?',
+  imposterQuestion: 'Host Clear Imposter?'
+});
+roomManager.updateSettings(syncRoomA.code, 'sync_a', {
+  gameMode: 'questions',
+  questionCategoryId: 'Custom Questions'
+});
+const clearRes = roomManager.clearCustomQuestions(syncRoomA.code, 'sync_a');
+assert.ifError(clearRes.error);
+assert.strictEqual(syncRoomA.customQuestions.length, 0);
+assert.strictEqual(syncRoomA.settings.questionCategoryId, 'all');
+
+// Trailing-space padded nickname cannot spoof duplicate names or leak myCustomQuestions
+roomManager.addCustomQuestion(syncRoomA.code, 'sync_a', {
+  normalQuestion: 'Secret host question?',
+  imposterQuestion: 'Secret imposter variant?'
+});
+const paddedJoin = roomManager.joinRoom(syncRoomA.code, 'sync_spoof', `AliceA${' '.repeat(28)}Z`, '🦊');
+assert.ifError(paddedJoin.error);
+const spoofPlayer = syncRoomA.players.find(p => p.id === 'sync_spoof');
+assert.strictEqual(spoofPlayer.name, 'AliceA Z', 'Internal whitespace is collapsed before length slice');
+assert.strictEqual(
+  roomManager.getClientState(syncRoomA, 'sync_spoof').myCustomQuestions.length,
+  0,
+  'Padded name cannot match authorName to leak myCustomQuestions'
+);
+const dupSpaceJoin = roomManager.joinRoom(syncRoomA.code, 'sync_spoof_2', '  AliceA  ', '🦊');
+assert.ok(dupSpaceJoin.error, 'Whitespace-padded duplicate nickname is rejected');
+
+// loadCustomQuestions filters identical pairs and populates defaults
+fs.writeFileSync(
+  customQuestionsTestFile,
+  JSON.stringify([
+    { normalQuestion: 'Dup', imposterQuestion: 'dup' },
+    { normalQuestion: 'Disk Normal?', imposterQuestion: 'Disk Imposter?' }
+  ]),
+  'utf-8'
+);
+const normMgr = new roomManager.constructor();
+assert.strictEqual(normMgr.persistentCustomQuestions.length, 1, 'Identical disk prompts filtered out');
+assert.strictEqual(normMgr.persistentCustomQuestions[0].isCustom, true, 'Default isCustom populated');
+assert.strictEqual(normMgr.persistentCustomQuestions[0].category, 'Custom Questions', 'Default category populated');
+fs.writeFileSync(customQuestionsTestFile, '[]', 'utf-8');
+roomManager.persistentCustomQuestions = [];
+
+// Offline host calling startGame directly is rejected
+const offLobby = roomManager.createRoom('off_lob_0', 'OffLobHost', '👑');
+roomManager.leaveRoom('off_lob_0');
+const offStart = roomManager.startGame(offLobby.code, offLobby.hostId);
+assert.strictEqual(
+  offStart.error,
+  'You are not an active player in this room',
+  'Offline host cannot start game via direct startGame'
+);
+
+// Offline host calling playAgain directly is rejected
+const offRoom = roomManager.createRoom('off_0', 'OffHost', '👑');
+roomManager.joinRoom(offRoom.code, 'off_1', 'OffP1', '🐶');
+roomManager.joinRoom(offRoom.code, 'off_2', 'OffP2', '🐱');
+roomManager.startGame(offRoom.code, 'off_0');
+roomManager.leaveRoom('off_0');
+roomManager.leaveRoom('off_1');
+roomManager.leaveRoom('off_2');
+const offPlayAgain = roomManager.playAgain(offRoom.code, offRoom.hostId);
+assert.ok(offPlayAgain.error, 'Offline host cannot reset room via direct playAgain');
+
+console.log('✅ Spoiler gating, non-string input hardening, persistent ID sync, whitespace spoofing, and clearCustomQuestions verified');
+
 console.log('\n🎉 ALL ROOM MANAGER, MULTI-IMPOSTER, QUESTION MODE & CUSTOM QUESTION TESTS PASSED!\n');
 } finally {
   roomManager.lobbyGraceMs = 30000;

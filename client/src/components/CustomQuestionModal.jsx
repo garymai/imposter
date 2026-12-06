@@ -1,9 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useSocket } from '../context/SocketContext';
 import { X, Sparkles, Plus, Trash2, Star, BookmarkCheck, Check, AlertCircle } from 'lucide-react';
 
 export default function CustomQuestionModal({ isOpen, onClose }) {
-  const { gameState, addCustomQuestion, removeCustomQuestion, isConnected } = useSocket();
+  const { gameState, addCustomQuestion, removeCustomQuestion, clearCustomQuestions, isConnected } = useSocket();
   const [normalQuestion, setNormalQuestion] = useState('');
   const [imposterQuestion, setImposterQuestion] = useState('');
   const [tab, setTab] = useState('new'); // 'new' | 'my_questions' | 'saved'
@@ -11,6 +11,7 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
   const [feedbackMsg, setFeedbackMsg] = useState(null);
   const [modalError, setModalError] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const feedbackTimerRef = useRef(null);
 
   const myQuestions = gameState?.myCustomQuestions || [];
   const roomCount = gameState?.customQuestionsCount || 0;
@@ -19,7 +20,19 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
     setModalError(null);
     setFeedbackMsg(null);
     setIsSubmitting(false);
+    if (!isOpen && feedbackTimerRef.current) {
+      clearTimeout(feedbackTimerRef.current);
+      feedbackTimerRef.current = null;
+    }
   }, [isOpen, tab]);
+
+  useEffect(() => {
+    return () => {
+      if (feedbackTimerRef.current) {
+        clearTimeout(feedbackTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!isConnected) {
@@ -54,6 +67,11 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
     const cleanImp = imposterQuestion.trim();
     if (!cleanNorm || !cleanImp || isSubmitting || !isConnected) return;
 
+    if (cleanNorm.toLowerCase() === cleanImp.toLowerCase()) {
+      setModalError('Normal Question and Imposter Question must be different!');
+      return;
+    }
+
     setModalError(null);
     setFeedbackMsg(null);
     setIsSubmitting(true);
@@ -78,7 +96,11 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
         setNormalQuestion('');
         setImposterQuestion('');
         setFeedbackMsg('Added to room! ⭐');
-        setTimeout(() => setFeedbackMsg(null), 2500);
+        if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
+        feedbackTimerRef.current = setTimeout(() => {
+          setFeedbackMsg(null);
+          feedbackTimerRef.current = null;
+        }, 2500);
       }
     });
   };
@@ -88,6 +110,19 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
     setModalError(null);
     setIsSubmitting(true);
     removeCustomQuestion(questionId, (res) => {
+      setIsSubmitting(false);
+      if (res?.error) {
+        setModalError(res.error);
+      }
+    });
+  };
+
+  const handleClearAllRoomQuestions = () => {
+    if (isSubmitting || !isConnected) return;
+    setModalError(null);
+    setFeedbackMsg(null);
+    setIsSubmitting(true);
+    clearCustomQuestions((res) => {
       setIsSubmitting(false);
       if (res?.error) {
         setModalError(res.error);
@@ -174,7 +209,7 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
                   : 'text-slate-400 hover:text-white'
               }`}
             >
-              In Room ({myQuestions.length})
+              {gameState?.isHost && roomCount > 0 ? `Room (${roomCount})` : `Yours (${myQuestions.length})`}
             </button>
             <button
               type="button"
@@ -273,10 +308,26 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
 
           {tab === 'my_questions' && (
             <div className="space-y-3">
+              {gameState?.isHost && roomCount > 0 && (
+                <button
+                  type="button"
+                  disabled={isSubmitting || !isConnected}
+                  onClick={handleClearAllRoomQuestions}
+                  className="w-full py-2.5 px-3 rounded-xl text-xs font-bold text-rose-300 bg-rose-500/10 hover:bg-rose-500/20 disabled:opacity-40 border border-rose-500/30 flex items-center justify-center gap-1.5 transition"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Host: Clear All Room Custom Questions ({roomCount})</span>
+                </button>
+              )}
+
               {myQuestions.length === 0 ? (
                 <div className="text-center py-8 text-slate-500 text-sm">
                   <Star className="w-8 h-8 mx-auto mb-2 text-slate-700" />
-                  <p>You haven't submitted any questions to this room yet.</p>
+                  <p>
+                    {roomCount > 0
+                      ? `${roomCount} custom question${roomCount !== 1 ? 's are' : ' is'} active in this room (hidden to prevent spoilers). You haven't added any of your own yet.`
+                      : "You haven't submitted any questions to this room yet."}
+                  </p>
                   <button
                     onClick={() => setTab('new')}
                     className="mt-3 px-4 py-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs font-bold hover:bg-amber-500/20 transition"

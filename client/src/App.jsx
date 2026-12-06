@@ -39,7 +39,7 @@ function GameContainer() {
   };
 
   return (
-    <div className="relative min-h-[100dvh] bg-slate-950 text-slate-100 flex flex-col justify-between overflow-x-hidden">
+    <div className="relative min-h-[100dvh] bg-slate-950 text-slate-100 flex flex-col justify-between overflow-x-clip">
       {/* Offline Alert Bar */}
       {!isConnected && (
         <div className="bg-amber-500/90 text-slate-950 px-4 py-2 text-xs font-bold flex items-center justify-center gap-2 sticky top-0 z-50">

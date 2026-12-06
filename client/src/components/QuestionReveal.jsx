@@ -98,11 +98,16 @@ export default function QuestionReveal() {
           <div className="space-y-2.5">
             {answers.map((item) => {
               const isMe = item.playerId === myPlayerId;
+              const playerObj = gameState?.players?.find((p) => p.id === item.playerId);
+              const isOffline = playerObj?.isConnected === false;
+
               return (
                 <div
                   key={item.playerId}
                   className={`p-4 rounded-2xl border transition-all ${
-                    isMe
+                    isOffline
+                      ? 'bg-slate-950/60 border-slate-800/60 opacity-75'
+                      : isMe
                       ? 'bg-indigo-950/20 border-indigo-500/40 shadow-sm'
                       : 'bg-slate-900/90 border-slate-800'
                   }`}
@@ -116,11 +121,22 @@ export default function QuestionReveal() {
                           You
                         </span>
                       )}
+                      {isOffline && (
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">
+                          Offline
+                        </span>
+                      )}
                     </div>
                   </div>
 
-                  <div className="text-base sm:text-lg font-bold text-slate-100 bg-slate-950/80 px-3.5 py-2.5 rounded-xl border border-slate-800/80 tracking-wide">
-                    "{item.answer}"
+                  <div className="text-base sm:text-lg font-bold text-slate-100 bg-slate-950/80 px-3.5 py-2.5 rounded-xl border border-slate-800/80 tracking-wide break-words">
+                    {item.answer ? (
+                      `"${item.answer}"`
+                    ) : (
+                      <span className="italic text-slate-500 text-sm font-medium">
+                        Offline — no answer submitted
+                      </span>
+                    )}
                   </div>
                 </div>
               );

@@ -131,10 +131,14 @@ export default function Results() {
               const isAccused = voteResults?.accusedIds?.includes(player.id);
               const isTied = voteResults?.tied && voteResults?.tiedIds?.includes(player.id);
 
+              const isOffline = player.isConnected === false;
+
               return (
                 <div
                   key={player.id}
                   className={`p-3.5 rounded-2xl border flex items-center justify-between transition ${
+                    isOffline ? 'opacity-70 ' : ''
+                  }${
                     isImp
                       ? 'bg-rose-950/20 border-rose-500/40'
                       : 'bg-slate-900 border-slate-800'
@@ -150,6 +154,11 @@ export default function Results() {
                         {player.id === gameState.myPlayerId && (
                           <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 flex-shrink-0">
                             You
+                          </span>
+                        )}
+                        {isOffline && (
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 flex-shrink-0">
+                            Offline
                           </span>
                         )}
                       </div>
@@ -177,7 +186,7 @@ export default function Results() {
 
                       {/* Display answer if in question mode */}
                       {player.answer && (
-                        <div className="mt-1.5 px-2.5 py-1 bg-slate-950/80 rounded-lg border border-slate-800/80 text-xs text-slate-200">
+                        <div className="mt-1.5 px-2.5 py-1 bg-slate-950/80 rounded-lg border border-slate-800/80 text-xs text-slate-200 break-words">
                           <span className="text-slate-400 font-semibold text-[10px] block">Answer:</span>
                           <span className="font-bold">"{player.answer}"</span>
                         </div>
