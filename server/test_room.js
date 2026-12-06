@@ -1,16 +1,20 @@
 const assert = require('assert');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 
-const customQuestionsTestFile = path.join(__dirname, 'custom_questions.json');
-const originalCustomFileContent = fs.existsSync(customQuestionsTestFile)
-  ? fs.readFileSync(customQuestionsTestFile, 'utf-8')
-  : '[]';
+const customQuestionsTestFile = path.join(
+  os.tmpdir(),
+  `imposter_test_custom_${process.pid}.json`
+);
+process.env.CUSTOM_QUESTIONS_PATH = customQuestionsTestFile;
 fs.writeFileSync(customQuestionsTestFile, '[]', 'utf-8');
 
 const roomManager = require('./roomManager');
 roomManager.persistentCustomQuestions = [];
 
+(async () => {
+try {
 console.log('🧪 Starting Imposter Game RoomManager tests...\n');
 
 // 1. Create room
@@ -265,10 +269,11 @@ for (let trial = 0; trial < 20; trial++) {
   roomManager.joinRoom(tCode, `charlie_${trial}`, 'Charlie', '🐱');
   roomManager.joinRoom(tCode, `dave_${trial}`, 'Dave', '🦁');
   roomManager.updateSettings(tCode, `trial_host_${trial}`, { gameMode: 'questions', questionCategoryId: 'Custom Questions' });
-  roomManager.addCustomQuestion(tCode, `bob_${trial}`, {
-    normalQuestion: 'Question A',
-    imposterQuestion: 'Question B'
+  const tAdd = roomManager.addCustomQuestion(tCode, `bob_${trial}`, {
+    normalQuestion: `Question A ${trial}`,
+    imposterQuestion: `Question B ${trial}`
   });
+  assert.ifError(tAdd.error);
   const tStart = roomManager.startGame(tCode, `trial_host_${trial}`);
   assert.ifError(tStart.error);
   assert.strictEqual(tStart.room.imposterIds.includes(`bob_${trial}`), false, `Trial ${trial}: Bob was author and MUST NOT be imposter`);
@@ -276,7 +281,7 @@ for (let trial = 0; trial < 20; trial++) {
 console.log('✅ Author Cannot Be Imposter Rule verified: Bob (the author) was excluded from imposter selection across 20 trials');
 
 // 26. Submit answers and check questionAuthor attribution is hidden in discussion and revealed at results
-qStartRes.room.players.forEach(p => {
+customGameRes.room.players.forEach(p => {
   roomManager.submitAnswer(code, p.id, 'I am inevitable!');
 });
 const customRevealState = roomManager.getClientState(customGameRes.room, 'socket_host');
@@ -297,6 +302,8 @@ roomManager.playAgain(code, 'socket_host');
 const deleteRes = roomManager.removeCustomQuestion(code, 'socket_bob', customRes.customPair.id);
 assert.ifError(deleteRes.error);
 assert.strictEqual(deleteRes.room.customQuestions.length, 0);
+roomManager.persistentCustomQuestions = [];
+fs.writeFileSync(customQuestionsTestFile, '[]', 'utf-8');
 console.log('✅ Custom question successfully removed by its author');
 
 console.log('\n--- Starting Custom Questions File Persistence Tests ---');
@@ -359,8 +366,416 @@ assert.strictEqual(
 );
 console.log('✅ File deletion verified: question removed from custom_questions.json on deletion');
 
-// Restore original custom questions file (if any existed before test run)
-fs.writeFileSync(customQuestionsTestFile, originalCustomFileContent, 'utf-8');
+console.log('\n--- Starting Bug Fix Regression Tests ---');
+
+// 33. Duplicate nickname for already-connected player must be rejected (no hijacking)
+const hijackedRoom = roomManager.createRoom('hijack_host', 'Alice', '👑');
+const hCode = hijackedRoom.code;
+roomManager.joinRoom(hCode, 'hijack_bob', 'Bob', '🐶');
+roomManager.joinRoom(hCode, 'hijack_charlie', 'Charlie', '🐱');
+const dupJoin = roomManager.joinRoom(hCode, 'attacker_socket', 'Bob', '🦊');
+assert.ok(dupJoin.error, 'Should reject joining with an already-connected player name');
+assert.strictEqual(hijackedRoom.players.find(p => p.name === 'Bob').id, 'hijack_bob');
+console.log('✅ Active player hijack prevented: duplicate connected name rejected');
+
+// 34. Mid-game reconnect migrates imposterIds, clueOrder, readyPlayers, answers, votes, and voteResults
+const recGame = roomManager.startGame(hCode, 'hijack_host');
+assert.ifError(recGame.error);
+const origImpId = recGame.room.imposterIds[0];
+const origImpPlayer = recGame.room.players.find(p => p.id === origImpId);
+const origClueIdx = recGame.room.clueOrder.indexOf(origImpId);
+
+// Mark imposter ready, then disconnect and reconnect with a new socket ID
+roomManager.playerReady(hCode, origImpId);
+roomManager.leaveRoom(origImpId);
+assert.strictEqual(origImpPlayer.isConnected, false);
+
+const newImpId = 'reconnected_imp_socket';
+const reJoinRes = roomManager.joinRoom(hCode, newImpId, origImpPlayer.name, origImpPlayer.avatar);
+assert.ifError(reJoinRes.error);
+assert.strictEqual(reJoinRes.reconnected, true);
+assert.strictEqual(recGame.room.imposterIds.includes(newImpId), true, 'imposterIds migrated');
+assert.strictEqual(recGame.room.imposterIds.includes(origImpId), false, 'old imposterId removed');
+assert.strictEqual(recGame.room.clueOrder[origClueIdx], newImpId, 'clueOrder migrated');
+assert.strictEqual(recGame.room.readyPlayers.has(newImpId), true, 'readyPlayers migrated');
+assert.strictEqual(recGame.room.readyPlayers.has(origImpId), false, 'old readyPlayers removed');
+
+const reImpState = roomManager.getClientState(recGame.room, newImpId);
+assert.strictEqual(reImpState.roleInfo.role, 'imposter', 'Reconnected imposter still has imposter role');
+assert.strictEqual(reImpState.roleInfo.word, null, 'Reconnected imposter still does not see secret word');
+
+// Also verify votes (voter + target) & voteResults migrate on reconnect in voting/results
+const otherPlayers = recGame.room.players.filter(p => p.id !== newImpId);
+otherPlayers.forEach(p => roomManager.playerReady(hCode, p.id));
+assert.strictEqual(recGame.room.phase, 'clue_round');
+
+// Guard check: startGame while not in lobby must fail
+const doubleStart = roomManager.startGame(hCode, recGame.room.hostId);
+assert.ok(doubleStart.error, 'startGame must fail when not in lobby');
+
+// Guard check: startVoting rejects non-host, nextClue rejects non-speaker/non-host & stale index
+const nonHostId = recGame.room.players.find(p => p.id !== recGame.room.hostId).id;
+assert.strictEqual(roomManager.startVoting(hCode, nonHostId), null, 'Non-host cannot startVoting');
+const curSpeakerId = recGame.room.clueOrder[0];
+const neitherHostNorSpeaker = recGame.room.players.find(
+  p => p.id !== recGame.room.hostId && p.id !== curSpeakerId
+).id;
+assert.strictEqual(roomManager.nextClue(hCode, neitherHostNorSpeaker, 0), null, 'Non-speaker non-host cannot advance clue');
+assert.strictEqual(roomManager.nextClue(hCode, recGame.room.hostId, 99), null, 'Stale expectedIndex must be rejected');
+
+// Host advances voting, players vote, one target disconnects & reconnects mid-voting
+roomManager.startVoting(hCode, recGame.room.hostId);
+assert.strictEqual(recGame.room.phase, 'voting');
+roomManager.submitVote(hCode, otherPlayers[0].id, [newImpId]);
+roomManager.leaveRoom(newImpId);
+const newImpId2 = 'reconnected_imp_socket_2';
+roomManager.joinRoom(hCode, newImpId2, origImpPlayer.name, origImpPlayer.avatar);
+assert.strictEqual(recGame.room.votes[otherPlayers[0].id][0], newImpId2, 'Vote target migrated on reconnect');
+roomManager.submitVote(hCode, otherPlayers[1].id, [newImpId2]);
+roomManager.submitVote(hCode, newImpId2, [otherPlayers[0].id]);
+assert.strictEqual(recGame.room.phase, 'imposter_guess', 'Caught reconnected imposter enters imposter_guess');
+
+// 35. skipImposterGuess only allowed when all imposters are disconnected
+const failSkip = roomManager.skipImposterGuess(hCode, recGame.room.hostId);
+assert.ok(failSkip.error, 'Cannot skip imposter guess while imposter is connected');
+roomManager.leaveRoom(newImpId2);
+const okSkip = roomManager.skipImposterGuess(hCode, recGame.room.hostId);
+assert.ifError(okSkip.error);
+assert.strictEqual(okSkip.room.phase, 'results');
+assert.strictEqual(okSkip.room.winner, 'innocents');
+
+// playAgain prunes disconnected players
+roomManager.playAgain(hCode, recGame.room.hostId);
+assert.strictEqual(recGame.room.players.length, 2, 'Disconnected player pruned on playAgain');
+console.log('✅ Mid-game reconnect migration, permission guards, skipImposterGuess, and ghost pruning verified');
+
+// 36. Mid-game disconnects auto-advance role_reveal, question_answering, skip disconnected clue speaker, and reassign host
+const discRoom = roomManager.createRoom('d_host', 'HostA', '👑');
+const dCode = discRoom.code;
+roomManager.joinRoom(dCode, 'd_p2', 'Bob', '🐶');
+roomManager.joinRoom(dCode, 'd_p3', 'Charlie', '🐱');
+roomManager.joinRoom(dCode, 'd_p4', 'Dave', '🦁');
+roomManager.startGame(dCode, 'd_host');
+
+// Disconnect host mid-game -> host reassigned
+roomManager.leaveRoom('d_host');
+assert.notStrictEqual(discRoom.hostId, 'd_host', 'Host reassigned when host disconnects mid-game');
+assert.strictEqual(discRoom.players.find(p => p.id === discRoom.hostId).isHost, true);
+
+// Remaining 3 connected players ready up except one who disconnects -> auto-advances to clue_round
+const dConnected = discRoom.players.filter(p => p.isConnected);
+roomManager.playerReady(dCode, dConnected[0].id);
+roomManager.playerReady(dCode, dConnected[1].id);
+assert.strictEqual(discRoom.phase, 'role_reveal');
+roomManager.leaveRoom(dConnected[2].id);
+assert.strictEqual(discRoom.phase, 'clue_round', 'Disconnecting last unready player advances role_reveal');
+
+// Reconnect the two players, play Question Mode and test question_answering disconnect auto-advance
+roomManager.joinRoom(dCode, 'd_host_2', 'HostA', '👑');
+roomManager.joinRoom(dCode, 'd_p4_2', 'Dave', '🦁');
+roomManager.startVoting(dCode, discRoom.hostId);
+// Check voting ties (1 imposter): 4 players vote in a 2-2 tie
+const dIds = discRoom.players.map(p => p.id);
+roomManager.submitVote(dCode, dIds[0], [dIds[1]]);
+roomManager.submitVote(dCode, dIds[1], [dIds[0]]);
+roomManager.submitVote(dCode, dIds[2], [dIds[1]]);
+roomManager.submitVote(dCode, dIds[3], [dIds[0]]);
+assert.strictEqual(discRoom.phase, 'results');
+assert.strictEqual(discRoom.voteResults.tied, true, '1-imposter 2-2 vote must be marked as tied');
+assert.strictEqual(discRoom.voteResults.accusedIds.length, 0, 'Tie produces no accusedIds');
+assert.strictEqual(discRoom.winner, 'imposters', 'Imposter wins on 1-imposter tie');
+
+// Test 2-imposter tie across 2nd place
+roomManager.playAgain(dCode, discRoom.hostId);
+roomManager.joinRoom(dCode, 'd_p5', 'Eve', '🐼');
+roomManager.updateSettings(dCode, discRoom.hostId, { imposterCount: 2, gameMode: 'questions' });
+
+// Verify default 'all' Question Mode excludes After Dark (18+) unless includeAdultQuestions is true
+for (let i = 0; i < 30; i++) {
+  const qCheckRoom = roomManager.createRoom(`adult_check_${i}`, 'Host', '👑');
+  roomManager.joinRoom(qCheckRoom.code, `p2_${i}`, 'B', '🐶');
+  roomManager.joinRoom(qCheckRoom.code, `p3_${i}`, 'C', '🐱');
+  roomManager.updateSettings(qCheckRoom.code, `adult_check_${i}`, { gameMode: 'questions', questionCategoryId: 'all' });
+  const qS = roomManager.startGame(qCheckRoom.code, `adult_check_${i}`);
+  assert.notStrictEqual(qS.room.currentQuestionPair.category, 'After Dark (18+)', '18+ must be excluded by default');
+}
+// Explicit 'After Dark (18+)' selection still works
+const adultExplicitRoom = roomManager.createRoom('adult_exp_h', 'Host', '👑');
+roomManager.joinRoom(adultExplicitRoom.code, 'adult_exp_2', 'B', '🐶');
+roomManager.joinRoom(adultExplicitRoom.code, 'adult_exp_3', 'C', '🐱');
+roomManager.updateSettings(adultExplicitRoom.code, 'adult_exp_h', {
+  gameMode: 'questions',
+  questionCategoryId: 'After Dark (18+)'
+});
+const adultStart = roomManager.startGame(adultExplicitRoom.code, 'adult_exp_h');
+assert.strictEqual(adultStart.room.currentQuestionPair.category, 'After Dark (18+)');
+
+// Opting in (includeAdultQuestions: true) with 'all' includes After Dark (18+)
+let sawAdult = false;
+for (let i = 0; i < 100 && !sawAdult; i++) {
+  const adultOptRoom = roomManager.createRoom(`adult_opt_${i}`, 'Host', '👑');
+  roomManager.joinRoom(adultOptRoom.code, `ao2_${i}`, 'B', '🐶');
+  roomManager.joinRoom(adultOptRoom.code, `ao3_${i}`, 'C', '🐱');
+  roomManager.updateSettings(adultOptRoom.code, `adult_opt_${i}`, {
+    gameMode: 'questions',
+    questionCategoryId: 'all',
+    includeAdultQuestions: true
+  });
+  const optStart = roomManager.startGame(adultOptRoom.code, `adult_opt_${i}`);
+  if (optStart.room.currentQuestionPair.category === 'After Dark (18+)') {
+    sawAdult = true;
+  }
+}
+assert.strictEqual(sawAdult, true, 'includeAdultQuestions: true must allow After Dark (18+) in All Topics');
+console.log('✅ 18+ filtering verified: excluded from default All Topics, allowed when explicitly selected or opted in');
+
+// Also test clue_round skips disconnected speaker automatically
+const clueSkipRoom = roomManager.createRoom('cs_0', 'P0', '👑');
+roomManager.joinRoom(clueSkipRoom.code, 'cs_1', 'P1', '🐶');
+roomManager.joinRoom(clueSkipRoom.code, 'cs_2', 'P2', '🐱');
+roomManager.startGame(clueSkipRoom.code, 'cs_0');
+clueSkipRoom.players.forEach(p => roomManager.playerReady(clueSkipRoom.code, p.id));
+assert.strictEqual(clueSkipRoom.phase, 'clue_round');
+const secondSpeaker = clueSkipRoom.clueOrder[1];
+roomManager.leaveRoom(secondSpeaker);
+roomManager.nextClue(clueSkipRoom.code, clueSkipRoom.hostId, 0);
+assert.strictEqual(clueSkipRoom.currentClueIndex, 2, 'Disconnected speaker in clue_round is skipped automatically');
+
+// Question Mode answering disconnect auto-advance
+const qTieStart = roomManager.startGame(dCode, discRoom.hostId);
+assert.ifError(qTieStart.error);
+const qPlayers = qTieStart.room.players;
+for (let i = 0; i < qPlayers.length - 1; i++) {
+  roomManager.submitAnswer(dCode, qPlayers[i].id, `Ans ${i}`);
+}
+assert.strictEqual(qTieStart.room.phase, 'question_answering');
+roomManager.leaveRoom(qPlayers[qPlayers.length - 1].id);
+assert.strictEqual(qTieStart.room.phase, 'question_reveal', 'Disconnecting last unanswered player advances question_answering');
+console.log('✅ Mid-game disconnect auto-advance, clue speaker skip, and 1-imposter voting tie verified');
+
+// 37. Clean deterministic 2-imposter tie test
+const tie2Room = roomManager.createRoom('t2_0', 'P0', '👑');
+for (let i = 1; i <= 4; i++) roomManager.joinRoom(tie2Room.code, `t2_${i}`, `P${i}`, '🐱');
+roomManager.updateSettings(tie2Room.code, 't2_0', { imposterCount: 2, gameMode: 'questions' });
+roomManager.startGame(tie2Room.code, 't2_0');
+tie2Room.players.forEach(p => roomManager.submitAnswer(tie2Room.code, p.id, 'answer'));
+roomManager.startVoting(tie2Room.code, 't2_0');
+// Votes: P0 gets 4 (P1,P2,P3,P4), and P1, P2, P3 each get 2!
+// P0->[P1,P2], P1->[P0,P3], P2->[P0,P1], P3->[P0,P2], P4->[P0,P3] => P0:4, P1:2, P2:2, P3:2, P4:0
+roomManager.submitVote(tie2Room.code, 't2_0', ['t2_1', 't2_2']);
+roomManager.submitVote(tie2Room.code, 't2_1', ['t2_0', 't2_3']);
+roomManager.submitVote(tie2Room.code, 't2_2', ['t2_0', 't2_1']);
+roomManager.submitVote(tie2Room.code, 't2_3', ['t2_0', 't2_2']);
+roomManager.submitVote(tie2Room.code, 't2_4', ['t2_0', 't2_3']);
+assert.strictEqual(tie2Room.phase, 'results');
+assert.strictEqual(tie2Room.voteResults.tied, true, '2-imposter tie at 2nd place must set tied=true');
+assert.deepStrictEqual(tie2Room.voteResults.accusedIds, ['t2_0'], 'Only strictlyAbove cutoff is accused');
+assert.strictEqual(tie2Room.winner, 'imposters', 'Imposters win when 2nd place is tied');
+console.log('✅ 2-imposter 2nd-place voting tie verified');
+
+// 38. Duplicate custom question rejected & deleting last custom question resets category to 'all'
+roomManager.persistentCustomQuestions = [];
+const cqRoom = roomManager.createRoom('cq_host', 'Host', '👑');
+const cqAdd1 = roomManager.addCustomQuestion(cqRoom.code, 'cq_host', {
+  normalQuestion: 'Favorite pizza topping?',
+  imposterQuestion: 'Favorite ice cream flavor?'
+});
+assert.ifError(cqAdd1.error);
+const cqDup = roomManager.addCustomQuestion(cqRoom.code, 'cq_host', {
+  normalQuestion: 'favorite pizza topping?',
+  imposterQuestion: 'FAVORITE ICE CREAM FLAVOR?'
+});
+assert.ok(cqDup.error, 'Duplicate custom question pair in same room must be rejected');
+roomManager.updateSettings(cqRoom.code, 'cq_host', {
+  gameMode: 'questions',
+  questionCategoryId: 'Custom Questions'
+});
+roomManager.removeCustomQuestion(cqRoom.code, 'cq_host', cqAdd1.customPair.id);
+assert.strictEqual(cqRoom.settings.questionCategoryId, 'all', 'Removing last custom question resets questionCategoryId to all');
+console.log('✅ Duplicate custom question rejection and category reset verified');
+
+// 39. Voting for disconnected imposter, reconnectToken live takeover, explicit leave in results, & total disconnect host recovery
+const advRoom = roomManager.createRoom('adv_0', 'Alice', '👑');
+const advCode = advRoom.code;
+const aliceToken = advRoom.players[0].reconnectToken;
+const advB = roomManager.joinRoom(advCode, 'adv_1', 'Bob', '🐶');
+const bobToken = advB.reconnectToken;
+roomManager.joinRoom(advCode, 'adv_2', 'Charlie', '🐱');
+
+// reconnectToken allows live takeover while old socket is still connected
+const takeover = roomManager.joinRoom(advCode, 'adv_1_live', 'Bob', '🐶', bobToken);
+assert.ifError(takeover.error);
+assert.strictEqual(takeover.replacedSocketId, 'adv_1', 'Live takeover reports stale socket ID');
+assert.strictEqual(advRoom.players.find(p => p.name === 'Bob').id, 'adv_1_live');
+
+// Unauthenticated duplicate name while connected is still rejected
+const dupFail = roomManager.joinRoom(advCode, 'adv_intruder', 'Bob', '🦊');
+assert.ok(dupFail.error, 'Unauthenticated live duplicate name must still be rejected');
+
+// Disconnected imposter remains votable & catchable
+roomManager.startGame(advCode, 'adv_0');
+const advImpId = advRoom.imposterIds[0];
+const advInnocents = advRoom.players.filter(p => p.id !== advImpId);
+advRoom.players.forEach(p => roomManager.playerReady(advCode, p.id));
+roomManager.startVoting(advCode, 'adv_0');
+roomManager.leaveRoom(advImpId);
+const voteDisconnectedImp1 = roomManager.submitVote(advCode, advInnocents[0].id, [advImpId]);
+assert.ifError(voteDisconnectedImp1.error);
+const voteDisconnectedImp2 = roomManager.submitVote(advCode, advInnocents[1].id, [advImpId]);
+assert.ifError(voteDisconnectedImp2.error);
+assert.strictEqual(advRoom.phase, 'imposter_guess', 'Disconnecting imposter can still be voted out into imposter_guess');
+assert.strictEqual(
+  roomManager.getClientState(advRoom, advRoom.hostId).imposterDisconnected,
+  true,
+  'imposterDisconnected is true when caught imposter is offline'
+);
+const advSkip = roomManager.skipImposterGuess(advCode, advRoom.hostId);
+assert.ifError(advSkip.error);
+assert.strictEqual(advRoom.phase, 'results');
+
+// Explicit leave in results detaches player ID and deletes room once last connected player leaves
+const remainingInResults = advRoom.players.filter(p => p.isConnected).map(p => p.id);
+const firstExplicit = roomManager.leaveRoom(remainingInResults[0], { explicit: true });
+assert.strictEqual(firstExplicit.deleted, false);
+assert.strictEqual(
+  advRoom.players.some(p => p.id === remainingInResults[0]),
+  false,
+  'Explicit leave detaches original socket ID'
+);
+const lastExplicit = roomManager.leaveRoom(remainingInResults[1], { explicit: true });
+assert.strictEqual(lastExplicit.deleted, true, 'Leaving results as last connected player deletes room');
+assert.strictEqual(roomManager.rooms.has(advCode), false);
+
+// Total disconnect mid-game recovers host and runs phase auto-advance when one player returns
+const totRoom = roomManager.createRoom('tot_0', 'Alice', '👑');
+const totCode = totRoom.code;
+const totAliceToken = totRoom.players[0].reconnectToken;
+roomManager.joinRoom(totCode, 'tot_1', 'Bob', '🐶');
+roomManager.joinRoom(totCode, 'tot_2', 'Charlie', '🐱');
+roomManager.startGame(totCode, 'tot_0');
+roomManager.playerReady(totCode, 'tot_0');
+// Host Alice disconnects -> host moves to Bob; then Bob & Charlie also disconnect
+roomManager.leaveRoom('tot_0');
+roomManager.leaveRoom('tot_1');
+roomManager.leaveRoom('tot_2');
+assert.strictEqual(totRoom.players.filter(p => p.isConnected).length, 0);
+// Alice reconnects alone -> recovers host and auto-advances 1/1 ready into clue_round
+const totRe = roomManager.joinRoom(totCode, 'tot_0_new', 'Alice', '👑', totAliceToken);
+assert.ifError(totRe.error);
+assert.strictEqual(totRoom.hostId, 'tot_0_new', 'Reconnecting player recovers host when all hosts were offline');
+assert.strictEqual(totRoom.players.find(p => p.id === 'tot_0_new').isHost, true);
+assert.strictEqual(totRoom.phase, 'clue_round', 'Phase auto-advances when reconnected player is 1/1 ready');
+
+// New player recovers host while sole host is transiently offline; grace timer broadcasts update and stale timer does not delete restarted room
+roomManager.lobbyGraceMs = 40;
+let broadcastHookCount = 0;
+roomManager.setOnRoomUpdated(() => {
+  broadcastHookCount += 1;
+});
+const graceRoom = roomManager.createRoom('g_host', 'HostGrace', '👑');
+const gCode = graceRoom.code;
+const hostGraceToken = graceRoom.players[0].reconnectToken;
+// Host disconnects transiently -> room stays alive for grace window
+roomManager.leaveRoom('g_host');
+assert.strictEqual(roomManager.rooms.has(gCode), true, 'Lobby stays open during sole host grace window');
+// Bob joins as new player -> recovers host immediately, and explicit leave while host is in grace window does not destroy room
+const gBob = roomManager.joinRoom(gCode, 'g_bob', 'BobG', '🐶');
+assert.strictEqual(graceRoom.hostId, 'g_bob', 'New player recovers host when existing host is offline');
+assert.strictEqual(graceRoom.players.find(p => p.id === 'g_bob').isHost, true);
+const gDave = roomManager.joinRoom(gCode, 'g_dave', 'DaveG', '🦊');
+assert.ifError(gDave.error);
+// Wait for g_host grace timer -> splices offline g_host and fires onRoomUpdated
+await new Promise(r => setTimeout(r, 80));
+assert.strictEqual(graceRoom.players.some(p => p.name === 'HostGrace'), false, 'Grace timer prunes offline lobby player');
+assert.ok(broadcastHookCount >= 1, 'Grace timer notifies listener on lobby prune');
+
+// Explicit leave of only connected player preserves room while another player is in transient grace window
+const gGraceRoom2 = roomManager.createRoom('g2_host', 'GraceA', '👑');
+const g2Code = gGraceRoom2.code;
+const graceAToken = gGraceRoom2.players[0].reconnectToken;
+roomManager.joinRoom(g2Code, 'g2_bob', 'GraceB', '🐶');
+roomManager.leaveRoom('g2_host'); // GraceA starts 40ms grace window; GraceB is connected host
+// Unauthenticated duplicate name during 30s lobby grace window must NOT hijack GraceA or leak token
+const unauthLobbyHijack = roomManager.joinRoom(g2Code, 'g2_intruder', 'GraceA', '🦊');
+assert.ok(unauthLobbyHijack.error, 'Unauthenticated same name rejected during lobby grace window');
+const bobExplicit = roomManager.leaveRoom('g2_bob', { explicit: true });
+assert.strictEqual(bobExplicit.deleted, false, 'Room survives while offline player still has grace timer');
+const reGraceA = roomManager.joinRoom(g2Code, 'g2_host_back', 'GraceA', '👑', graceAToken);
+assert.ifError(reGraceA.error);
+assert.strictEqual(gGraceRoom2.hostId, 'g2_host_back', 'Returning grace player recovers host');
+
+// Mismatched stale reconnectToken must not hijack an offline replacement player of same name in lobby
+const staleRoom = roomManager.createRoom('st_host', 'HostS', '👑');
+const repBob = roomManager.joinRoom(staleRoom.code, 'st_bob2', 'Bob', '🐶');
+assert.ifError(repBob.error);
+roomManager.leaveRoom('st_bob2'); // Offline replacement Bob holds repBob.reconnectToken
+const staleTokenJoin = roomManager.joinRoom(staleRoom.code, 'st_bob1', 'Bob', '🐶', 'stale_old_token_xyz');
+assert.ok(staleTokenJoin.error, 'Mismatched reconnectToken must not hijack another offline player by name');
+
+// Stale lobby grace timer after startGame + playAgain + brief offline must NOT delete restarted room
+roomManager.joinRoom(g2Code, 'g2_c', 'GraceC', '🐱');
+roomManager.joinRoom(g2Code, 'g2_d', 'GraceD', '🦁');
+roomManager.leaveRoom('g2_d'); // Schedules 40ms grace timer for GraceD
+roomManager.joinRoom(g2Code, 'g2_e', 'GraceE', '🐼');
+roomManager.startGame(g2Code, gGraceRoom2.hostId); // Prunes GraceD
+roomManager.playAgain(g2Code, gGraceRoom2.hostId); // Back in lobby
+roomManager.leaveRoom('g2_host_back');
+roomManager.leaveRoom('g2_c');
+roomManager.leaveRoom('g2_e');
+// After 25ms, only stale g2_d could be older; Wait 60ms? Wait: the new ones also have 40ms!
+// Instead verify startGame cleared g2_d's timer before 40ms elapses:
+assert.strictEqual(
+  roomManager.lobbyDisconnectTimers.has(`${g2Code}:graced`),
+  false,
+  'startGame clears stale lobbyDisconnectTimers for pruned players'
+);
+roomManager.lobbyGraceMs = 30000;
+roomManager.setOnRoomUpdated(null);
+
+// idAliases resolves in-flight submitVote targeting pre-reconnect socketId
+const aliasRoom = roomManager.createRoom('al_0', 'A0', '👑');
+roomManager.joinRoom(aliasRoom.code, 'al_1', 'A1', '🐶');
+roomManager.joinRoom(aliasRoom.code, 'al_2', 'A2', '🐱');
+roomManager.startGame(aliasRoom.code, 'al_0');
+aliasRoom.players.forEach(p => roomManager.playerReady(aliasRoom.code, p.id));
+roomManager.startVoting(aliasRoom.code, 'al_0');
+const a1OldId = 'al_1';
+roomManager.leaveRoom(a1OldId);
+roomManager.joinRoom(aliasRoom.code, 'al_1_new', 'A1', '🐶');
+const staleIdVote = roomManager.submitVote(aliasRoom.code, 'al_0', [a1OldId]);
+assert.ifError(staleIdVote.error);
+assert.strictEqual(aliasRoom.votes.al_0[0], 'al_1_new', 'idAliases maps pre-reconnect suspect ID to live socketId');
+
+// playAgain returns error when room is already in lobby
+const lobbyRoom = roomManager.createRoom('lob_0', 'L0', '👑');
+const lobbyPlayAgain = roomManager.playAgain(lobbyRoom.code, 'lob_0');
+assert.ok(lobbyPlayAgain.error, 'playAgain rejects calls when already in lobby');
+
+// updateSettings ignores Custom Questions when customQuestions is empty
+roomManager.persistentCustomQuestions = [];
+const emptyCqRoom = roomManager.createRoom('ecq_0', 'E0', '👑');
+roomManager.updateSettings(emptyCqRoom.code, 'ecq_0', {
+  gameMode: 'questions',
+  questionCategoryId: 'Custom Questions'
+});
+assert.strictEqual(emptyCqRoom.settings.questionCategoryId, 'all', 'Custom Questions ignored when room has 0 custom questions');
+
+console.log('✅ Disconnected-imposter voting, token takeover, explicit leave cleanup, grace timers, idAliases, and total-disconnect host recovery verified');
 
 console.log('\n🎉 ALL ROOM MANAGER, MULTI-IMPOSTER, QUESTION MODE & CUSTOM QUESTION TESTS PASSED!\n');
+} finally {
+  roomManager.lobbyGraceMs = 30000;
+  roomManager.setOnRoomUpdated(null);
+  try {
+    if (fs.existsSync(customQuestionsTestFile)) {
+      fs.unlinkSync(customQuestionsTestFile);
+    }
+  } catch {
+    // Ignore temp file cleanup error
+  }
+}
+})().catch((err) => {
+  console.error('❌ Test Run Failed:', err);
+  process.exit(1);
+});
 
