@@ -239,7 +239,7 @@ function registerSocketHandlers(io, socket) {
 
   // 6. Next Clue / Clues Done
   socket.on('next_clue', (payload, callback) => {
-    const { cb } = parsePayload(payload, callback);
+    const { data, cb } = parsePayload(payload, callback);
     try {
       const roomCode = roomManager.socketToRoom.get(socket.id);
       if (!roomCode) {
@@ -247,7 +247,7 @@ function registerSocketHandlers(io, socket) {
         return;
       }
 
-      const room = roomManager.nextClue(roomCode, socket.id);
+      const room = roomManager.nextClue(roomCode, socket.id, data.expectedIndex);
       if (room) {
         broadcastRoomState(io, room);
         if (typeof cb === 'function') cb({ success: true });

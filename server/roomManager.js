@@ -37,6 +37,15 @@ function saveCustomQuestions(questions) {
   }
 }
 
+function shuffleArray(arr) {
+  const copy = [...arr];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
 class RoomManager {
   constructor() {
     this.rooms = new Map(); // roomCode -> roomData
@@ -232,6 +241,7 @@ class RoomManager {
         imposterCount: 1, // 1 or 2
         categoryId: 'all', // 'all' or category id
         questionCategoryId: 'all', // 'all' or category name
+        includeAdultQuestions: false, // whether 'After Dark (18+)' is included in 'all'
         discussionTime: 90, // seconds
         allowImposterTeammateReveal: true // whether 2 imposters know each other
       },
@@ -573,10 +583,20 @@ class RoomManager {
     if (typeof newSettings.imposterCount === 'number') {
       room.settings.imposterCount = Math.max(1, Math.min(2, newSettings.imposterCount));
     }
-    if (newSettings.categoryId) {
+    if (
+      newSettings.categoryId &&
+      (newSettings.categoryId === 'all' ||
+        categoriesData.some(c => c.id === newSettings.categoryId))
+    ) {
       room.settings.categoryId = newSettings.categoryId;
     }
-    if (newSettings.questionCategoryId) {
+    if (
+      newSettings.questionCategoryId &&
+      (newSettings.questionCategoryId === 'all' ||
+        (newSettings.questionCategoryId === 'Custom Questions' &&
+          (room.customQuestions || []).length > 0) ||
+        questionCategories.includes(newSettings.questionCategoryId))
+    ) {
       room.settings.questionCategoryId = newSettings.questionCategoryId;
     }
     if (typeof newSettings.discussionTime === 'number') {
@@ -584,6 +604,9 @@ class RoomManager {
     }
     if (typeof newSettings.allowImposterTeammateReveal === 'boolean') {
       room.settings.allowImposterTeammateReveal = newSettings.allowImposterTeammateReveal;
+    }
+    if (typeof newSettings.includeAdultQuestions === 'boolean') {
+      room.settings.includeAdultQuestions = newSettings.includeAdultQuestions;
     }
 
     return { room };
@@ -605,6 +628,19 @@ class RoomManager {
       return { error: 'Questions must be 150 characters or less' };
     }
 
+    if (!room.customQuestions) {
+      room.customQuestions = [];
+    }
+
+    const existsInRoom = room.customQuestions.some(
+      q =>
+        q.normalQuestion.toLowerCase() === cleanNormal.toLowerCase() &&
+        q.imposterQuestion.toLowerCase() === cleanImposter.toLowerCase()
+    );
+    if (existsInRoom) {
+      return { error: 'This question pair is already in the room!' };
+    }
+
     const player = room.players.find(p => p.id === socketId);
     const authorName = player ? player.name : 'A Player';
 
@@ -620,9 +656,6 @@ class RoomManager {
       createdAt: new Date().toISOString()
     };
 
-    if (!room.customQuestions) {
-      room.customQuestions = [];
-    }
     room.customQuestions.push(customPair);
 
     // Persist to server custom_questions.json storage
@@ -664,6 +697,13 @@ class RoomManager {
 
     room.customQuestions.splice(index, 1);
 
+    if (
+      room.customQuestions.length === 0 &&
+      room.settings.questionCategoryId === 'Custom Questions'
+    ) {
+      room.settings.questionCategoryId = 'all';
+    }
+
     // Remove from persistent storage and save
     if (this.persistentCustomQuestions) {
       this.persistentCustomQuestions = this.persistentCustomQuestions.filter(
@@ -679,6 +719,7 @@ class RoomManager {
     const room = this.rooms.get(roomCode);
     if (!room) return { error: 'Room not found' };
     if (room.hostId !== requesterId) return { error: 'Only the host can start the game' };
+    if (room.phase !== 'lobby') return { error: 'Game is already in progress' };
 
     const minPlayers = room.settings.imposterCount === 2 ? 5 : 3;
     const connectedPlayers = room.players.filter(p => p.isConnected);
@@ -692,7 +733,10 @@ class RoomManager {
     let qPool = null;
     if (room.settings.gameMode === 'questions') {
       const customQuestions = room.customQuestions || [];
-      qPool = questionsData;
+      const curatedPool = room.settings.includeAdultQuestions
+        ? questionsData
+        : questionsData.filter(q => q.category !== 'After Dark (18+)');
+      qPool = curatedPool;
 
       if (room.settings.questionCategoryId === 'Custom Questions') {
         if (customQuestions.length === 0) {
@@ -703,8 +747,8 @@ class RoomManager {
         const selected = questionsData.filter(q => q.category === room.settings.questionCategoryId);
         if (selected.length > 0) qPool = selected;
       } else {
-        // 'all' topics: include both curated and custom questions
-        qPool = [...customQuestions, ...questionsData];
+        // 'all' topics: include custom questions + curated (excluding 18+ unless enabled)
+        qPool = [...customQuestions, ...curatedPool];
       }
     }
 
@@ -732,7 +776,7 @@ class RoomManager {
       }
 
       const eligibleIds = eligibleImposters.map(p => p.id);
-      const shuffledEligible = [...eligibleIds].sort(() => 0.5 - Math.random());
+      const shuffledEligible = shuffleArray(eligibleIds);
       const imposterIds = shuffledEligible.slice(0, room.settings.imposterCount);
 
       room.phase = 'question_answering';
@@ -755,7 +799,7 @@ class RoomManager {
     }
 
     // Select Imposters (Classic mode)
-    const shuffledIds = [...playerIds].sort(() => 0.5 - Math.random());
+    const shuffledIds = shuffleArray(playerIds);
     const imposterIds = shuffledIds.slice(0, room.settings.imposterCount);
 
     // Select category & word (Classic mode)
@@ -769,12 +813,12 @@ class RoomManager {
     const chosenWord = chosenCat.words[Math.floor(Math.random() * chosenCat.words.length)];
 
     // Randomize Clue Turn Order
-    const clueOrder = [...playerIds].sort(() => 0.5 - Math.random());
+    const clueOrder = shuffleArray(playerIds);
 
     // Generate Multiple Choice Guess Options for Imposters (Real word + 4 distractors from same category)
     const otherWords = chosenCat.words.filter(w => w !== chosenWord);
-    const distractors = [...otherWords].sort(() => 0.5 - Math.random()).slice(0, 4);
-    const guessOptions = [chosenWord, ...distractors].sort(() => 0.5 - Math.random());
+    const distractors = shuffleArray(otherWords).slice(0, 4);
+    const guessOptions = shuffleArray([chosenWord, ...distractors]);
 
     room.phase = 'role_reveal';
     room.currentCategory = { id: chosenCat.id, name: chosenCat.name, icon: chosenCat.icon };
@@ -836,9 +880,17 @@ class RoomManager {
       return { error: 'Not in question answering phase' };
     }
 
+    if (room.answers[socketId]) {
+      return { error: 'You have already submitted your answer!' };
+    }
+
     const cleanAnswer = (answer || '').trim();
     if (!cleanAnswer) {
       return { error: 'Answer cannot be empty' };
+    }
+
+    if (cleanAnswer.length > 100) {
+      return { error: 'Answer must be 100 characters or less' };
     }
 
     room.answers[socketId] = cleanAnswer;
@@ -854,22 +906,29 @@ class RoomManager {
     return { room, allAnswered };
   }
 
-  nextClue(roomCode, requesterId) {
+  nextClue(roomCode, requesterId, expectedIndex) {
     const room = this.rooms.get(roomCode);
     if (!room || room.phase !== 'clue_round') return null;
 
-    room.currentClueIndex += 1;
-    if (room.currentClueIndex >= room.clueOrder.length) {
-      room.phase = 'voting';
-      room.votes = {};
+    const currentSpeakerId = room.clueOrder[room.currentClueIndex];
+    if (requesterId !== room.hostId && requesterId !== currentSpeakerId) {
+      return null;
     }
+
+    if (typeof expectedIndex === 'number' && expectedIndex !== room.currentClueIndex) {
+      return null;
+    }
+
+    room.currentClueIndex += 1;
+    this.advancePastDisconnectedSpeakers(room);
     return room;
   }
 
   startVoting(roomCode, requesterId) {
     const room = this.rooms.get(roomCode);
     if (!room) return null;
-    if (room.hostId !== requesterId && room.phase !== 'clue_round' && room.phase !== 'question_reveal') return null;
+    if (room.hostId !== requesterId) return null;
+    if (room.phase !== 'clue_round' && room.phase !== 'question_reveal') return null;
 
     room.phase = 'voting';
     room.votes = {};
@@ -880,6 +939,10 @@ class RoomManager {
     const room = this.rooms.get(roomCode);
     if (!room || room.phase !== 'voting') {
       return { error: 'Voting is not active' };
+    }
+
+    if (room.votes[voterId]) {
+      return { error: 'You have already submitted your vote!' };
     }
 
     if (!Array.isArray(targetIds)) {
@@ -905,7 +968,7 @@ class RoomManager {
       return { error: 'You cannot vote for the same suspect twice!' };
     }
 
-    // Verify all targets are valid connected players and not the voter
+    // Verify all targets are valid round participants and not the voter
     const validPlayerIds = new Set(room.players.map(p => p.id));
     for (const tid of resolvedTargets) {
       if (!validPlayerIds.has(tid)) {
@@ -955,29 +1018,48 @@ class RoomManager {
 
     const requiredAccusedCount = room.settings.imposterCount;
     let accusedIds = [];
+    let tied = false;
+    let tiedIds = [];
 
     if (sorted.length > 0) {
       if (requiredAccusedCount === 1) {
         const topCount = sorted[0].count;
-        // Include all players who tied for 1st place
-        accusedIds = sorted.filter(p => p.count === topCount && p.count > 0).map(p => p.id);
+        if (topCount > 0) {
+          const topPlayers = sorted.filter(p => p.count === topCount);
+          if (topPlayers.length === 1) {
+            accusedIds = [topPlayers[0].id];
+          } else {
+            tied = true;
+            tiedIds = topPlayers.map(p => p.id);
+          }
+        }
       } else {
         // 2 Imposters mode
-        if (sorted.length >= 2) {
-          const secondCount = sorted[1].count;
-          // Take all who have >= secondCount votes (as long as > 0)
-          accusedIds = sorted.filter(p => p.count >= secondCount && p.count > 0).map(p => p.id);
-          // If less than 2 had votes, fallback to top 2
-          if (accusedIds.length < 2) {
-            accusedIds = sorted.slice(0, 2).map(p => p.id);
+        if (sorted.length >= 2 && sorted[1].count > 0) {
+          const cutoffCount = sorted[1].count;
+          const strictlyAbove = sorted.filter(p => p.count > cutoffCount);
+          const atCutoff = sorted.filter(p => p.count === cutoffCount);
+
+          if (strictlyAbove.length + atCutoff.length === 2) {
+            accusedIds = [...strictlyAbove, ...atCutoff].map(p => p.id);
+          } else {
+            accusedIds = strictlyAbove.map(p => p.id);
+            tied = true;
+            tiedIds = atCutoff.map(p => p.id);
           }
-        } else {
-          accusedIds = sorted.map(p => p.id);
+        } else if (sorted[0].count > 0) {
+          const topPlayers = sorted.filter(p => p.count === sorted[0].count);
+          if (topPlayers.length === 1) {
+            accusedIds = [topPlayers[0].id];
+          } else {
+            tied = true;
+            tiedIds = topPlayers.map(p => p.id);
+          }
         }
       }
     }
 
-    // Check if all imposters are in accusedIds
+    // Check if all imposters are unambiguously in accusedIds
     const allImpostersCaught =
       room.imposterIds.length > 0 &&
       room.imposterIds.every(impId => accusedIds.includes(impId));
@@ -985,7 +1067,9 @@ class RoomManager {
     room.voteResults = {
       accusedIds,
       voteCounts,
-      allImpostersCaught
+      allImpostersCaught,
+      tied,
+      tiedIds
     };
 
     if (room.settings.gameMode === 'questions') {
@@ -996,6 +1080,12 @@ class RoomManager {
           room.settings.imposterCount === 2
             ? 'The Innocents caught both Imposters!'
             : 'The Innocents identified the Imposter who had the secret question!';
+      } else if (tied) {
+        room.winner = 'imposters';
+        room.winReason =
+          room.settings.imposterCount === 2
+            ? 'The vote ended in a tie! Not all imposters were clearly voted out.'
+            : 'The vote ended in a tie! The Imposter blended in and escaped!';
       } else {
         room.winner = 'imposters';
         room.winReason =
@@ -1010,13 +1100,20 @@ class RoomManager {
       // Imposters are caught! They get one final chance to guess the secret word
       room.phase = 'imposter_guess';
     } else {
-      // Imposters win because at least one evaded accusation
+      // Imposters win because at least one evaded accusation (or vote tied)
       room.phase = 'results';
       room.winner = 'imposters';
-      room.winReason =
-        room.settings.imposterCount === 2
-          ? 'The Imposters escaped detection! Not all imposters were voted out.'
-          : 'The Imposter escaped detection! The innocents voted out an innocent!';
+      if (tied) {
+        room.winReason =
+          room.settings.imposterCount === 2
+            ? 'The vote ended in a tie! Not all imposters were clearly voted out.'
+            : 'The vote ended in a tie! The Imposter escaped detection!';
+      } else {
+        room.winReason =
+          room.settings.imposterCount === 2
+            ? 'The Imposters escaped detection! Not all imposters were voted out.'
+            : 'The Imposter escaped detection! The innocents voted out an innocent!';
+      }
     }
 
     return room;
@@ -1032,18 +1129,31 @@ class RoomManager {
       return { error: 'Only a caught imposter can submit the guess' };
     }
 
-    const cleanGuess = (guessedWord || '').trim().toLowerCase();
+    const rawTrimmed = typeof guessedWord === 'string' ? guessedWord.trim() : '';
+    if (!rawTrimmed) {
+      return { error: 'Guess cannot be empty' };
+    }
+    if (rawTrimmed.length > 100) {
+      return { error: 'Guess must be 100 characters or less' };
+    }
+
+    const cleanGuess = rawTrimmed.toLowerCase();
     const cleanActual = room.currentWord.trim().toLowerCase();
     const isCorrect = cleanGuess === cleanActual;
+    const isMultiImposter = room.imposterIds.length > 1;
 
     room.phase = 'results';
 
     if (isCorrect) {
       room.winner = 'imposters';
-      room.winReason = `The Imposter guessed the secret word ("${room.currentWord}") correctly and stole the victory!`;
+      room.winReason = isMultiImposter
+        ? `The Imposters guessed the secret word ("${room.currentWord}") correctly and stole the victory!`
+        : `The Imposter guessed the secret word ("${room.currentWord}") correctly and stole the victory!`;
     } else {
       room.winner = 'innocents';
-      room.winReason = `The Imposters were caught and failed their secret word guess! (Guessed: "${guessedWord}", Actual: "${room.currentWord}").`;
+      room.winReason = isMultiImposter
+        ? `The Imposters were caught and failed their secret word guess! (Guessed: "${rawTrimmed}", Actual: "${room.currentWord}").`
+        : `The Imposter was caught and failed their secret word guess! (Guessed: "${rawTrimmed}", Actual: "${room.currentWord}").`;
     }
 
     return { room, isCorrect };
@@ -1067,7 +1177,10 @@ class RoomManager {
 
     room.phase = 'results';
     room.winner = 'innocents';
-    room.winReason = 'The caught Imposter disconnected before guessing the secret word!';
+    room.winReason =
+      room.imposterIds.length > 1
+        ? 'The caught Imposters disconnected before guessing the secret word!'
+        : 'The caught Imposter disconnected before guessing the secret word!';
     return { room };
   }
 
@@ -1128,13 +1241,23 @@ class RoomManager {
           };
         } else {
           // Question reveal, voting, or results
+          const fellowImposters =
+            isImposter &&
+            room.settings.imposterCount === 2 &&
+            room.settings.allowImposterTeammateReveal
+              ? room.players
+                  .filter(p => room.imposterIds.includes(p.id) && p.id !== socketId)
+                  .map(p => p.name)
+              : [];
+
           roleInfo = {
             role: isImposter ? 'imposter' : 'innocent',
             myQuestion: isImposter
               ? room.currentQuestionPair?.imposterQuestion
               : room.currentQuestionPair?.normalQuestion,
             category: room.currentCategory,
-            myAnswer: room.answers[socketId] || ''
+            myAnswer: room.answers[socketId] || '',
+            fellowImposters
           };
         }
       } else {
