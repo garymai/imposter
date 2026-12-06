@@ -1,20 +1,41 @@
 import React, { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import { X, Smartphone, Copy, Check, Edit2, Wifi } from 'lucide-react';
+import { copyToClipboard } from '../utils/clipboard';
 
 export default function QRCodeModal({ isOpen, onClose, roomCode, serverIp }) {
   const canvasRef = useRef(null);
+  const copyTimerRef = useRef(null);
+  const cleanServerIp = serverIp && serverIp !== 'localhost' ? serverIp : null;
   const [copied, setCopied] = useState(false);
-  const [detectedIp, setDetectedIp] = useState(serverIp || null);
+  const [detectedIp, setDetectedIp] = useState(cleanServerIp);
   const [customHost, setCustomHost] = useState('');
   const [isEditingHost, setIsEditingHost] = useState(false);
 
+  useEffect(() => {
+    if (!isOpen) {
+      setCopied(false);
+      if (copyTimerRef.current) {
+        clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = null;
+      }
+    }
+  }, [isOpen]);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) {
+        clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
   // Sync serverIp from props if provided
   useEffect(() => {
-    if (serverIp && !detectedIp) {
-      setDetectedIp(serverIp);
+    if (cleanServerIp) {
+      setDetectedIp(cleanServerIp);
     }
-  }, [serverIp, detectedIp]);
+  }, [cleanServerIp]);
 
   // Fallback: fetch /api/network-info if serverIp not provided in gameState
   useEffect(() => {
@@ -30,17 +51,86 @@ export default function QRCodeModal({ isOpen, onClose, roomCode, serverIp }) {
     }
   }, [isOpen, detectedIp]);
 
+  // Close on Escape key
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
   // Determine the effective host for the QR code
-  const isLoopback =
-    typeof window !== 'undefined' &&
-    (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+  const hostname = typeof window !== 'undefined' ? window.location.hostname : 'localhost';
+  const isLoopback = ['localhost', '127.0.0.1', '0.0.0.0', '::1', '[::1]'].includes(hostname);
+  const effectivePort =
+    typeof window !== 'undefined' && window.location.port ? `:${window.location.port}` : '';
+  const protocol = typeof window !== 'undefined' ? window.location.protocol : 'http:';
+  const basePath = typeof window !== 'undefined' ? window.location.pathname : '/';
+  const trimmedCustomHost = customHost.trim();
 
-  const effectiveHost =
-    customHost.trim() || (isLoopback && detectedIp ? detectedIp : window.location.hostname);
+  let fallbackJoinUrl = `${protocol}//localhost${effectivePort}${basePath}?room=${roomCode}`;
+  try {
+    const defaultHost = isLoopback
+      ? detectedIp || (hostname === '0.0.0.0' ? 'localhost' : hostname)
+      : hostname;
+    const formattedDefaultHost =
+      defaultHost.includes(':') && !defaultHost.startsWith('[')
+        ? `[${defaultHost}]`
+        : defaultHost;
+    const fallbackUrlObj = new URL(`${protocol}//${formattedDefaultHost}${effectivePort}${basePath}`);
+    fallbackUrlObj.searchParams.set('room', roomCode);
+    fallbackJoinUrl = fallbackUrlObj.toString();
+  } catch {
+    // Keep simple localhost fallback above
+  }
 
-  const effectivePort = window.location.port ? `:${window.location.port}` : '';
-  const protocol = window.location.protocol;
-  const joinUrl = `${protocol}//${effectiveHost}${effectivePort}?room=${roomCode}`;
+  let joinUrl = fallbackJoinUrl;
+  try {
+    if (trimmedCustomHost) {
+      if (/^https?:\/\//i.test(trimmedCustomHost)) {
+        const u = new URL(trimmedCustomHost);
+        if (!u.hostname) {
+          throw new Error('Incomplete URL');
+        }
+        u.searchParams.set('room', roomCode);
+        joinUrl = u.toString();
+      } else {
+        const slashIndex = trimmedCustomHost.indexOf('/');
+        const rawAuthority =
+          slashIndex === -1 ? trimmedCustomHost : trimmedCustomHost.slice(0, slashIndex);
+        const customPath =
+          slashIndex === -1
+            ? basePath
+            : `/${trimmedCustomHost.slice(slashIndex + 1).replace(/^\/+/, '')}`;
+        const isBareIpv6 =
+          rawAuthority.includes(':') &&
+          !rawAuthority.startsWith('[') &&
+          (rawAuthority.match(/:/g) || []).length > 1;
+        const normalizedAuthority = isBareIpv6 ? `[${rawAuthority}]` : rawAuthority;
+        const hasPort =
+          /^\[[^\]]+\]:\d+$/.test(normalizedAuthority) ||
+          (!normalizedAuthority.startsWith('[') && /:\d+$/.test(normalizedAuthority));
+        const hostOnly = normalizedAuthority.replace(/:\d+$/, '').replace(/^\[|\]$/g, '');
+        const lowerHost = hostOnly.toLowerCase();
+        const isLanOrLocal =
+          lowerHost === 'localhost' ||
+          /^\d{1,3}(\.\d{1,3}){3}$/.test(lowerHost) ||
+          lowerHost.includes(':') ||
+          /\.(local|lan|home|internal)$/i.test(lowerHost) ||
+          !lowerHost.includes('.');
+        const targetProtocol = isLanOrLocal || hasPort ? protocol : 'https:';
+        const hostWithPort =
+          hasPort || !isLanOrLocal ? normalizedAuthority : `${normalizedAuthority}${effectivePort}`;
+        const u = new URL(`${targetProtocol}//${hostWithPort}${customPath || '/'}`);
+        u.searchParams.set('room', roomCode);
+        joinUrl = u.toString();
+      }
+    }
+  } catch {
+    joinUrl = fallbackJoinUrl;
+  }
 
   // Render QR Code
   useEffect(() => {
@@ -65,14 +155,25 @@ export default function QRCodeModal({ isOpen, onClose, roomCode, serverIp }) {
 
   if (!isOpen) return null;
 
-  const handleCopy = () => {
-    navigator.clipboard.writeText(joinUrl);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+  const handleCopy = async () => {
+    const ok = await copyToClipboard(joinUrl);
+    if (ok) {
+      setCopied(true);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => {
+        setCopied(false);
+        copyTimerRef.current = null;
+      }, 2000);
+    }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-200">
+    <div
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-200"
+    >
       <div className="relative w-full max-w-sm bg-slate-900 border border-slate-800 rounded-3xl p-6 shadow-2xl text-center">
         <button
           onClick={onClose}
@@ -124,6 +225,9 @@ export default function QRCodeModal({ isOpen, onClose, roomCode, serverIp }) {
               />
               <p className="text-[10px] text-slate-500 mt-1">
                 Override host IP if you are using a different network adapter or tunnel.
+              </p>
+              <p className="text-[11px] font-mono text-slate-300 truncate mt-1.5 select-all">
+                {joinUrl}
               </p>
             </div>
           ) : (

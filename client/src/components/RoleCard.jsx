@@ -9,6 +9,7 @@ export default function RoleCard() {
 
   const roleInfo = gameState?.roleInfo;
   const isImposter = roleInfo?.role === 'imposter';
+  const imposterCount = gameState?.settings?.imposterCount || 1;
   const players = gameState?.players || [];
   const connectedPlayers = players.filter((p) => p.isConnected !== false);
   const myPlayer = players.find((p) => p.id === gameState?.myPlayerId);
@@ -77,7 +78,7 @@ export default function RoleCard() {
                   {isImposter ? (
                     <>
                       <Skull className="w-4 h-4 text-rose-400" />
-                      <span>You are an Imposter</span>
+                      <span>{imposterCount === 2 ? 'You are an Imposter' : 'You are the Imposter'}</span>
                     </>
                   ) : (
                     <>
@@ -130,7 +131,8 @@ export default function RoleCard() {
                 ) : (
                   <div>
                     <strong className="text-emerald-400 block mb-0.5">Innocent Strategy:</strong>
-                    Give a subtle clue to prove you know the word without making it obvious to the Imposter!
+                    Give a subtle clue to prove you know the word without making it obvious to{' '}
+                    {imposterCount === 2 ? 'the Imposters' : 'the Imposter'}!
                   </div>
                 )}
               </div>

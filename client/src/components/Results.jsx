@@ -1,18 +1,34 @@
-import React, { useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useSocket } from '../context/SocketContext';
 import confetti from 'canvas-confetti';
-import { RotateCcw, ShieldCheck, Skull, Vote, Award, AlertCircle } from 'lucide-react';
+import { RotateCcw, ShieldCheck, Skull, Vote, Award, AlertCircle, LogOut } from 'lucide-react';
 
 export default function Results() {
-  const { gameState, playAgain, error } = useSocket();
+  const { gameState, playAgain, leaveRoom, isConnected, error } = useSocket();
+  const [isResetting, setIsResetting] = useState(false);
 
   const isHost = gameState?.isHost;
   const innocentsWon = gameState?.winner === 'innocents';
+  const isMultiImposter = (gameState?.settings?.imposterCount || 1) > 1;
   const winReason = gameState?.winReason;
   const secretWord = gameState?.secretWord;
   const players = gameState?.players || [];
   const voteResults = gameState?.voteResults;
   const voteCounts = voteResults?.voteCounts || {};
+
+  useEffect(() => {
+    if (!isConnected || error || gameState?.phase !== 'results') {
+      setIsResetting(false);
+    }
+  }, [isConnected, error, gameState?.phase]);
+
+  const handlePlayAgain = () => {
+    if (!isConnected || isResetting) return;
+    setIsResetting(true);
+    playAgain(() => {
+      setIsResetting(false);
+    });
+  };
 
   useEffect(() => {
     // Trigger celebratory confetti on victory
@@ -53,7 +69,7 @@ export default function Results() {
           </span>
 
           <h2 className="text-3xl sm:text-4xl font-black text-white tracking-tight mt-1">
-            {innocentsWon ? 'Innocents Win!' : 'Imposters Win!'}
+            {innocentsWon ? 'Innocents Win!' : isMultiImposter ? 'Imposters Win!' : 'Imposter Wins!'}
           </h2>
 
           <p className="text-xs sm:text-sm text-slate-300 mt-2 max-w-sm mx-auto leading-relaxed">
@@ -113,6 +129,7 @@ export default function Results() {
               const isImp = player.role === 'imposter';
               const votesReceived = voteCounts[player.id] || 0;
               const isAccused = voteResults?.accusedIds?.includes(player.id);
+              const isTied = voteResults?.tied && voteResults?.tiedIds?.includes(player.id);
 
               return (
                 <div
@@ -151,6 +168,11 @@ export default function Results() {
                             Accused
                           </span>
                         )}
+                        {isTied && (
+                          <span className="text-[10px] font-semibold text-sky-300 bg-sky-500/10 border border-sky-500/20 px-1.5 rounded">
+                            Tied
+                          </span>
+                        )}
                       </div>
 
                       {/* Display answer if in question mode */}
@@ -185,11 +207,12 @@ export default function Results() {
         )}
         {isHost ? (
           <button
-            onClick={playAgain}
-            className="w-full py-3.5 sm:py-4 rounded-2xl font-bold text-base bg-gradient-to-r from-rose-500 to-pink-500 hover:from-rose-600 hover:to-pink-600 text-white shadow-xl shadow-rose-500/25 flex items-center justify-center gap-2 active:scale-[0.99] transition"
+            disabled={!isConnected || isResetting}
+            onClick={handlePlayAgain}
+            className="w-full py-3.5 sm:py-4 rounded-2xl font-bold text-base bg-gradient-to-r from-rose-500 to-pink-500 hover:from-rose-600 hover:to-pink-600 disabled:from-slate-800 disabled:to-slate-800 disabled:text-slate-500 text-white shadow-xl shadow-rose-500/25 flex items-center justify-center gap-2 active:scale-[0.99] transition"
           >
             <RotateCcw className="w-5 h-5" />
-            <span>Play Again (Same Room)</span>
+            <span>{isResetting ? 'Returning to Lobby...' : 'Play Again (Same Room)'}</span>
           </button>
         ) : (
           <div className="text-center py-3 bg-slate-900 border border-slate-800 rounded-2xl animate-pulse">
@@ -198,6 +221,14 @@ export default function Results() {
             </p>
           </div>
         )}
+        <button
+          type="button"
+          onClick={leaveRoom}
+          className="w-full py-2.5 rounded-xl text-xs font-semibold text-slate-400 hover:text-rose-400 bg-slate-900 hover:bg-slate-800 border border-slate-800 flex items-center justify-center gap-1.5 transition"
+        >
+          <LogOut className="w-3.5 h-3.5" />
+          <span>Leave Room</span>
+        </button>
       </div>
     </div>
   );

@@ -1,20 +1,44 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useSocket } from '../context/SocketContext';
-import { Mic, ArrowRight, Vote, Check, Sparkles, Eye, EyeOff } from 'lucide-react';
+import { Mic, ArrowRight, Vote, Check, Sparkles, Eye, EyeOff, AlertCircle } from 'lucide-react';
 
 export default function ClueRound() {
-  const { gameState, nextClue, startVoting } = useSocket();
+  const { gameState, nextClue, startVoting, isConnected, error } = useSocket();
   const [showWordReminder, setShowWordReminder] = useState(false);
+  const [isPending, setIsPending] = useState(false);
 
   const isHost = gameState?.isHost;
   const clueOrder = gameState?.clueOrder || [];
   const currentIndex = gameState?.currentClueIndex || 0;
   const currentSpeakerId = clueOrder[currentIndex];
   const isMyTurn = currentSpeakerId === gameState?.myPlayerId;
-  const isLastSpeaker = currentIndex === clueOrder.length - 1;
+  const hasRemainingConnectedSpeaker = clueOrder
+    .slice(currentIndex + 1)
+    .some((pid) => gameState?.players.find((p) => p.id === pid)?.isConnected !== false);
+  const isLastSpeaker = !hasRemainingConnectedSpeaker;
 
   const currentSpeaker = gameState?.players.find((p) => p.id === currentSpeakerId);
   const roleInfo = gameState?.roleInfo;
+
+  useEffect(() => {
+    setIsPending(false);
+  }, [currentIndex, isConnected, error, gameState?.phase]);
+
+  const handleNextClue = () => {
+    if (!isConnected || isPending) return;
+    setIsPending(true);
+    nextClue(currentIndex, () => {
+      setIsPending(false);
+    });
+  };
+
+  const handleStartVoting = () => {
+    if (!isConnected || isPending) return;
+    setIsPending(true);
+    startVoting(() => {
+      setIsPending(false);
+    });
+  };
 
   return (
     <div className="max-w-lg mx-auto w-full p-4 min-h-[100dvh] flex flex-col justify-between">
@@ -83,6 +107,7 @@ export default function ClueRound() {
           <div className="space-y-1.5">
             {clueOrder.map((pid, idx) => {
               const player = gameState?.players.find((p) => p.id === pid);
+              const isOffline = player?.isConnected === false;
               const isPast = idx < currentIndex;
               const isCurrent = idx === currentIndex;
 
@@ -90,7 +115,9 @@ export default function ClueRound() {
                 <div
                   key={pid}
                   className={`flex items-center justify-between p-2.5 rounded-xl border text-sm transition ${
-                    isCurrent
+                    isOffline
+                      ? 'bg-slate-950/30 border-slate-800/40 text-slate-600 opacity-60'
+                      : isCurrent
                       ? 'bg-rose-500/10 border-rose-500/50 text-white font-bold'
                       : isPast
                       ? 'bg-slate-950/40 border-slate-800/40 text-slate-500'
@@ -111,11 +138,19 @@ export default function ClueRound() {
                   </div>
 
                   <div>
-                    {isPast && <Check className="w-4 h-4 text-emerald-500" />}
-                    {isCurrent && (
-                      <span className="text-xs px-2 py-0.5 rounded-full bg-rose-500 text-white font-semibold">
-                        Speaking
+                    {isOffline ? (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">
+                        Offline
                       </span>
+                    ) : (
+                      <>
+                        {isPast && <Check className="w-4 h-4 text-emerald-500" />}
+                        {isCurrent && (
+                          <span className="text-xs px-2 py-0.5 rounded-full bg-rose-500 text-white font-semibold">
+                            Speaking
+                          </span>
+                        )}
+                      </>
                     )}
                   </div>
                 </div>
@@ -123,40 +158,49 @@ export default function ClueRound() {
             })}
           </div>
         </div>
+
+        {error && (
+          <div className="mt-4 flex items-center gap-2 p-3 bg-rose-500/10 border border-rose-500/20 rounded-xl text-rose-400 text-xs">
+            <AlertCircle className="w-4 h-4 flex-shrink-0" />
+            <span>{error}</span>
+          </div>
+        )}
       </div>
 
       {/* Control Actions (Sticky at bottom so always visible) */}
-      <div className="sticky bottom-0 z-20 bg-slate-950/95 backdrop-blur-md pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] border-t border-slate-800/80 -mx-4 px-4 space-y-2 shadow-[0_-10px_25px_rgba(0,0,0,0.6)]">
-        {/* Next Turn button (visible to current speaker or host) */}
-        {(isMyTurn || isHost) && (
+      {(isMyTurn || isHost) && (
+        <div className="sticky bottom-0 z-20 bg-slate-950/95 backdrop-blur-md pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] border-t border-slate-800/80 -mx-4 px-4 space-y-2 shadow-[0_-10px_25px_rgba(0,0,0,0.6)]">
+          {/* Next Turn button (visible to current speaker or host) */}
           <button
-            onClick={() => nextClue(currentIndex)}
-            className="w-full py-3.5 rounded-2xl font-bold text-base bg-gradient-to-r from-rose-500 to-pink-500 hover:from-rose-600 hover:to-pink-600 text-white shadow-lg shadow-rose-500/25 flex items-center justify-center gap-2 active:scale-[0.99] transition"
+            disabled={!isConnected || isPending}
+            onClick={handleNextClue}
+            className="w-full py-3.5 rounded-2xl font-bold text-base bg-gradient-to-r from-rose-500 to-pink-500 hover:from-rose-600 hover:to-pink-600 disabled:from-slate-800 disabled:to-slate-800 disabled:text-slate-500 text-white shadow-lg shadow-rose-500/25 flex items-center justify-center gap-2 active:scale-[0.99] transition"
           >
             {isLastSpeaker ? (
               <>
                 <Vote className="w-5 h-5" />
-                <span>Finish Clues & Start Voting</span>
+                <span>{isPending ? 'Starting Voting...' : 'Finish Clues & Start Voting'}</span>
               </>
             ) : (
               <>
-                <span>Done! Next Player</span>
+                <span>{isPending ? 'Advancing...' : 'Done! Next Player'}</span>
                 <ArrowRight className="w-5 h-5" />
               </>
             )}
           </button>
-        )}
 
-        {/* Host quick skip to voting */}
-        {isHost && !isLastSpeaker && (
-          <button
-            onClick={startVoting}
-            className="w-full py-2.5 rounded-xl text-xs font-semibold text-slate-400 hover:text-white bg-slate-900 hover:bg-slate-800 border border-slate-800 transition"
-          >
-            Host: Skip Directly to Discussion & Voting
-          </button>
-        )}
-      </div>
+          {/* Host quick skip to voting */}
+          {isHost && !isLastSpeaker && (
+            <button
+              disabled={!isConnected || isPending}
+              onClick={handleStartVoting}
+              className="w-full py-2.5 rounded-xl text-xs font-semibold text-slate-400 hover:text-white disabled:opacity-50 bg-slate-900 hover:bg-slate-800 border border-slate-800 transition"
+            >
+              Host: Skip Directly to Discussion & Voting
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }

@@ -1,9 +1,10 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { useSocket } from '../context/SocketContext';
-import { MessageSquare, Vote, AlertTriangle, ShieldCheck, Skull, Sparkles, HelpCircle } from 'lucide-react';
+import { MessageSquare, Vote, AlertTriangle, ShieldCheck, Skull, Sparkles, HelpCircle, AlertCircle } from 'lucide-react';
 
 export default function QuestionReveal() {
-  const { gameState, startVoting } = useSocket();
+  const { gameState, startVoting, isConnected, error } = useSocket();
+  const [isPending, setIsPending] = useState(false);
 
   const isHost = gameState?.isHost;
   const revealedQuestion = gameState?.revealedQuestion;
@@ -11,6 +12,19 @@ export default function QuestionReveal() {
   const roleInfo = gameState?.roleInfo;
   const isImposter = roleInfo?.role === 'imposter';
   const myPlayerId = gameState?.myPlayerId;
+  const imposterCount = gameState?.settings?.imposterCount || 1;
+
+  useEffect(() => {
+    setIsPending(false);
+  }, [isConnected, error, gameState?.phase]);
+
+  const handleStartVoting = () => {
+    if (!isConnected || isPending) return;
+    setIsPending(true);
+    startVoting(() => {
+      setIsPending(false);
+    });
+  };
 
   return (
     <div className="max-w-lg mx-auto w-full p-4 min-h-[100dvh] flex flex-col justify-between">
@@ -37,7 +51,10 @@ export default function QuestionReveal() {
 
           <div className="mt-3 p-2.5 bg-slate-950/80 border border-slate-800 rounded-xl text-xs text-slate-300 flex items-center justify-center gap-2">
             <AlertTriangle className="w-4 h-4 text-amber-400 flex-shrink-0" />
-            <span>One player answered a <strong>completely different secret question</strong>!</span>
+            <span>
+              {imposterCount === 2 ? 'Two players' : 'One player'} answered a{' '}
+              <strong>completely different secret question</strong>!
+            </span>
           </div>
         </div>
 
@@ -47,11 +64,16 @@ export default function QuestionReveal() {
             <div className="p-3.5 rounded-2xl bg-rose-500/15 border border-rose-500/40 text-left">
               <div className="flex items-center gap-2 text-rose-400 font-bold text-xs uppercase tracking-wide mb-1">
                 <Skull className="w-4 h-4" />
-                <span>You are the Imposter!</span>
+                <span>{imposterCount === 2 ? 'You are an Imposter!' : 'You are the Imposter!'}</span>
               </div>
               <p className="text-xs text-slate-300">
                 Your question was: <strong className="text-white">"{roleInfo?.myQuestion}"</strong>.
               </p>
+              {roleInfo?.fellowImposters?.length > 0 && (
+                <p className="text-xs text-amber-300 mt-1">
+                  🤝 Fellow Imposter: <strong>{roleInfo.fellowImposters.join(', ')}</strong>
+                </p>
+              )}
               <p className="text-[11px] text-rose-300/90 mt-1 font-medium">
                 Bluff! Defend your answer and convince the group it makes sense for the revealed question!
               </p>
@@ -105,17 +127,25 @@ export default function QuestionReveal() {
             })}
           </div>
         </div>
+
+        {error && (
+          <div className="mt-4 flex items-center gap-2 p-3 bg-rose-500/10 border border-rose-500/20 rounded-xl text-rose-400 text-xs">
+            <AlertCircle className="w-4 h-4 flex-shrink-0" />
+            <span>{error}</span>
+          </div>
+        )}
       </div>
 
       {/* Control Actions (Sticky at bottom) */}
       <div className="sticky bottom-0 z-20 bg-slate-950/95 backdrop-blur-md pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] border-t border-slate-800/80 -mx-4 px-4 shadow-[0_-10px_25px_rgba(0,0,0,0.6)]">
         {isHost ? (
           <button
-            onClick={startVoting}
-            className="w-full py-3.5 sm:py-4 rounded-2xl font-bold text-base bg-gradient-to-r from-rose-500 to-pink-500 hover:from-rose-600 hover:to-pink-600 text-white shadow-lg shadow-rose-500/25 flex items-center justify-center gap-2 active:scale-[0.99] transition"
+            disabled={!isConnected || isPending}
+            onClick={handleStartVoting}
+            className="w-full py-3.5 sm:py-4 rounded-2xl font-bold text-base bg-gradient-to-r from-rose-500 to-pink-500 hover:from-rose-600 hover:to-pink-600 disabled:from-slate-800 disabled:to-slate-800 disabled:text-slate-500 text-white shadow-lg shadow-rose-500/25 flex items-center justify-center gap-2 active:scale-[0.99] transition"
           >
             <Vote className="w-5 h-5" />
-            <span>Start Imposter Voting</span>
+            <span>{isPending ? 'Starting Voting...' : 'Start Imposter Voting'}</span>
           </button>
         ) : (
           <div className="text-center py-3 bg-slate-900 border border-slate-800 rounded-2xl animate-pulse">

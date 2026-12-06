@@ -143,9 +143,9 @@ export default function QuestionAnswering() {
                     value={answerInput}
                     disabled={isSubmitting || !isConnected}
                     onChange={(e) => setAnswerInput(e.target.value)}
-                    className="w-full px-4 py-3.5 bg-slate-900 border border-slate-800 rounded-2xl text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition text-base"
+                    className="w-full pl-4 pr-16 py-3.5 bg-slate-900 border border-slate-800 rounded-2xl text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition text-base"
                   />
-                  <span className="absolute right-3.5 top-3.5 text-xs text-slate-500 font-mono">
+                  <span className="absolute right-3.5 top-3.5 text-xs text-slate-500 font-mono pointer-events-none">
                     {answerInput.length}/60
                   </span>
                 </div>

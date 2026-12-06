@@ -10,6 +10,7 @@ export default function ImposterGuess() {
   const isImposter = gameState?.roleInfo?.role === 'imposter';
   const guessOptions = gameState?.guessOptions || [];
   const category = gameState?.roleInfo?.category;
+  const isMultiImposter = (gameState?.settings?.imposterCount || 1) > 1;
 
   useEffect(() => {
     if (!isConnected || error) {
@@ -34,6 +35,14 @@ export default function ImposterGuess() {
     });
   };
 
+  const handleSkipGuess = () => {
+    if (!isConnected || isSubmitting) return;
+    setIsSubmitting(true);
+    skipImposterGuess(() => {
+      setIsSubmitting(false);
+    });
+  };
+
   if (!isImposter) {
     // Innocent view: waiting for imposter to guess
     return (
@@ -46,16 +55,24 @@ export default function ImposterGuess() {
           Suspense Round
         </span>
 
-        <h2 className="text-3xl font-black text-white mb-2">Imposter Was Caught!</h2>
+        <h2 className="text-3xl font-black text-white mb-2">
+          {isMultiImposter ? 'Imposters Were Caught!' : 'Imposter Was Caught!'}
+        </h2>
         <p className="text-slate-400 text-sm max-w-sm mb-6">
-          The Innocents correctly identified the Imposter. However, the Imposter gets one last-chance attempt to guess the secret word and steal the victory!
+          {isMultiImposter
+            ? 'The Innocents correctly identified both Imposters. However, they get one shared last-chance attempt to guess the secret word and steal the victory!'
+            : 'The Innocents correctly identified the Imposter. However, the Imposter gets one last-chance attempt to guess the secret word and steal the victory!'}
         </p>
 
         <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl flex items-center gap-3 text-slate-300 text-sm">
           <div className="w-3 h-3 rounded-full bg-rose-500 animate-ping" />
           <span>
             {gameState?.imposterDisconnected
-              ? 'Imposter disconnected! Waiting for reconnect...'
+              ? isMultiImposter
+                ? 'Imposters disconnected! Waiting for reconnect...'
+                : 'Imposter disconnected! Waiting for reconnect...'
+              : isMultiImposter
+              ? "Waiting for Imposters' secret guess..."
               : "Waiting for Imposter's secret guess..."}
           </span>
         </div>
@@ -63,11 +80,13 @@ export default function ImposterGuess() {
         {gameState?.isHost && gameState?.imposterDisconnected && (
           <button
             type="button"
-            disabled={!isConnected}
-            onClick={() => skipImposterGuess()}
+            disabled={!isConnected || isSubmitting}
+            onClick={handleSkipGuess}
             className="mt-4 px-5 py-3 rounded-2xl font-bold text-sm bg-rose-500 hover:bg-rose-600 disabled:bg-slate-800 disabled:text-slate-500 text-white shadow-lg shadow-rose-500/25 transition"
           >
-            Skip Disconnected Imposter's Guess
+            {isMultiImposter
+              ? "Skip Disconnected Imposters' Guess"
+              : "Skip Disconnected Imposter's Guess"}
           </button>
         )}
 
@@ -98,6 +117,12 @@ export default function ImposterGuess() {
           <p className="text-xs text-slate-400 mt-1">
             You were accused! If you guess the secret word correctly, you win!
           </p>
+
+          {isMultiImposter && (
+            <div className="mt-3 p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-semibold">
+              🤝 Both imposters share ONE guess — coordinate before tapping!
+            </div>
+          )}
 
           {category && (
             <div className="mt-3 inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-slate-900 border border-slate-800 text-xs font-semibold text-slate-300">

@@ -1,29 +1,35 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useSocket } from '../context/SocketContext';
-import { Crown, Users, Play, Settings2, QrCode, Copy, Check, Sparkles, AlertCircle, LogOut, PenTool, Star } from 'lucide-react';
+import { Crown, Users, Play, Settings2, QrCode, Copy, Check, Sparkles, AlertCircle, LogOut, PenTool } from 'lucide-react';
 import QRCodeModal from './QRCodeModal';
 import CustomQuestionModal from './CustomQuestionModal';
+import { copyToClipboard } from '../utils/clipboard';
 
 const AVATARS = ['🦊', '🐱', '🐶', '🦁', '🐼', '🐨', '🦄', '🐸', '🐵', '🐙', '🦉', '🐯'];
 
 export default function Lobby() {
   const {
     gameState,
+    isConnected,
     createRoom,
     joinRoom,
     updateSettings,
     startGame,
     leaveRoom,
-    error
+    error,
+    setError
   } = useSocket();
 
   const [tab, setTab] = useState('join'); // 'join' | 'create'
   const [playerName, setPlayerName] = useState('');
   const [roomCode, setRoomCode] = useState('');
   const [avatar, setAvatar] = useState(AVATARS[0]);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [showQR, setShowQR] = useState(false);
   const [copied, setCopied] = useState(false);
   const [showCustomModal, setShowCustomModal] = useState(false);
+  const [isStarting, setIsStarting] = useState(false);
+  const copyTimerRef = useRef(null);
 
   // Check URL query parameters for ?room=ABCD
   useEffect(() => {
@@ -35,23 +41,81 @@ export default function Lobby() {
     }
   }, []);
 
+  useEffect(() => {
+    if (!isConnected || error || gameState) {
+      setIsSubmitting(false);
+    }
+    if (!isConnected || error || !gameState || gameState.phase !== 'lobby') {
+      setIsStarting(false);
+    }
+  }, [isConnected, error, gameState]);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) {
+        clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    setShowQR(false);
+    setShowCustomModal(false);
+    setCopied(false);
+    if (copyTimerRef.current) {
+      clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = null;
+    }
+  }, [gameState?.code]);
+
+  useEffect(() => {
+    if (gameState?.settings?.gameMode !== 'questions') {
+      setShowCustomModal(false);
+    }
+  }, [gameState?.settings?.gameMode]);
+
+  const handleTabSwitch = (nextTab) => {
+    setTab(nextTab);
+    setError(null);
+  };
+
   const handleCreate = (e) => {
     e.preventDefault();
-    if (!playerName.trim()) return;
-    createRoom(playerName.trim(), avatar);
+    if (!playerName.trim() || !isConnected || isSubmitting) return;
+    setIsSubmitting(true);
+    createRoom(playerName.trim(), avatar, () => {
+      setIsSubmitting(false);
+    });
   };
 
   const handleJoin = (e) => {
     e.preventDefault();
-    if (!playerName.trim() || !roomCode.trim()) return;
-    joinRoom(roomCode.trim().toUpperCase(), playerName.trim(), avatar);
+    if (!playerName.trim() || !roomCode.trim() || !isConnected || isSubmitting) return;
+    setIsSubmitting(true);
+    joinRoom(roomCode.trim().toUpperCase(), playerName.trim(), avatar, () => {
+      setIsSubmitting(false);
+    });
   };
 
-  const handleCopyCode = () => {
+  const handleCopyCode = async () => {
     if (!gameState?.code) return;
-    navigator.clipboard.writeText(gameState.code);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    const ok = await copyToClipboard(gameState.code);
+    if (ok) {
+      setCopied(true);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => {
+        setCopied(false);
+        copyTimerRef.current = null;
+      }, 2000);
+    }
+  };
+
+  const handleStartGame = () => {
+    if (!canStart || !isConnected || isStarting) return;
+    setIsStarting(true);
+    startGame(() => {
+      setIsStarting(false);
+    });
   };
 
   // If not inside a room, show Join/Create screens
@@ -76,7 +140,8 @@ export default function Lobby() {
           {/* Tab Switcher */}
           <div className="grid grid-cols-2 p-1.5 bg-slate-950 rounded-2xl mb-6 border border-slate-800/80">
             <button
-              onClick={() => setTab('join')}
+              type="button"
+              onClick={() => handleTabSwitch('join')}
               className={`py-2.5 font-bold text-sm rounded-xl transition ${
                 tab === 'join'
                   ? 'bg-rose-500 text-white shadow-lg shadow-rose-500/25'
@@ -86,7 +151,8 @@ export default function Lobby() {
               Join Game
             </button>
             <button
-              onClick={() => setTab('create')}
+              type="button"
+              onClick={() => handleTabSwitch('create')}
               className={`py-2.5 font-bold text-sm rounded-xl transition ${
                 tab === 'create'
                   ? 'bg-rose-500 text-white shadow-lg shadow-rose-500/25'
@@ -167,10 +233,25 @@ export default function Lobby() {
             {/* Submit Button */}
             <button
               type="submit"
-              className="w-full py-4 rounded-2xl font-bold text-base bg-gradient-to-r from-rose-500 to-pink-500 hover:from-rose-600 hover:to-pink-600 text-white shadow-lg shadow-rose-500/25 transition active:scale-[0.99] flex items-center justify-center gap-2"
+              disabled={!isConnected || isSubmitting}
+              className={`w-full py-4 rounded-2xl font-bold text-base shadow-lg transition flex items-center justify-center gap-2 ${
+                !isConnected || isSubmitting
+                  ? 'bg-slate-800 text-slate-500 cursor-not-allowed border border-slate-700/50 shadow-none'
+                  : 'bg-gradient-to-r from-rose-500 to-pink-500 hover:from-rose-600 hover:to-pink-600 text-white shadow-rose-500/25 active:scale-[0.99]'
+              }`}
             >
               <Sparkles className="w-5 h-5" />
-              <span>{tab === 'join' ? 'Enter Room' : 'Create Room'}</span>
+              <span>
+                {!isConnected
+                  ? 'Connecting...'
+                  : isSubmitting
+                  ? tab === 'join'
+                    ? 'Joining...'
+                    : 'Creating...'
+                  : tab === 'join'
+                  ? 'Enter Room'
+                  : 'Create Room'}
+              </span>
             </button>
           </form>
         </div>
@@ -181,7 +262,11 @@ export default function Lobby() {
   // Inside Room Lobby
   const isHost = gameState.isHost;
   const minPlayers = gameState.settings.imposterCount === 2 ? 5 : 3;
-  const canStart = gameState.players.length >= minPlayers;
+  const connectedPlayers = gameState.players.filter((p) => p.isConnected !== false);
+  const canStart = connectedPlayers.length >= minPlayers;
+  const selectedClassicCategory = gameState.categories?.find(
+    (c) => c.id === gameState.settings.categoryId
+  );
 
   return (
     <div className="max-w-2xl mx-auto w-full p-4 sm:p-6 min-h-[100dvh] flex flex-col justify-between">
@@ -219,7 +304,7 @@ export default function Lobby() {
             <div className="flex items-center justify-between sm:justify-end gap-3 pt-3 sm:pt-0 border-t sm:border-t-0 border-slate-800">
               <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-800/80 border border-slate-700/60 text-sm text-slate-300">
                 <Users className="w-4 h-4 text-rose-400" />
-                <span className="font-semibold">{gameState.players.length} Players</span>
+                <span className="font-semibold">{connectedPlayers.length} Players</span>
               </div>
               <button
                 onClick={leaveRoom}
@@ -349,6 +434,29 @@ export default function Lobby() {
                 )}
               </div>
             </div>
+
+            {gameState.settings.gameMode === 'questions' &&
+              (!gameState.settings.questionCategoryId ||
+                gameState.settings.questionCategoryId === 'all') && (
+                <label className="flex items-center justify-between gap-3 pt-3 border-t border-slate-800/80 cursor-pointer">
+                  <div>
+                    <span className="text-xs font-bold text-slate-200 block">
+                      🌶️ Include After Dark (18+)
+                    </span>
+                    <span className="text-[11px] text-slate-400">
+                      Mix spicy 18+ prompts into Random / All Topics
+                    </span>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(gameState.settings.includeAdultQuestions)}
+                    onChange={(e) =>
+                      updateSettings({ includeAdultQuestions: e.target.checked })
+                    }
+                    className="w-5 h-5 accent-indigo-500 rounded cursor-pointer"
+                  />
+                </label>
+              )}
           </div>
         ) : (
           <div className="bg-slate-900/60 border border-slate-800/80 rounded-2xl p-4 mb-6 text-sm text-slate-400 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -361,8 +469,14 @@ export default function Lobby() {
             <div>
               Topic: <strong className="text-slate-200">
                 {gameState.settings.gameMode === 'questions'
-                  ? (gameState.settings.questionCategoryId === 'all' || !gameState.settings.questionCategoryId ? '🎲 All Topics' : gameState.settings.questionCategoryId)
-                  : (gameState.settings.categoryId === 'all' ? '🎲 Random' : gameState.settings.categoryId)}
+                  ? (gameState.settings.questionCategoryId === 'all' || !gameState.settings.questionCategoryId
+                      ? gameState.settings.includeAdultQuestions
+                        ? '🎲 All Topics (incl. 18+)'
+                        : '🎲 All Topics'
+                      : gameState.settings.questionCategoryId)
+                  : (selectedClassicCategory
+                      ? `${selectedClassicCategory.icon} ${selectedClassicCategory.name}`
+                      : '🎲 Random')}
               </strong>
             </div>
           </div>
@@ -401,14 +515,16 @@ export default function Lobby() {
         {/* Players Grid */}
         <div className="mb-6">
           <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3 px-1">
-            Joined Players ({gameState.players.length})
+            Joined Players ({connectedPlayers.length})
           </h4>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             {gameState.players.map((player) => (
               <div
                 key={player.id}
                 className={`p-3.5 rounded-2xl border flex items-center gap-3 transition ${
-                  player.id === gameState.myPlayerId
+                  player.isConnected === false
+                    ? 'bg-slate-950/60 border-slate-800/60 opacity-50'
+                    : player.id === gameState.myPlayerId
                     ? 'bg-rose-500/10 border-rose-500/40 shadow-sm'
                     : 'bg-slate-900 border-slate-800'
                 }`}
@@ -424,7 +540,11 @@ export default function Lobby() {
                     )}
                   </div>
                   <span className="text-xs text-slate-400 block">
-                    {player.id === gameState.myPlayerId ? '(You)' : 'Ready'}
+                    {player.isConnected === false
+                      ? 'Offline'
+                      : player.id === gameState.myPlayerId
+                      ? '(You)'
+                      : 'Ready'}
                   </span>
                 </div>
               </div>
@@ -446,20 +566,20 @@ export default function Lobby() {
         {isHost ? (
           <div>
             <button
-              onClick={startGame}
-              disabled={!canStart}
+              onClick={handleStartGame}
+              disabled={!canStart || !isConnected || isStarting}
               className={`w-full py-3.5 sm:py-4 rounded-2xl font-bold text-base sm:text-lg flex items-center justify-center gap-3 transition shadow-xl ${
-                canStart
+                canStart && isConnected && !isStarting
                   ? 'bg-gradient-to-r from-rose-500 to-pink-500 hover:from-rose-600 hover:to-pink-600 text-white shadow-rose-500/25 active:scale-[0.99]'
                   : 'bg-slate-800 text-slate-500 cursor-not-allowed border border-slate-700/50'
               }`}
             >
               <Play className="w-5 h-5 fill-current" />
-              <span>Start Game</span>
+              <span>{isStarting ? 'Starting Game...' : 'Start Game'}</span>
             </button>
             {!canStart && (
               <p className="text-center text-xs text-amber-400 mt-1.5 font-medium">
-                Need at least {minPlayers} players to start ({gameState.players.length}/{minPlayers} joined).
+                Need at least {minPlayers} players to start ({connectedPlayers.length}/{minPlayers} joined).
               </p>
             )}
           </div>

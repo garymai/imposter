@@ -189,7 +189,7 @@ export default function Voting() {
                       )}
                     </div>
                     {player.answer ? (
-                      <div className="mt-1 px-2 py-0.5 bg-slate-950/80 rounded-lg border border-slate-800 text-xs text-slate-200 truncate">
+                      <div className="mt-1 px-2 py-1 bg-slate-950/80 rounded-lg border border-slate-800 text-xs text-slate-200 break-words whitespace-normal">
                         "{player.answer}"
                       </div>
                     ) : (
