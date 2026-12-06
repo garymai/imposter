@@ -1,9 +1,9 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useSocket } from '../context/SocketContext';
-import { Sparkles, HelpCircle, Send, AlertTriangle } from 'lucide-react';
+import { Sparkles, Send, AlertTriangle, AlertCircle } from 'lucide-react';
 
 export default function ImposterGuess() {
-  const { gameState, submitImposterGuess } = useSocket();
+  const { gameState, submitImposterGuess, skipImposterGuess, isConnected, error } = useSocket();
   const [customGuess, setCustomGuess] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -11,17 +11,27 @@ export default function ImposterGuess() {
   const guessOptions = gameState?.guessOptions || [];
   const category = gameState?.roleInfo?.category;
 
+  useEffect(() => {
+    if (!isConnected || error) {
+      setIsSubmitting(false);
+    }
+  }, [isConnected, error]);
+
   const handleSelectOption = (word) => {
-    if (isSubmitting) return;
+    if (!isConnected || isSubmitting) return;
     setIsSubmitting(true);
-    submitImposterGuess(word);
+    submitImposterGuess(word, () => {
+      setIsSubmitting(false);
+    });
   };
 
   const handleCustomSubmit = (e) => {
     e.preventDefault();
-    if (!customGuess.trim() || isSubmitting) return;
+    if (!isConnected || !customGuess.trim() || isSubmitting) return;
     setIsSubmitting(true);
-    submitImposterGuess(customGuess.trim());
+    submitImposterGuess(customGuess.trim(), () => {
+      setIsSubmitting(false);
+    });
   };
 
   if (!isImposter) {
@@ -43,8 +53,30 @@ export default function ImposterGuess() {
 
         <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl flex items-center gap-3 text-slate-300 text-sm">
           <div className="w-3 h-3 rounded-full bg-rose-500 animate-ping" />
-          <span>Waiting for Imposter's secret guess...</span>
+          <span>
+            {gameState?.imposterDisconnected
+              ? 'Imposter disconnected! Waiting for reconnect...'
+              : "Waiting for Imposter's secret guess..."}
+          </span>
         </div>
+
+        {gameState?.isHost && gameState?.imposterDisconnected && (
+          <button
+            type="button"
+            disabled={!isConnected}
+            onClick={() => skipImposterGuess()}
+            className="mt-4 px-5 py-3 rounded-2xl font-bold text-sm bg-rose-500 hover:bg-rose-600 disabled:bg-slate-800 disabled:text-slate-500 text-white shadow-lg shadow-rose-500/25 transition"
+          >
+            Skip Disconnected Imposter's Guess
+          </button>
+        )}
+
+        {error && (
+          <div className="mt-4 flex items-center gap-2 p-3 bg-rose-500/10 border border-rose-500/20 rounded-xl text-rose-400 text-xs">
+            <AlertCircle className="w-4 h-4 flex-shrink-0" />
+            <span>{error}</span>
+          </div>
+        )}
       </div>
     );
   }
@@ -86,9 +118,9 @@ export default function ImposterGuess() {
                 <button
                   key={word}
                   type="button"
-                  disabled={isSubmitting}
+                  disabled={isSubmitting || !isConnected}
                   onClick={() => handleSelectOption(word)}
-                  className="py-3.5 px-5 bg-slate-900 hover:bg-rose-500/20 border border-slate-800 hover:border-rose-500/50 rounded-2xl text-left font-bold text-base text-white transition active:scale-[0.99] flex items-center justify-between group"
+                  className="py-3.5 px-5 bg-slate-900 hover:bg-rose-500/20 disabled:opacity-50 disabled:cursor-not-allowed border border-slate-800 hover:border-rose-500/50 rounded-2xl text-left font-bold text-base text-white transition active:scale-[0.99] flex items-center justify-between group"
                 >
                   <span>{word}</span>
                   <Sparkles className="w-4 h-4 text-slate-600 group-hover:text-rose-400 transition" />
@@ -108,19 +140,26 @@ export default function ImposterGuess() {
               type="text"
               placeholder="Type word..."
               value={customGuess}
-              disabled={isSubmitting}
+              disabled={isSubmitting || !isConnected}
               onChange={(e) => setCustomGuess(e.target.value)}
-              className="flex-1 px-4 py-3 bg-slate-900 border border-slate-800 rounded-2xl text-white text-sm focus:outline-none focus:border-rose-500"
+              className="flex-1 px-4 py-3 bg-slate-900 border border-slate-800 rounded-2xl text-white text-sm focus:outline-none focus:border-rose-500 disabled:opacity-60"
             />
             <button
               type="submit"
-              disabled={!customGuess.trim() || isSubmitting}
+              disabled={!customGuess.trim() || isSubmitting || !isConnected}
               className="px-5 py-3 rounded-2xl font-bold bg-rose-500 hover:bg-rose-600 disabled:bg-slate-800 disabled:text-slate-600 text-white transition flex items-center gap-1.5"
             >
               <Send className="w-4 h-4" />
             </button>
           </div>
         </form>
+
+        {error && (
+          <div className="mt-4 flex items-center gap-2 p-3 bg-rose-500/10 border border-rose-500/20 rounded-xl text-rose-400 text-xs">
+            <AlertCircle className="w-4 h-4 flex-shrink-0" />
+            <span>{error}</span>
+          </div>
+        )}
       </div>
 
       <div className="pb-4 text-center text-xs text-slate-500">

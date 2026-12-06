@@ -1,10 +1,10 @@
 import React, { useEffect } from 'react';
 import { useSocket } from '../context/SocketContext';
 import confetti from 'canvas-confetti';
-import { Trophy, RotateCcw, ShieldCheck, Skull, Vote, Award } from 'lucide-react';
+import { RotateCcw, ShieldCheck, Skull, Vote, Award, AlertCircle } from 'lucide-react';
 
 export default function Results() {
-  const { gameState, playAgain } = useSocket();
+  const { gameState, playAgain, error } = useSocket();
 
   const isHost = gameState?.isHost;
   const innocentsWon = gameState?.winner === 'innocents';
@@ -176,7 +176,13 @@ export default function Results() {
       </div>
 
       {/* Host Rematch Button (Sticky at bottom so always visible) */}
-      <div className="sticky bottom-0 z-20 bg-slate-950/95 backdrop-blur-md pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] border-t border-slate-800/80 -mx-4 px-4 shadow-[0_-10px_25px_rgba(0,0,0,0.6)]">
+      <div className="sticky bottom-0 z-20 bg-slate-950/95 backdrop-blur-md pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] border-t border-slate-800/80 -mx-4 px-4 space-y-2 shadow-[0_-10px_25px_rgba(0,0,0,0.6)]">
+        {error && (
+          <div className="flex items-center gap-2 p-2.5 bg-rose-500/10 border border-rose-500/20 rounded-xl text-rose-400 text-xs">
+            <AlertCircle className="w-4 h-4 flex-shrink-0" />
+            <span>{error}</span>
+          </div>
+        )}
         {isHost ? (
           <button
             onClick={playAgain}

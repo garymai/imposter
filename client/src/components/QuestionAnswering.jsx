@@ -1,25 +1,37 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useSocket } from '../context/SocketContext';
-import { HelpCircle, Send, CheckCircle2, Eye, EyeOff, Lock, Users, Sparkles } from 'lucide-react';
+import { Send, CheckCircle2, Eye, EyeOff, Lock, Users, AlertCircle } from 'lucide-react';
 
 export default function QuestionAnswering() {
-  const { gameState, submitAnswer } = useSocket();
+  const { gameState, submitAnswer, isConnected, error } = useSocket();
   const [answerInput, setAnswerInput] = useState('');
   const [isRevealed, setIsRevealed] = useState(true);
-  const [hasSubmitted, setHasSubmitted] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const roleInfo = gameState?.roleInfo;
   const question = roleInfo?.question;
   const category = roleInfo?.category;
   const players = gameState?.players || [];
-  const answeredCount = players.filter((p) => p.hasAnswered).length;
-  const totalPlayers = players.length;
+  const connectedPlayers = players.filter((p) => p.isConnected !== false);
+  const myPlayer = players.find((p) => p.id === gameState?.myPlayerId);
+  const hasSubmitted = Boolean(myPlayer?.hasAnswered);
+  const submittedAnswer = roleInfo?.myAnswer || answerInput.trim();
+  const answeredCount = connectedPlayers.filter((p) => p.hasAnswered).length;
+  const totalPlayers = connectedPlayers.length;
+
+  useEffect(() => {
+    if (hasSubmitted || !isConnected || error) {
+      setIsSubmitting(false);
+    }
+  }, [hasSubmitted, isConnected, error]);
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    if (!answerInput.trim()) return;
-    submitAnswer(answerInput.trim());
-    setHasSubmitted(true);
+    if (!isConnected || !answerInput.trim() || isSubmitting || hasSubmitted) return;
+    setIsSubmitting(true);
+    submitAnswer(answerInput.trim(), () => {
+      setIsSubmitting(false);
+    });
   };
 
   return (
@@ -110,7 +122,7 @@ export default function QuestionAnswering() {
                 <span>Answer Submitted!</span>
               </div>
               <div className="p-2.5 bg-slate-950/80 border border-slate-800 rounded-xl text-slate-200 font-semibold text-sm">
-                "{answerInput.trim()}"
+                "{submittedAnswer}"
               </div>
               <p className="text-xs text-slate-400">
                 Waiting for remaining players to submit their answers...
@@ -129,6 +141,7 @@ export default function QuestionAnswering() {
                     maxLength={60}
                     placeholder="Type a word or short phrase..."
                     value={answerInput}
+                    disabled={isSubmitting || !isConnected}
                     onChange={(e) => setAnswerInput(e.target.value)}
                     className="w-full px-4 py-3.5 bg-slate-900 border border-slate-800 rounded-2xl text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition text-base"
                   />
@@ -140,17 +153,24 @@ export default function QuestionAnswering() {
 
               <button
                 type="submit"
-                disabled={!answerInput.trim()}
+                disabled={!answerInput.trim() || isSubmitting || !isConnected}
                 className={`w-full py-3.5 rounded-2xl font-bold text-base flex items-center justify-center gap-2 transition shadow-xl ${
-                  answerInput.trim()
+                  answerInput.trim() && !isSubmitting && isConnected
                     ? 'bg-gradient-to-r from-indigo-500 to-purple-500 hover:from-indigo-600 hover:to-purple-600 text-white shadow-indigo-500/25 active:scale-[0.99]'
                     : 'bg-slate-800 text-slate-500 cursor-not-allowed border border-slate-700/60'
                 }`}
               >
                 <Send className="w-4 h-4" />
-                <span>Submit Answer</span>
+                <span>{isSubmitting ? 'Submitting...' : 'Submit Answer'}</span>
               </button>
             </form>
+          )}
+
+          {error && (
+            <div className="mt-3 flex items-center gap-2 p-3 bg-rose-500/10 border border-rose-500/20 rounded-xl text-rose-400 text-xs">
+              <AlertCircle className="w-4 h-4 flex-shrink-0" />
+              <span>{error}</span>
+            </div>
           )}
         </div>
 

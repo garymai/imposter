@@ -1,17 +1,31 @@
 import React, { useState, useEffect } from 'react';
 import { useSocket } from '../context/SocketContext';
-import { X, Sparkles, Plus, Trash2, HelpCircle, Star, BookmarkCheck, Check } from 'lucide-react';
+import { X, Sparkles, Plus, Trash2, Star, BookmarkCheck, Check, AlertCircle } from 'lucide-react';
 
 export default function CustomQuestionModal({ isOpen, onClose }) {
-  const { gameState, addCustomQuestion, removeCustomQuestion } = useSocket();
+  const { gameState, addCustomQuestion, removeCustomQuestion, isConnected } = useSocket();
   const [normalQuestion, setNormalQuestion] = useState('');
   const [imposterQuestion, setImposterQuestion] = useState('');
   const [tab, setTab] = useState('new'); // 'new' | 'my_questions' | 'saved'
   const [savedTemplates, setSavedTemplates] = useState([]);
   const [feedbackMsg, setFeedbackMsg] = useState(null);
+  const [modalError, setModalError] = useState(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const myQuestions = gameState?.myCustomQuestions || [];
   const roomCount = gameState?.customQuestionsCount || 0;
+
+  useEffect(() => {
+    setModalError(null);
+    setFeedbackMsg(null);
+    setIsSubmitting(false);
+  }, [isOpen, tab]);
+
+  useEffect(() => {
+    if (!isConnected) {
+      setIsSubmitting(false);
+    }
+  }, [isConnected]);
 
   // Load saved templates from localStorage on mount
   useEffect(() => {
@@ -38,13 +52,23 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
     e.preventDefault();
     const cleanNorm = normalQuestion.trim();
     const cleanImp = imposterQuestion.trim();
-    if (!cleanNorm || !cleanImp) return;
+    if (!cleanNorm || !cleanImp || isSubmitting || !isConnected) return;
 
+    setModalError(null);
+    setFeedbackMsg(null);
+    setIsSubmitting(true);
     addCustomQuestion(cleanNorm, cleanImp, (res) => {
+      setIsSubmitting(false);
+      if (res?.error) {
+        setModalError(res.error);
+        return;
+      }
       if (res?.success) {
         // Also save to user's local templates for future games
         const exists = savedTemplates.some(
-          (t) => t.normalQuestion.toLowerCase() === cleanNorm.toLowerCase()
+          (t) =>
+            t.normalQuestion.toLowerCase() === cleanNorm.toLowerCase() &&
+            t.imposterQuestion.toLowerCase() === cleanImp.toLowerCase()
         );
         if (!exists) {
           const updated = [{ normalQuestion: cleanNorm, imposterQuestion: cleanImp }, ...savedTemplates].slice(0, 30);
@@ -59,9 +83,23 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
     });
   };
 
+  const handleRemoveQuestion = (questionId) => {
+    if (isSubmitting || !isConnected) return;
+    setModalError(null);
+    setIsSubmitting(true);
+    removeCustomQuestion(questionId, (res) => {
+      setIsSubmitting(false);
+      if (res?.error) {
+        setModalError(res.error);
+      }
+    });
+  };
+
   const handleLoadTemplate = (tpl) => {
     setNormalQuestion(tpl.normalQuestion);
     setImposterQuestion(tpl.imposterQuestion);
+    setModalError(null);
+    setFeedbackMsg(null);
     setTab('new');
   };
 
@@ -140,6 +178,13 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
 
         {/* Modal Body */}
         <div className="p-5 overflow-y-auto flex-1 space-y-4">
+          {modalError && (
+            <div className="p-3 bg-rose-500/10 border border-rose-500/20 rounded-2xl text-xs font-semibold text-rose-400 flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 flex-shrink-0" />
+              <span>{modalError}</span>
+            </div>
+          )}
+
           {tab === 'new' && (
             <form onSubmit={handleAdd} className="space-y-4">
               {/* Normal Question */}
@@ -154,10 +199,11 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
                   required
                   rows={2}
                   maxLength={150}
+                  disabled={isSubmitting}
                   placeholder="e.g. What is Gary's most iconic catchphrase?"
                   value={normalQuestion}
                   onChange={(e) => setNormalQuestion(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-2xl text-white placeholder-slate-500 text-sm focus:outline-none focus:border-emerald-500 transition resize-none"
+                  className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-2xl text-white placeholder-slate-500 text-sm focus:outline-none focus:border-emerald-500 transition resize-none disabled:opacity-60"
                 />
               </div>
 
@@ -173,10 +219,11 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
                   required
                   rows={2}
                   maxLength={150}
+                  disabled={isSubmitting}
                   placeholder="e.g. What is a famous quote from a movie supervillain?"
                   value={imposterQuestion}
                   onChange={(e) => setImposterQuestion(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-2xl text-white placeholder-slate-500 text-sm focus:outline-none focus:border-rose-500 transition resize-none"
+                  className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-2xl text-white placeholder-slate-500 text-sm focus:outline-none focus:border-rose-500 transition resize-none disabled:opacity-60"
                 />
               </div>
 
@@ -201,11 +248,11 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
               {/* Submit Button */}
               <button
                 type="submit"
-                disabled={!normalQuestion.trim() || !imposterQuestion.trim()}
+                disabled={!normalQuestion.trim() || !imposterQuestion.trim() || isSubmitting || !isConnected}
                 className="w-full py-3.5 rounded-2xl font-bold text-sm bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 disabled:from-slate-800 disabled:to-slate-800 disabled:text-slate-500 text-slate-950 shadow-lg shadow-amber-500/20 flex items-center justify-center gap-2 transition active:scale-[0.99]"
               >
                 <Plus className="w-4 h-4 text-slate-950" />
-                <span>Add Question to Room</span>
+                <span>{isSubmitting ? 'Adding...' : 'Add Question to Room'}</span>
               </button>
             </form>
           )}
@@ -243,9 +290,10 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
                     </div>
 
                     <button
-                      onClick={() => removeCustomQuestion(q.id)}
+                      disabled={isSubmitting || !isConnected}
+                      onClick={() => handleRemoveQuestion(q.id)}
                       title="Remove from room"
-                      className="absolute top-3 right-3 p-1.5 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 transition"
+                      className="absolute top-3 right-3 p-1.5 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 disabled:opacity-40 transition"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>

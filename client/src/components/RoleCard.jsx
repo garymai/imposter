@@ -1,20 +1,33 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useSocket } from '../context/SocketContext';
-import { Eye, EyeOff, ShieldCheck, Skull, CheckCircle2, Lock, Unlock } from 'lucide-react';
+import { Eye, EyeOff, ShieldCheck, Skull, CheckCircle2, Lock, AlertCircle } from 'lucide-react';
 
 export default function RoleCard() {
-  const { gameState, playerReady } = useSocket();
+  const { gameState, playerReady, isConnected, error } = useSocket();
   const [isRevealed, setIsRevealed] = useState(false);
-  const [hasConfirmed, setHasConfirmed] = useState(false);
+  const [isPending, setIsPending] = useState(false);
 
   const roleInfo = gameState?.roleInfo;
   const isImposter = roleInfo?.role === 'imposter';
-  const readyCount = gameState?.players.filter((p) => p.ready).length || 0;
-  const totalPlayers = gameState?.players.length || 0;
+  const players = gameState?.players || [];
+  const connectedPlayers = players.filter((p) => p.isConnected !== false);
+  const myPlayer = players.find((p) => p.id === gameState?.myPlayerId);
+  const hasConfirmed = Boolean(myPlayer?.ready);
+  const readyCount = connectedPlayers.filter((p) => p.ready).length;
+  const totalPlayers = connectedPlayers.length;
+
+  useEffect(() => {
+    if (hasConfirmed || !isConnected || error) {
+      setIsPending(false);
+    }
+  }, [hasConfirmed, isConnected, error]);
 
   const handleConfirmReady = () => {
-    setHasConfirmed(true);
-    playerReady();
+    if (!isConnected || hasConfirmed || isPending) return;
+    setIsPending(true);
+    playerReady(() => {
+      setIsPending(false);
+    });
   };
 
   const toggleReveal = () => {
@@ -174,12 +187,20 @@ export default function RoleCard() {
         </button>
 
         {/* Ready Button */}
+        {error && (
+          <div className="flex items-center gap-2 p-2.5 bg-rose-500/10 border border-rose-500/20 rounded-xl text-rose-400 text-xs">
+            <AlertCircle className="w-4 h-4 flex-shrink-0" />
+            <span>{error}</span>
+          </div>
+        )}
         <button
           onClick={handleConfirmReady}
-          disabled={hasConfirmed}
+          disabled={hasConfirmed || isPending || !isConnected}
           className={`w-full py-3.5 rounded-2xl font-bold text-base flex items-center justify-center gap-2 transition ${
             hasConfirmed
               ? 'bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 cursor-not-allowed'
+              : isPending || !isConnected
+              ? 'bg-slate-800 text-slate-400 border border-slate-700 cursor-not-allowed'
               : 'bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white active:scale-[0.99]'
           }`}
         >
@@ -188,6 +209,8 @@ export default function RoleCard() {
               <CheckCircle2 className="w-5 h-5 text-emerald-400" />
               <span>Ready! Waiting for other players...</span>
             </>
+          ) : isPending ? (
+            <span>Confirming...</span>
           ) : (
             <span>I've Memorized My Role (Ready)</span>
           )}

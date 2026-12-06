@@ -130,7 +130,7 @@ export default function ClueRound() {
         {/* Next Turn button (visible to current speaker or host) */}
         {(isMyTurn || isHost) && (
           <button
-            onClick={nextClue}
+            onClick={() => nextClue(currentIndex)}
             className="w-full py-3.5 rounded-2xl font-bold text-base bg-gradient-to-r from-rose-500 to-pink-500 hover:from-rose-600 hover:to-pink-600 text-white shadow-lg shadow-rose-500/25 flex items-center justify-center gap-2 active:scale-[0.99] transition"
           >
             {isLastSpeaker ? (

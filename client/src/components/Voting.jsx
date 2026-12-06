@@ -1,21 +1,77 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useSocket } from '../context/SocketContext';
 import { Vote, CheckCircle, AlertCircle, Clock } from 'lucide-react';
 
+const EMPTY_PLAYERS = [];
+
 export default function Voting() {
-  const { gameState, submitVote, error } = useSocket();
+  const { gameState, submitVote, isConnected, error } = useSocket();
   const [selectedIds, setSelectedIds] = useState([]);
-  const [submitted, setSubmitted] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const prevIdToNameRef = useRef(new Map());
 
   const requiredVotes = gameState?.settings?.imposterCount || 1;
   const myPlayerId = gameState?.myPlayerId;
-  const players = gameState?.players || [];
+  const players = gameState?.players || EMPTY_PLAYERS;
+  const connectedPlayers = players.filter((p) => p.isConnected !== false);
+  const myPlayer = players.find((p) => p.id === myPlayerId);
+  const submitted = Boolean(myPlayer?.hasVoted);
 
-  // Candidates to vote for (cannot vote for yourself)
+  // Candidates to vote for (all round participants except yourself; offline players stay votable)
   const candidates = players.filter((p) => p.id !== myPlayerId);
 
+  useEffect(() => {
+    const nextNameToCandidateId = new Map();
+    for (const c of candidates) {
+      if (c.name) {
+        nextNameToCandidateId.set(c.name.trim().toLowerCase(), c.id);
+      }
+    }
+    const candidateIds = new Set(candidates.map((c) => c.id));
+    const prevMap = prevIdToNameRef.current;
+
+    setSelectedIds((prev) => {
+      let changed = false;
+      const mapped = [];
+      for (const id of prev) {
+        let targetId = id;
+        if (!candidateIds.has(targetId)) {
+          const prevName = prevMap.get(id);
+          const remapped = prevName ? nextNameToCandidateId.get(prevName) : null;
+          if (remapped && candidateIds.has(remapped)) {
+            targetId = remapped;
+            changed = true;
+          } else {
+            changed = true;
+            continue;
+          }
+        }
+        if (!mapped.includes(targetId)) {
+          mapped.push(targetId);
+        } else {
+          changed = true;
+        }
+      }
+      return changed ? mapped : prev;
+    });
+
+    const nextIdToName = new Map();
+    for (const c of candidates) {
+      if (c.name) {
+        nextIdToName.set(c.id, c.name.trim().toLowerCase());
+      }
+    }
+    prevIdToNameRef.current = nextIdToName;
+  }, [players, myPlayerId]);
+
+  useEffect(() => {
+    if (submitted || !isConnected || error) {
+      setIsSubmitting(false);
+    }
+  }, [submitted, isConnected, error]);
+
   const handleToggleSelect = (targetId) => {
-    if (submitted) return;
+    if (submitted || isSubmitting) return;
 
     if (requiredVotes === 1) {
       setSelectedIds([targetId]);
@@ -35,13 +91,15 @@ export default function Voting() {
   };
 
   const handleConfirmVote = () => {
-    if (selectedIds.length !== requiredVotes) return;
-    submitVote(selectedIds);
-    setSubmitted(true);
+    if (!isConnected || selectedIds.length !== requiredVotes || isSubmitting || submitted) return;
+    setIsSubmitting(true);
+    submitVote(selectedIds, () => {
+      setIsSubmitting(false);
+    });
   };
 
-  const votedCount = players.filter((p) => p.hasVoted).length;
-  const totalPlayers = players.length;
+  const votedCount = connectedPlayers.filter((p) => p.hasVoted).length;
+  const totalPlayers = connectedPlayers.length;
 
   return (
     <div className="max-w-lg mx-auto w-full p-4 min-h-[100dvh] flex flex-col justify-between">
@@ -82,18 +140,20 @@ export default function Voting() {
           )}
 
           {/* Selection counter badge */}
-          <div className="inline-flex items-center gap-2 mt-3 px-3.5 py-1 rounded-full text-xs font-bold bg-slate-900 border border-slate-800">
-            <span>Selected:</span>
-            <span
-              className={
-                selectedIds.length === requiredVotes
-                  ? 'text-emerald-400'
-                  : 'text-amber-400'
-              }
-            >
-              {selectedIds.length} / {requiredVotes}
-            </span>
-          </div>
+          {!submitted && (
+            <div className="inline-flex items-center gap-2 mt-3 px-3.5 py-1 rounded-full text-xs font-bold bg-slate-900 border border-slate-800">
+              <span>Selected:</span>
+              <span
+                className={
+                  selectedIds.length === requiredVotes
+                    ? 'text-emerald-400'
+                    : 'text-amber-400'
+                }
+              >
+                {selectedIds.length} / {requiredVotes}
+              </span>
+            </div>
+          )}
         </div>
 
         {/* Suspect Candidate Cards */}
@@ -118,9 +178,16 @@ export default function Voting() {
                 <div className="flex items-center gap-3 flex-1 overflow-hidden pr-2">
                   <span className="text-3xl flex-shrink-0">{player.avatar}</span>
                   <div className="flex-1 overflow-hidden">
-                    <h4 className="font-bold text-white text-base leading-tight truncate">
-                      {player.name}
-                    </h4>
+                    <div className="flex items-center gap-1.5">
+                      <h4 className="font-bold text-white text-base leading-tight truncate">
+                        {player.name}
+                      </h4>
+                      {player.isConnected === false && (
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 flex-shrink-0">
+                          Offline
+                        </span>
+                      )}
+                    </div>
                     {player.answer ? (
                       <div className="mt-1 px-2 py-0.5 bg-slate-950/80 rounded-lg border border-slate-800 text-xs text-slate-200 truncate">
                         "{player.answer}"
@@ -155,20 +222,26 @@ export default function Voting() {
           </div>
 
           <div className="flex flex-wrap gap-2">
-            {players.map((p) => (
-              <div
-                key={p.id}
-                className={`text-xs px-2.5 py-1 rounded-lg flex items-center gap-1.5 border ${
-                  p.hasVoted
-                    ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-                    : 'bg-slate-950 border-slate-800 text-slate-500'
-                }`}
-              >
-                <span>{p.avatar}</span>
-                <span className="truncate max-w-[80px]">{p.name}</span>
-                {p.hasVoted && <CheckCircle className="w-3 h-3 text-emerald-400" />}
-              </div>
-            ))}
+            {players.map((p) => {
+              const isOffline = p.isConnected === false;
+              return (
+                <div
+                  key={p.id}
+                  className={`text-xs px-2.5 py-1 rounded-lg flex items-center gap-1.5 border ${
+                    isOffline
+                      ? 'bg-slate-950/60 border-slate-800/60 text-slate-500 opacity-60'
+                      : p.hasVoted
+                      ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                      : 'bg-slate-950 border-slate-800 text-slate-500'
+                  }`}
+                >
+                  <span>{p.avatar}</span>
+                  <span className="truncate max-w-[80px]">{p.name}</span>
+                  {isOffline && <span className="text-[10px] text-slate-500">(Offline)</span>}
+                  {p.hasVoted && <CheckCircle className="w-3 h-3 text-emerald-400" />}
+                </div>
+              );
+            })}
           </div>
         </div>
 
@@ -190,16 +263,18 @@ export default function Voting() {
         ) : (
           <button
             onClick={handleConfirmVote}
-            disabled={selectedIds.length !== requiredVotes}
+            disabled={selectedIds.length !== requiredVotes || isSubmitting || !isConnected}
             className={`w-full py-3.5 rounded-2xl font-bold text-base flex items-center justify-center gap-2 transition shadow-xl ${
-              selectedIds.length === requiredVotes
+              selectedIds.length === requiredVotes && !isSubmitting && isConnected
                 ? 'bg-gradient-to-r from-rose-500 to-pink-500 hover:from-rose-600 hover:to-pink-600 text-white shadow-rose-500/25 active:scale-[0.99]'
                 : 'bg-slate-800 text-slate-500 cursor-not-allowed border border-slate-700/60'
             }`}
           >
             <Vote className="w-5 h-5" />
             <span>
-              {selectedIds.length === requiredVotes
+              {isSubmitting
+                ? 'Submitting Ballot...'
+                : selectedIds.length === requiredVotes
                 ? `Confirm Vote for ${selectedIds.length} Suspect${selectedIds.length > 1 ? 's' : ''}`
                 : `Select ${requiredVotes - selectedIds.length} More Suspect${requiredVotes - selectedIds.length > 1 ? 's' : ''}`}
             </span>
