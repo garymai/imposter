@@ -45,7 +45,18 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
     try {
       const stored = localStorage.getItem('imposter_saved_questions');
       if (stored) {
-        setSavedTemplates(JSON.parse(stored));
+        const parsed = JSON.parse(stored);
+        if (Array.isArray(parsed)) {
+          setSavedTemplates(
+            parsed.filter(
+              (t) =>
+                t &&
+                typeof t === 'object' &&
+                typeof t.normalQuestion === 'string' &&
+                typeof t.imposterQuestion === 'string'
+            )
+          );
+        }
       }
     } catch (e) {
       console.warn('Could not read saved questions from localStorage', e);
@@ -252,7 +263,7 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
                   placeholder="e.g. What is Gary's most iconic catchphrase?"
                   value={normalQuestion}
                   onChange={(e) => setNormalQuestion(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-2xl text-white placeholder-slate-500 text-sm focus:outline-none focus:border-emerald-500 transition resize-none disabled:opacity-60"
+                  className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-2xl text-white placeholder-slate-500 text-base sm:text-sm focus:outline-none focus:border-emerald-500 transition resize-none disabled:opacity-60"
                 />
               </div>
 
@@ -272,7 +283,7 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
                   placeholder="e.g. What is a famous quote from a movie supervillain?"
                   value={imposterQuestion}
                   onChange={(e) => setImposterQuestion(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-2xl text-white placeholder-slate-500 text-sm focus:outline-none focus:border-rose-500 transition resize-none disabled:opacity-60"
+                  className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-2xl text-white placeholder-slate-500 text-base sm:text-sm focus:outline-none focus:border-rose-500 transition resize-none disabled:opacity-60"
                 />
               </div>
 

@@ -122,12 +122,37 @@ export const SocketProvider = ({ children }) => {
   }, []);
 
   useEffect(() => {
+    let unmounted = false;
     // In dev with Vite proxy, connecting to origin connects through proxy to backend
     const s = io(window.location.origin, {
       transports: ['websocket', 'polling'],
-      reconnectionAttempts: 10,
-      reconnectionDelay: 1000
+      reconnectionAttempts: Infinity,
+      reconnectionDelay: 1000,
+      reconnectionDelayMax: 5000
     });
+
+    const handleWakeReconnect = (e) => {
+      if (unmounted) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      if (s.connected) {
+        s.io?.engine?._hasPingExpired?.();
+        return;
+      }
+      const ioMgr = s.io;
+      const isStuckOpeningOnOnline = e?.type === 'online' && ioMgr?._readyState === 'opening';
+      if ((ioMgr?._reconnecting && ioMgr._readyState === 'closed') || isStuckOpeningOnOnline) {
+        s.disconnect();
+      }
+      if (!s.active || ioMgr?._readyState === 'closed') {
+        s.connect();
+      }
+    };
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleWakeReconnect);
+    }
+    if (typeof window !== 'undefined') {
+      window.addEventListener('online', handleWakeReconnect);
+    }
 
     s.on('connect', () => {
       console.log('🔌 Connected to game server:', s.id);
@@ -191,6 +216,13 @@ export const SocketProvider = ({ children }) => {
     setSocket(s);
 
     return () => {
+      unmounted = true;
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', handleWakeReconnect);
+      }
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('online', handleWakeReconnect);
+      }
       s.disconnect();
     };
   }, [clearSession, emitWithAck, reportError, saveSession, updateGameState]);

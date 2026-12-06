@@ -46,7 +46,7 @@ export default function ImposterGuess() {
   if (!isImposter) {
     // Innocent view: waiting for imposter to guess
     return (
-      <div className="max-w-md mx-auto w-full p-4 min-h-[100dvh] flex flex-col items-center justify-center text-center">
+      <div className="max-w-md mx-auto w-full p-4 flex-1 flex flex-col items-center justify-center text-center">
         <div className="w-20 h-20 rounded-3xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 mb-6 animate-pulse">
           <AlertTriangle className="w-10 h-10" />
         </div>
@@ -102,7 +102,7 @@ export default function ImposterGuess() {
 
   // Imposter view: Guess the word
   return (
-    <div className="max-w-md mx-auto w-full p-4 min-h-[100dvh] flex flex-col justify-between pb-[calc(1rem+env(safe-area-inset-bottom))]">
+    <div className="max-w-md mx-auto w-full p-4 flex-1 flex flex-col justify-between pb-[calc(1rem+env(safe-area-inset-bottom))]">
       <div>
         <div className="text-center pt-4 mb-6">
           <div className="w-16 h-16 mx-auto rounded-3xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center text-rose-400 mb-3 shadow-lg shadow-rose-950/50">
@@ -163,11 +163,12 @@ export default function ImposterGuess() {
           <div className="flex gap-2">
             <input
               type="text"
+              maxLength={100}
               placeholder="Type word..."
               value={customGuess}
               disabled={isSubmitting || !isConnected}
               onChange={(e) => setCustomGuess(e.target.value)}
-              className="flex-1 px-4 py-3 bg-slate-900 border border-slate-800 rounded-2xl text-white text-sm focus:outline-none focus:border-rose-500 disabled:opacity-60"
+              className="flex-1 px-4 py-3 bg-slate-900 border border-slate-800 rounded-2xl text-white text-base sm:text-sm focus:outline-none focus:border-rose-500 disabled:opacity-60"
             />
             <button
               type="submit"

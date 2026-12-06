@@ -12,6 +12,8 @@ process.env.CUSTOM_QUESTIONS_PATH = tempCustomFile;
 fs.writeFileSync(tempCustomFile, '[]', 'utf-8');
 
 const { registerSocketHandlers } = require('./socketHandlers');
+const roomManager = require('./roomManager');
+const { getLocalIpAddress } = require('./networkUtils');
 
 function emitAck(socket, event, payload, timeoutMs = 4000) {
   return new Promise((resolve, reject) => {
@@ -286,8 +288,193 @@ async function runE2ESimulation() {
     );
     console.log('✅ Disconnected-imposter voting and leave_room broadcast isolation verified');
 
+    // 14. Classic Mode clue_round turn progression via next_clue (stale index & non-numeric payload guards)
+    const clueHost = await createClient();
+    const clueP2 = await createClient();
+    const clueP3 = await createClient();
+    const clueCreate = await emitAck(clueHost, 'create_room', { playerName: 'ClueHost', avatar: '👑' });
+    const clueCode = clueCreate.roomCode;
+    await emitAck(clueP2, 'join_room', { roomCode: clueCode, playerName: 'ClueBob', avatar: '🐶' });
+    await emitAck(clueP3, 'join_room', { roomCode: clueCode, playerName: 'ClueCat', avatar: '🐱' });
+    await emitAck(clueHost, 'start_game', {});
+    const clueClients = [clueHost, clueP2, clueP3];
+    for (const c of clueClients) {
+      await emitAck(c, 'player_ready', {});
+    }
+    await new Promise((r) => setTimeout(r, 80));
+    assert.strictEqual(latestState.get(clueHost).phase, 'clue_round');
+    assert.strictEqual(latestState.get(clueHost).currentClueIndex, 0);
+
+    const firstSpeakerId = latestState.get(clueHost).currentCluePlayerId;
+    const firstSpeakerClient = clueClients.find((c) => c.id === firstSpeakerId);
+    const nextRes0 = await emitAck(firstSpeakerClient, 'next_clue', { expectedIndex: 0 });
+    assert.ok(nextRes0.success, 'Speaker 0 advances turn 0 -> 1');
+    const staleNext = await emitAck(clueHost, 'next_clue', { expectedIndex: 0 });
+    assert.ok(staleNext.error, 'Stale expectedIndex is rejected');
+    const badTypeNext = await emitAck(clueHost, 'next_clue', { expectedIndex: { bad: true } });
+    assert.ok(badTypeNext.success, 'Non-numeric expectedIndex from host advances safely');
+    const finalNext = await emitAck(clueHost, 'next_clue', {});
+    assert.ok(finalNext.success, 'Final next_clue auto-transitions to voting');
+    await new Promise((r) => setTimeout(r, 80));
+    assert.strictEqual(latestState.get(clueHost).phase, 'voting');
+    console.log('✅ Classic clue_round next_clue progression & guards verified');
+
+    // 15. Question Mode + Custom Questions E2E (validation, author protection, answers, voting, clear_custom_questions)
+    await emitAck(clueHost, 'play_again', {});
+    await emitAck(clueHost, 'update_settings', { newSettings: { gameMode: 'questions', imposterCount: 1 } });
+    const sameCqRes = await emitAck(clueP2, 'add_custom_question', {
+      normalQuestion: 'Identical prompt?',
+      imposterQuestion: 'identical prompt?'
+    });
+    assert.ok(sameCqRes.error, 'Identical normal and imposter questions rejected over Socket.IO');
+
+    const validCqRes = await emitAck(clueP2, 'add_custom_question', {
+      normalQuestion: 'Favorite weekend breakfast?',
+      imposterQuestion: 'Favorite midnight snack?'
+    });
+    assert.ok(validCqRes.success);
+    await emitAck(clueHost, 'update_settings', { newSettings: { questionCategoryId: 'Custom Questions' } });
+    await emitAck(clueHost, 'start_game', {});
+    await new Promise((r) => setTimeout(r, 80));
+
+    assert.strictEqual(latestState.get(clueHost).phase, 'question_answering');
+    assert.notStrictEqual(latestState.get(clueP2).roleInfo.question, undefined);
+    const qImpClient = clueClients.find((c) => latestState.get(c).roleInfo.question === 'Favorite midnight snack?');
+    assert.ok(qImpClient && qImpClient !== clueP2, 'Author ClueBob is protected from being Question Mode imposter');
+
+    for (const c of clueClients) {
+      const ansRes = await emitAck(c, 'submit_answer', { answer: c === qImpClient ? 'Cold pizza' : 'Pancakes' });
+      assert.ok(ansRes.success);
+    }
+    await new Promise((r) => setTimeout(r, 80));
+    assert.strictEqual(latestState.get(clueHost).phase, 'question_reveal');
+    assert.strictEqual(latestState.get(clueHost).questionAuthor, null, 'Author hidden in question_reveal');
+
+    await emitAck(clueHost, 'start_voting', {});
+    for (const c of clueClients) {
+      const target = c === qImpClient ? clueP2.id : qImpClient.id;
+      await emitAck(c, 'submit_vote', { targetIds: [target] });
+    }
+    await new Promise((r) => setTimeout(r, 80));
+    assert.strictEqual(latestState.get(clueHost).phase, 'results', 'Question Mode skips imposter_guess');
+    assert.strictEqual(latestState.get(clueHost).winner, 'innocents');
+    assert.strictEqual(latestState.get(clueHost).questionAuthor, 'ClueBob', 'Author revealed at results');
+
+    await emitAck(clueHost, 'play_again', {});
+    const clearCqRes = await emitAck(clueHost, 'clear_custom_questions', {});
+    assert.ok(clearCqRes.success);
+    await new Promise((r) => setTimeout(r, 80));
+    assert.strictEqual(latestState.get(clueHost).customQuestionsCount, 0);
+    assert.strictEqual(latestState.get(clueHost).settings.questionCategoryId, 'all');
+    console.log('✅ Question Mode E2E flow & custom questions lifecycle verified');
+
+    // 16. Async lobby disconnect grace timer broadcasts room_state & recovers host for new joiners
+    roomManager.lobbyGraceMs = 80;
+    const graceHostSock = await createClient();
+    const graceCreate = await emitAck(graceHostSock, 'create_room', { playerName: 'GraceHost', avatar: '👑' });
+    const graceCode = graceCreate.roomCode;
+    graceHostSock.disconnect();
+    await new Promise((r) => setTimeout(r, 20));
+
+    const graceBobSock = await createClient();
+    const graceBroadcastPromise = new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('Timeout waiting for lobby grace timer broadcast')), 2000);
+      graceBobSock.on('room_state', (s) => {
+        if (s && s.code === graceCode && s.players.every((p) => p.name !== 'GraceHost')) {
+          clearTimeout(timer);
+          resolve(s);
+        }
+      });
+    });
+
+    const graceBobJoin = await emitAck(graceBobSock, 'join_room', {
+      roomCode: graceCode,
+      playerName: 'GraceBob',
+      avatar: '🐶'
+    });
+    assert.ok(graceBobJoin.success);
+    assert.strictEqual(graceBobJoin.state.isHost, true, 'New joiner recovers host immediately when existing host is offline');
+    const prunedBroadcast = await graceBroadcastPromise;
+    assert.strictEqual(prunedBroadcast.players.length, 1, 'Grace timer broadcast removes expired offline host on clients');
+    roomManager.lobbyGraceMs = 30000;
+    console.log('✅ Async lobby grace timer Socket.IO broadcast & host recovery verified');
+
+    // 17. Mid-game leave during imposter_guess, mid-game End Round (play_again) reconnect, full mid-game abandon cleanup, & networkUtils
+    const mgHost = await createClient();
+    const mgP2 = await createClient();
+    const mgP3 = await createClient();
+    const mgCreate = await emitAck(mgHost, 'create_room', { playerName: 'MgHost', avatar: '👑' });
+    const mgCode = mgCreate.roomCode;
+    const mgP2Join = await emitAck(mgP2, 'join_room', { roomCode: mgCode, playerName: 'MgBob', avatar: '🐶' });
+    const mgP3Join = await emitAck(mgP3, 'join_room', { roomCode: mgCode, playerName: 'MgCat', avatar: '🐱' });
+    const mgClients = [mgHost, mgP2, mgP3];
+
+    await emitAck(mgHost, 'start_game', {});
+    for (const c of mgClients) await emitAck(c, 'player_ready', {});
+    await emitAck(mgHost, 'start_voting', {});
+    await new Promise((r) => setTimeout(r, 80));
+
+    const mgImpClient = mgClients.find((c) => latestState.get(c)?.roleInfo?.role === 'imposter');
+    const mgInnClients = mgClients.filter((c) => c !== mgImpClient);
+    for (const c of mgInnClients) await emitAck(c, 'submit_vote', { targetIds: [mgImpClient.id] });
+    await emitAck(mgImpClient, 'submit_vote', { targetIds: [mgInnClients[0].id] });
+    await new Promise((r) => setTimeout(r, 80));
+    assert.strictEqual(latestState.get(mgInnClients[0]).phase, 'imposter_guess');
+
+    // Caught imposter explicitly clicks mid-game Leave -> auto-concludes in results
+    await emitAck(mgImpClient, 'leave_room', {});
+    await new Promise((r) => setTimeout(r, 80));
+    assert.strictEqual(
+      latestState.get(mgInnClients[0]).phase,
+      'results',
+      'Explicit leave by caught imposter auto-concludes imposter_guess into results'
+    );
+    assert.strictEqual(latestState.get(mgInnClients[0]).winner, 'innocents');
+
+    // Remaining players start a new round -> one disconnects transiently -> host triggers mid-game End Round (play_again) -> offline player rejoins cleanly with fresh token
+    const mgActiveHost = mgInnClients.find((c) => latestState.get(c)?.isHost);
+    const mgOtherInn = mgInnClients.find((c) => c !== mgActiveHost);
+    const mgOtherOldToken = mgOtherInn === mgP2 ? mgP2Join.reconnectToken : mgP3Join.reconnectToken;
+    const mgOtherName = mgOtherInn === mgP2 ? 'MgBob' : 'MgCat';
+    await emitAck(mgActiveHost, 'play_again', {});
+    const mgThird = await createClient();
+    await emitAck(mgThird, 'join_room', { roomCode: mgCode, playerName: 'MgThird', avatar: '🦊' });
+    await emitAck(mgActiveHost, 'start_game', {});
+    await new Promise((r) => setTimeout(r, 80));
+    assert.strictEqual(latestState.get(mgActiveHost).phase, 'role_reveal');
+
+    mgOtherInn.disconnect();
+    await new Promise((r) => setTimeout(r, 80));
+    await emitAck(mgActiveHost, 'play_again', {}); // Mid-game End Round prunes offline mgOtherInn
+    await new Promise((r) => setTimeout(r, 80));
+    assert.strictEqual(latestState.get(mgActiveHost).phase, 'lobby');
+
+    const mgRejoinSock = await createClient();
+    const staleRejoinRes = await emitAck(mgRejoinSock, 'join_room', {
+      roomCode: mgCode,
+      playerName: mgOtherName,
+      avatar: '🐶',
+      reconnectToken: mgOtherOldToken
+    });
+    assert.ok(staleRejoinRes.success && !staleRejoinRes.reconnected, 'Pruned player rejoins reset lobby with fresh token');
+    assert.notStrictEqual(staleRejoinRes.reconnectToken, mgOtherOldToken);
+
+    // Start game again and have all 3 explicitly leave mid-game -> room deleted immediately
+    await emitAck(mgActiveHost, 'start_game', {});
+    await new Promise((r) => setTimeout(r, 80));
+    await emitAck(mgActiveHost, 'leave_room', {});
+    await emitAck(mgThird, 'leave_room', {});
+    await emitAck(mgRejoinSock, 'leave_room', {});
+    await new Promise((r) => setTimeout(r, 80));
+    assert.strictEqual(roomManager.rooms.has(mgCode), false, 'All-explicit mid-game leave deletes room immediately');
+
+    const detectedIp = getLocalIpAddress();
+    assert.strictEqual(typeof detectedIp === 'string' && detectedIp.length > 0, true, 'getLocalIpAddress returns valid string');
+    console.log('✅ Mid-game imposter leave auto-conclude, End Round stale-token rejoin, full abandon cleanup & networkUtils verified');
+
     console.log('\n🎉 FULL-STACK END-TO-END SIMULATION PASSED COMPLETELY!\n');
   } finally {
+    roomManager.lobbyGraceMs = 30000;
     allClients.forEach((c) => {
       try {
         c.disconnect();

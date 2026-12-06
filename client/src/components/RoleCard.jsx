@@ -36,7 +36,7 @@ export default function RoleCard() {
   };
 
   return (
-    <div className="max-w-lg mx-auto w-full p-4 min-h-[100dvh] flex flex-col justify-between select-none">
+    <div className="max-w-lg mx-auto w-full p-4 flex-1 flex flex-col justify-between select-none">
       {/* Header */}
       <div className="text-center pt-2">
         <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 bg-slate-900 border border-slate-800 px-3 py-1 rounded-full inline-block">

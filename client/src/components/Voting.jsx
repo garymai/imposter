@@ -102,7 +102,7 @@ export default function Voting() {
   const totalPlayers = connectedPlayers.length;
 
   return (
-    <div className="max-w-lg mx-auto w-full p-4 min-h-[100dvh] flex flex-col justify-between">
+    <div className="max-w-lg mx-auto w-full p-4 flex-1 flex flex-col justify-between">
       {/* Header */}
       <div>
         <div className="flex items-center justify-between mb-4">

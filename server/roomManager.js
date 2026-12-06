@@ -239,6 +239,18 @@ class RoomManager {
       if (allVoted) {
         this.tallyVotes(code);
       }
+    } else if (room.phase === 'imposter_guess') {
+      const anyImposterCanReturn = room.players.some(
+        p => room.imposterIds.includes(p.id) && (p.isConnected || p.reconnectToken)
+      );
+      if (!anyImposterCanReturn) {
+        room.phase = 'results';
+        room.winner = 'innocents';
+        room.winReason =
+          room.imposterIds.length > 1
+            ? 'The caught Imposters left the game before guessing the secret word!'
+            : 'The caught Imposter left the game before guessing the secret word!';
+      }
     }
   }
 
@@ -597,7 +609,10 @@ class RoomManager {
 
       if (connectedPlayers.length > 0) {
         this.checkPhaseAutoAdvance(code);
-      } else if (explicit && room.phase === 'results') {
+      } else if (
+        explicit &&
+        (room.phase === 'results' || !room.players.some(p => p.reconnectToken))
+      ) {
         this.cancelRoomCleanup(code);
         this.clearRoomLobbyTimers(code);
         this.rooms.delete(code);
@@ -1204,6 +1219,7 @@ class RoomManager {
     if (allImpostersCaught) {
       // Imposters are caught! They get one final chance to guess the secret word
       room.phase = 'imposter_guess';
+      this.checkPhaseAutoAdvance(roomCode);
     } else {
       // Imposters win because at least one evaded accusation (or vote tied)
       room.phase = 'results';

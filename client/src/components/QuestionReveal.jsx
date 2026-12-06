@@ -27,7 +27,7 @@ export default function QuestionReveal() {
   };
 
   return (
-    <div className="max-w-lg mx-auto w-full p-4 min-h-[100dvh] flex flex-col justify-between">
+    <div className="max-w-lg mx-auto w-full p-4 flex-1 flex flex-col justify-between">
       <div>
         {/* Header */}
         <div className="flex items-center justify-between gap-2 mb-3">

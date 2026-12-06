@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { SocketProvider, useSocket } from './context/SocketContext';
 import Lobby from './components/Lobby';
 import RoleCard from './components/RoleCard';
@@ -8,10 +8,67 @@ import QuestionReveal from './components/QuestionReveal';
 import Voting from './components/Voting';
 import ImposterGuess from './components/ImposterGuess';
 import Results from './components/Results';
-import { WifiOff } from 'lucide-react';
+import { WifiOff, LogOut, RotateCcw } from 'lucide-react';
 
 function GameContainer() {
-  const { gameState, isConnected } = useSocket();
+  const { gameState, isConnected, leaveRoom, playAgain } = useSocket();
+  const [confirmLeave, setConfirmLeave] = useState(false);
+  const [confirmEndRound, setConfirmEndRound] = useState(false);
+  const leaveTimerRef = useRef(null);
+  const endTimerRef = useRef(null);
+
+  useEffect(() => {
+    setConfirmLeave(false);
+    setConfirmEndRound(false);
+    if (leaveTimerRef.current) {
+      clearTimeout(leaveTimerRef.current);
+      leaveTimerRef.current = null;
+    }
+    if (endTimerRef.current) {
+      clearTimeout(endTimerRef.current);
+      endTimerRef.current = null;
+    }
+  }, [gameState?.code, gameState?.phase]);
+
+  useEffect(() => {
+    return () => {
+      if (leaveTimerRef.current) clearTimeout(leaveTimerRef.current);
+      if (endTimerRef.current) clearTimeout(endTimerRef.current);
+    };
+  }, []);
+
+  const handleLeaveClick = () => {
+    if (confirmLeave) {
+      if (leaveTimerRef.current) clearTimeout(leaveTimerRef.current);
+      setConfirmLeave(false);
+      leaveRoom();
+      return;
+    }
+    setConfirmLeave(true);
+    setConfirmEndRound(false);
+    if (leaveTimerRef.current) clearTimeout(leaveTimerRef.current);
+    leaveTimerRef.current = setTimeout(() => {
+      setConfirmLeave(false);
+      leaveTimerRef.current = null;
+    }, 3000);
+  };
+
+  const handleEndRoundClick = () => {
+    if (!isConnected) return;
+    if (confirmEndRound) {
+      if (endTimerRef.current) clearTimeout(endTimerRef.current);
+      setConfirmEndRound(false);
+      playAgain();
+      return;
+    }
+    setConfirmEndRound(true);
+    setConfirmLeave(false);
+    if (endTimerRef.current) clearTimeout(endTimerRef.current);
+    endTimerRef.current = setTimeout(() => {
+      setConfirmEndRound(false);
+      endTimerRef.current = null;
+    }, 3000);
+  };
 
   const renderCurrentPhase = () => {
     if (!gameState || gameState.phase === 'lobby') {
@@ -38,6 +95,10 @@ function GameContainer() {
     }
   };
 
+  const showMidGameBar =
+    gameState && gameState.phase !== 'lobby' && gameState.phase !== 'results';
+  const viewKey = `${gameState?.code || 'home'}:${gameState?.phase || 'lobby'}`;
+
   return (
     <div className="relative min-h-[100dvh] bg-slate-950 text-slate-100 flex flex-col justify-between overflow-x-clip">
       {/* Offline Alert Bar */}
@@ -48,8 +109,53 @@ function GameContainer() {
         </div>
       )}
 
+      {/* Mid-Game Controls */}
+      {showMidGameBar && (
+        <div className="w-full border-b border-slate-800/70 bg-slate-950/90 px-4 py-2">
+          <div className="max-w-lg mx-auto flex items-center justify-between gap-2">
+            <span className="text-xs text-slate-400">
+              Room{' '}
+              <strong className="font-mono text-slate-200 tracking-wider">
+                {gameState.code}
+              </strong>
+            </span>
+            <div className="flex items-center gap-2">
+              {gameState.isHost && (
+                <button
+                  type="button"
+                  disabled={!isConnected}
+                  onClick={handleEndRoundClick}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1 border transition disabled:opacity-40 ${
+                    confirmEndRound
+                      ? 'bg-amber-500 text-slate-950 border-amber-400'
+                      : 'bg-slate-900 hover:bg-slate-800 text-slate-300 border-slate-800'
+                  }`}
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  <span>{confirmEndRound ? 'Tap to Confirm' : 'End Round'}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleLeaveClick}
+                className={`px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1 border transition ${
+                  confirmLeave
+                    ? 'bg-rose-500 text-white border-rose-400'
+                    : 'bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-rose-400 border-slate-800'
+                }`}
+              >
+                <LogOut className="w-3 h-3" />
+                <span>{confirmLeave ? 'Confirm Leave?' : 'Leave'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Main Game Phase View */}
-      <main className="flex-1 w-full flex flex-col">{renderCurrentPhase()}</main>
+      <main key={viewKey} className="flex-1 w-full flex flex-col">
+        {renderCurrentPhase()}
+      </main>
     </div>
   );
 }

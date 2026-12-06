@@ -35,7 +35,7 @@ export default function QuestionAnswering() {
   };
 
   return (
-    <div className="max-w-lg mx-auto w-full p-4 min-h-[100dvh] flex flex-col justify-between select-none">
+    <div className="max-w-lg mx-auto w-full p-4 flex-1 flex flex-col justify-between select-none">
       {/* Header */}
       <div className="text-center pt-2">
         <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 bg-slate-900 border border-slate-800 px-3 py-1 rounded-full inline-block">
@@ -94,9 +94,10 @@ export default function QuestionAnswering() {
               </p>
             </div>
           ) : (
-            <div
+            <button
+              type="button"
               onClick={() => setIsRevealed(true)}
-              className="flex-1 flex flex-col items-center justify-center text-center py-8 cursor-pointer"
+              className="w-full flex-1 flex flex-col items-center justify-center text-center py-8 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded-2xl"
             >
               <div className="w-16 h-16 mb-3 rounded-2xl bg-slate-800/80 border border-slate-700 flex items-center justify-center text-indigo-400 shadow-lg">
                 <Lock className="w-8 h-8" />
@@ -109,7 +110,7 @@ export default function QuestionAnswering() {
                 <Eye className="w-4 h-4" />
                 <span>Tap to Reveal</span>
               </div>
-            </div>
+            </button>
           )}
         </div>
 

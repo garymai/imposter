@@ -121,7 +121,7 @@ export default function Lobby() {
   // If not inside a room, show Join/Create screens
   if (!gameState) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center p-4">
+      <div className="flex-1 flex flex-col items-center justify-center p-4">
         {/* Game Title */}
         <div className="text-center mb-8">
           <div className="inline-flex items-center justify-center w-20 h-20 rounded-3xl bg-rose-500/10 border border-rose-500/20 mb-4 shadow-xl text-4xl animate-float">
@@ -269,7 +269,7 @@ export default function Lobby() {
   );
 
   return (
-    <div className="max-w-2xl mx-auto w-full p-4 sm:p-6 min-h-[100dvh] flex flex-col justify-between">
+    <div className="max-w-2xl mx-auto w-full p-4 sm:p-6 flex-1 flex flex-col justify-between">
       <div>
         {/* Top Bar: Room Code & Quick Actions */}
         <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 sm:p-6 mb-6 shadow-xl relative overflow-hidden">
@@ -409,7 +409,7 @@ export default function Lobby() {
                   <select
                     value={gameState.settings.questionCategoryId || 'all'}
                     onChange={(e) => updateSettings({ questionCategoryId: e.target.value })}
-                    className="w-full px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-2xl text-white text-sm font-semibold focus:outline-none focus:border-indigo-500 cursor-pointer"
+                    className="w-full px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-2xl text-white text-base sm:text-sm font-semibold focus:outline-none focus:border-indigo-500 cursor-pointer"
                   >
                     <option value="all">🎲 Random / All Topics</option>
                     {gameState.questionCategories?.map((catName) => (
@@ -422,7 +422,7 @@ export default function Lobby() {
                   <select
                     value={gameState.settings.categoryId}
                     onChange={(e) => updateSettings({ categoryId: e.target.value })}
-                    className="w-full px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-2xl text-white text-sm font-semibold focus:outline-none focus:border-rose-500 cursor-pointer"
+                    className="w-full px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-2xl text-white text-base sm:text-sm font-semibold focus:outline-none focus:border-rose-500 cursor-pointer"
                   >
                     <option value="all">🎲 Random / All Categories</option>
                     {gameState.categories?.map((c) => (

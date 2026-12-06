@@ -13,6 +13,8 @@ const server = http.createServer(app);
 app.use(cors());
 app.use(express.json());
 
+const PORT = Number(process.env.PORT) || 3000;
+
 const io = new Server(server, {
   cors: {
     origin: '*',
@@ -51,7 +53,6 @@ app.get('*', (req, res) => {
   }
 });
 
-const PORT = process.env.PORT || 3000;
 server.listen(PORT, '0.0.0.0', () => {
   const localIp = getLocalIpAddress();
   console.log(`🎮 Imposter Game Server running at:`);
