@@ -52,7 +52,8 @@ function loadCustomQuestions() {
               createdAt: typeof q.createdAt === 'string' ? q.createdAt : new Date().toISOString()
             };
           })
-          .filter(Boolean);
+          .filter(Boolean)
+          .slice(-200);
       }
     }
   } catch (err) {
@@ -300,7 +301,9 @@ class RoomManager {
       currentWord: null,
       currentQuestionPair: null,
       answers: {}, // playerId -> string
-      customQuestions: (this.persistentCustomQuestions || []).map(q => ({ ...q })), // array of { id, authorId, authorName, category, icon, normalQuestion, imposterQuestion, isCustom }
+      customQuestions: (this.persistentCustomQuestions || [])
+        .slice(-50)
+        .map(q => ({ ...q, inherited: true })), // array of { id, authorId, authorName, category, icon, normalQuestion, imposterQuestion, isCustom }
       imposterIds: [],
       clueOrder: [],
       currentClueIndex: 0,
@@ -711,6 +714,15 @@ class RoomManager {
       return { error: 'This question pair is already in the room!' };
     }
 
+    if (room.customQuestions.length >= 50) {
+      const inheritedIdx = room.customQuestions.findIndex(q => q.inherited);
+      if (inheritedIdx !== -1) {
+        room.customQuestions.splice(inheritedIdx, 1);
+      } else {
+        return { error: 'Maximum of 50 custom questions per room reached!' };
+      }
+    }
+
     if (!this.persistentCustomQuestions) {
       this.persistentCustomQuestions = [];
     }
@@ -739,6 +751,9 @@ class RoomManager {
     // Persist to server custom_questions.json storage
     if (!existingPersistent) {
       this.persistentCustomQuestions.push({ ...customPair });
+      if (this.persistentCustomQuestions.length > 200) {
+        this.persistentCustomQuestions = this.persistentCustomQuestions.slice(-200);
+      }
       saveCustomQuestions(this.persistentCustomQuestions);
     }
 

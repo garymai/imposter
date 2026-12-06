@@ -126,6 +126,7 @@ export const SocketProvider = ({ children }) => {
     // In dev with Vite proxy, connecting to origin connects through proxy to backend
     const s = io(window.location.origin, {
       transports: ['websocket', 'polling'],
+      tryAllTransports: true,
       reconnectionAttempts: Infinity,
       reconnectionDelay: 1000,
       reconnectionDelayMax: 5000

@@ -940,7 +940,87 @@ roomManager.leaveRoom('off_2');
 const offPlayAgain = roomManager.playAgain(offRoom.code, offRoom.hostId);
 assert.ok(offPlayAgain.error, 'Offline host cannot reset room via direct playAgain');
 
-console.log('✅ Spoiler gating, non-string input hardening, persistent ID sync, whitespace spoofing, and clearCustomQuestions verified');
+// Custom questions per-room cap (50) and inherited-question eviction when global persistence > 50
+roomManager.persistentCustomQuestions = [];
+const capRoom = roomManager.createRoom('cap_0', 'CapHost', '👑');
+for (let i = 0; i < 50; i++) {
+  const res = roomManager.addCustomQuestion(capRoom.code, 'cap_0', {
+    normalQuestion: `Normal cap ${i}?`,
+    imposterQuestion: `Imposter cap ${i}?`
+  });
+  assert.ifError(res.error);
+}
+const overCapRes = roomManager.addCustomQuestion(capRoom.code, 'cap_0', {
+  normalQuestion: 'Normal cap 50?',
+  imposterQuestion: 'Imposter cap 50?'
+});
+assert.ok(overCapRes.error, '51st custom question in same room must be rejected');
+
+const capRoom2 = roomManager.createRoom('cap2_0', 'CapHost2', '👑');
+for (let i = 50; i < 60; i++) {
+  const res = roomManager.addCustomQuestion(capRoom2.code, 'cap2_0', {
+    normalQuestion: `Normal cap ${i}?`,
+    imposterQuestion: `Imposter cap ${i}?`
+  });
+  assert.ifError(res.error);
+}
+assert.strictEqual(roomManager.persistentCustomQuestions.length, 60);
+
+const inheritCapRoom = roomManager.createRoom('icap_0', 'InheritCapHost', '👑');
+assert.strictEqual(
+  inheritCapRoom.customQuestions.length,
+  50,
+  'Newly created room inherits at most 50 persistent custom questions'
+);
+assert.ok(
+  inheritCapRoom.customQuestions.every(q => q.inherited === true),
+  'Inherited questions are marked inherited: true'
+);
+for (let i = 0; i < 50; i++) {
+  const res = roomManager.addCustomQuestion(inheritCapRoom.code, 'icap_0', {
+    normalQuestion: `Local room Q ${i}?`,
+    imposterQuestion: `Local room Imp ${i}?`
+  });
+  assert.ifError(res.error);
+  assert.strictEqual(
+    inheritCapRoom.customQuestions.length,
+    50,
+    'Room custom questions stay capped at 50 while evicting inherited items'
+  );
+}
+const overLocalCap = roomManager.addCustomQuestion(inheritCapRoom.code, 'icap_0', {
+  normalQuestion: 'Local room Q 50?',
+  imposterQuestion: 'Local room Imp 50?'
+});
+assert.ok(overLocalCap.error, '51st room-local custom question in inherited room must be rejected');
+
+// Caught imposter who explicitly left earlier skips imposter_guess -> results
+const expLeaveRoom = roomManager.createRoom('exl_0', 'ExlHost', '👑');
+roomManager.joinRoom(expLeaveRoom.code, 'exl_1', 'ExlP1', '🐶');
+roomManager.joinRoom(expLeaveRoom.code, 'exl_2', 'ExlP2', '🐱');
+roomManager.joinRoom(expLeaveRoom.code, 'exl_3', 'ExlP3', '🐸');
+roomManager.startGame(expLeaveRoom.code, 'exl_0');
+expLeaveRoom.players.forEach(p => roomManager.playerReady(expLeaveRoom.code, p.id));
+assert.strictEqual(expLeaveRoom.phase, 'clue_round');
+const expLeaveOrigImpId = expLeaveRoom.imposterIds[0];
+roomManager.leaveRoom(expLeaveOrigImpId, { explicit: true });
+const expLeaveDetachedImpId = expLeaveRoom.imposterIds[0];
+roomManager.startVoting(expLeaveRoom.code, expLeaveRoom.hostId);
+expLeaveRoom.players
+  .filter(p => p.isConnected)
+  .forEach(p => roomManager.submitVote(expLeaveRoom.code, p.id, [expLeaveDetachedImpId]));
+assert.strictEqual(
+  expLeaveRoom.phase,
+  'results',
+  'Voting out an imposter who explicitly left earlier skips imposter_guess directly to results'
+);
+assert.strictEqual(expLeaveRoom.winner, 'innocents');
+assert.match(expLeaveRoom.winReason, /left the game/i);
+
+roomManager.persistentCustomQuestions = [];
+fs.writeFileSync(customQuestionsTestFile, '[]', 'utf-8');
+
+console.log('✅ Spoiler gating, non-string input hardening, persistent ID sync, whitespace spoofing, caps, and clearCustomQuestions verified');
 
 console.log('\n🎉 ALL ROOM MANAGER, MULTI-IMPOSTER, QUESTION MODE & CUSTOM QUESTION TESTS PASSED!\n');
 } finally {
