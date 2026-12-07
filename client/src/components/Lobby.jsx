@@ -284,15 +284,19 @@ export default function Lobby() {
                 </h2>
                 <div className="flex items-center gap-1.5">
                   <button
+                    type="button"
                     onClick={handleCopyCode}
                     title="Copy Code"
+                    aria-label={copied ? 'Room code copied' : 'Copy room code'}
                     className="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 transition"
                   >
                     {copied ? <Check className="w-5 h-5 text-emerald-400" /> : <Copy className="w-5 h-5" />}
                   </button>
                   <button
+                    type="button"
                     onClick={() => setShowQR(true)}
                     title="Show QR Code"
+                    aria-label="Show QR code"
                     className="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 transition"
                   >
                     <QrCode className="w-5 h-5 text-rose-400" />
@@ -304,12 +308,16 @@ export default function Lobby() {
             <div className="flex items-center justify-between sm:justify-end gap-3 pt-3 sm:pt-0 border-t sm:border-t-0 border-slate-800">
               <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-800/80 border border-slate-700/60 text-sm text-slate-300">
                 <Users className="w-4 h-4 text-rose-400" />
-                <span className="font-semibold">{connectedPlayers.length} Players</span>
+                <span className="font-semibold">
+                  {connectedPlayers.length} {connectedPlayers.length === 1 ? 'Player' : 'Players'}
+                </span>
               </div>
               <button
+                type="button"
                 onClick={leaveRoom}
                 className="p-2 rounded-xl text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 transition"
                 title="Leave Room"
+                aria-label="Leave room"
               >
                 <LogOut className="w-5 h-5" />
               </button>

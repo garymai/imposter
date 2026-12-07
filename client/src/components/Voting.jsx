@@ -217,7 +217,7 @@ export default function Voting() {
           <div className="flex items-center justify-between text-xs text-slate-400 mb-3">
             <span>Votes Submitted</span>
             <strong className="text-slate-200">
-              {votedCount} / {totalPlayers} players
+              {votedCount} / {totalPlayers} {totalPlayers === 1 ? 'player' : 'players'}
             </strong>
           </div>
 

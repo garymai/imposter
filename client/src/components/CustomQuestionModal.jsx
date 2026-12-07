@@ -190,7 +190,9 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
           </div>
 
           <button
+            type="button"
             onClick={onClose}
+            aria-label="Close custom questions modal"
             className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition"
           >
             <X className="w-5 h-5" />
@@ -366,9 +368,11 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
                     </div>
 
                     <button
+                      type="button"
                       disabled={isSubmitting || !isConnected}
                       onClick={() => handleRemoveQuestion(q.id)}
                       title="Remove from room"
+                      aria-label="Remove question from room"
                       className="absolute top-3 right-3 p-1.5 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 disabled:opacity-40 transition"
                     >
                       <Trash2 className="w-4 h-4" />
@@ -409,7 +413,9 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
                         Use
                       </button>
                       <button
+                        type="button"
                         onClick={() => handleDeleteTemplate(idx)}
+                        aria-label="Delete saved question"
                         className="p-1.5 rounded-lg text-slate-500 hover:text-rose-400 transition"
                       >
                         <Trash2 className="w-4 h-4" />

@@ -98,6 +98,7 @@ function GameContainer() {
     }
   };
 
+  const myPlayer = gameState?.players?.find((p) => p.id === gameState?.myPlayerId);
   const showMidGameBar =
     gameState && gameState.phase !== 'lobby' && gameState.phase !== 'results';
   const viewKey = `${gameState?.code || 'home'}:${gameState?.phase || 'lobby'}`;
@@ -116,13 +117,21 @@ function GameContainer() {
       {showMidGameBar && (
         <div className="w-full border-b border-slate-800/70 bg-slate-950/90 px-4 py-2">
           <div className="max-w-lg mx-auto flex items-center justify-between gap-2">
-            <span className="text-xs text-slate-400">
+            <span className="text-xs text-slate-400 min-w-0 truncate">
               Room{' '}
               <strong className="font-mono text-slate-200 tracking-wider">
                 {gameState.code}
               </strong>
+              {myPlayer && (
+                <span className="text-slate-500">
+                  {' · '}
+                  <span className="text-slate-300 font-medium">
+                    {myPlayer.avatar} {myPlayer.name}
+                  </span>
+                </span>
+              )}
             </span>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-shrink-0">
               {gameState.isHost && (
                 <button
                   type="button"

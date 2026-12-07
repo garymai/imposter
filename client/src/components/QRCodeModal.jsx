@@ -176,7 +176,9 @@ export default function QRCodeModal({ isOpen, onClose, roomCode, serverIp }) {
     >
       <div className="relative w-full max-w-sm max-h-[90dvh] overflow-y-auto bg-slate-900 border border-slate-800 rounded-3xl p-6 shadow-2xl text-center">
         <button
+          type="button"
           onClick={onClose}
+          aria-label="Close QR code modal"
           className="absolute top-4 right-4 p-2 text-slate-400 hover:text-white rounded-full bg-slate-800/60 hover:bg-slate-800 transition"
         >
           <X className="w-5 h-5" />
@@ -239,6 +241,7 @@ export default function QRCodeModal({ isOpen, onClose, roomCode, serverIp }) {
 
         {/* Copy Link Button */}
         <button
+          type="button"
           onClick={handleCopy}
           className="w-full py-3 px-4 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition"
         >

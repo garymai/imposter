@@ -164,6 +164,9 @@ class RoomManager {
     if (room.hostId === oldId) {
       room.hostId = newId;
     }
+    if (room.previousHostId === oldId) {
+      room.previousHostId = newId;
+    }
 
     room.imposterIds = room.imposterIds.map(id => (id === oldId ? newId : id));
     room.clueOrder = room.clueOrder.map(id => (id === oldId ? newId : id));
@@ -286,6 +289,7 @@ class RoomManager {
     const room = {
       code: roomCode,
       hostId: hostSocketId,
+      previousHostId: null,
       players: [hostPlayer],
       settings: {
         gameMode: 'classic', // 'classic' | 'questions'
@@ -344,12 +348,18 @@ class RoomManager {
         }
         this.clearLobbyDisconnectTimer(`${code}:${sameSocketPlayer.name.toLowerCase()}`);
         this.cancelRoomCleanup(code);
-        if (!room.players.some(p => p.id === room.hostId && p.isConnected)) {
+        if (
+          room.previousHostId === socketId ||
+          !room.players.some(p => p.id === room.hostId && p.isConnected)
+        ) {
           room.players.forEach(p => {
             p.isHost = false;
           });
           sameSocketPlayer.isHost = true;
           room.hostId = socketId;
+          if (room.previousHostId === socketId) {
+            room.previousHostId = null;
+          }
         }
         this.socketToRoom.set(socketId, code);
         if (room.phase !== 'lobby') {
@@ -413,13 +423,19 @@ class RoomManager {
         existingPlayer.reconnectToken = this.generateReconnectToken();
       }
 
-      // Recover host if no connected player is currently host
-      if (!room.players.some(p => p.id === room.hostId && p.isConnected)) {
+      // Recover host if original host returns or no connected player is currently host
+      if (
+        room.previousHostId === socketId ||
+        !room.players.some(p => p.id === room.hostId && p.isConnected)
+      ) {
         room.players.forEach(p => {
           p.isHost = false;
         });
         existingPlayer.isHost = true;
         room.hostId = socketId;
+        if (room.previousHostId === socketId) {
+          room.previousHostId = null;
+        }
       }
 
       this.socketToRoom.set(socketId, code);
@@ -461,6 +477,13 @@ class RoomManager {
 
     const hasConnectedHost = room.players.some(p => p.id === room.hostId && p.isConnected);
     if (!hasConnectedHost) {
+      if (
+        room.hostId &&
+        !room.previousHostId &&
+        room.players.some(p => p.id === room.hostId)
+      ) {
+        room.previousHostId = room.hostId;
+      }
       room.players.forEach(p => {
         p.isHost = false;
       });
@@ -506,6 +529,9 @@ class RoomManager {
     if (room.phase === 'lobby') {
       const timerKey = `${code}:${player.name.toLowerCase()}`;
       if (explicit) {
+        if (room.previousHostId === socketId) {
+          room.previousHostId = null;
+        }
         this.clearLobbyDisconnectTimer(timerKey);
         room.players.splice(playerIndex, 1);
 
@@ -543,6 +569,9 @@ class RoomManager {
         const connectedPlayers = room.players.filter(p => p.isConnected);
 
         if (connectedPlayers.length > 0 && !connectedPlayers.some(p => p.id === room.hostId)) {
+          if (!room.previousHostId) {
+            room.previousHostId = room.hostId;
+          }
           room.players.forEach(p => {
             p.isHost = false;
           });
@@ -557,6 +586,9 @@ class RoomManager {
           if (!currentRoom || currentRoom.phase !== 'lobby') return;
           const idx = currentRoom.players.findIndex(p => p === player && !p.isConnected);
           if (idx === -1) return;
+          if (currentRoom.previousHostId === player.id) {
+            currentRoom.previousHostId = null;
+          }
           currentRoom.players.splice(idx, 1);
           const remainingConnected = currentRoom.players.filter(p => p.isConnected);
           if (currentRoom.players.length === 0) {
@@ -595,6 +627,9 @@ class RoomManager {
       player.isConnected = false;
 
       if (explicit) {
+        if (room.previousHostId === socketId) {
+          room.previousHostId = null;
+        }
         const detachedId = `left_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
         player.reconnectToken = null;
         this.migratePlayerId(room, socketId, detachedId);
@@ -603,6 +638,9 @@ class RoomManager {
       const connectedPlayers = room.players.filter(p => p.isConnected);
 
       if (connectedPlayers.length > 0 && !connectedPlayers.some(p => p.id === room.hostId)) {
+        if (!explicit && !room.previousHostId) {
+          room.previousHostId = room.hostId;
+        }
         room.players.forEach(p => {
           p.isHost = false;
         });
@@ -869,6 +907,7 @@ class RoomManager {
 
     // Prune any disconnected ghost players before dealing roles
     room.players = connectedPlayers;
+    room.previousHostId = null;
     this.clearRoomLobbyTimers(roomCode);
 
     const playerIds = connectedPlayers.map(p => p.id);
@@ -1338,6 +1377,7 @@ class RoomManager {
     if (room.phase === 'lobby') return { error: 'Room is already in the lobby' };
 
     room.players = room.players.filter(p => p.isConnected);
+    room.previousHostId = null;
     room.phase = 'lobby';
     room.currentCategory = null;
     room.currentWord = null;

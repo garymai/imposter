@@ -173,6 +173,7 @@ export default function ImposterGuess() {
             <button
               type="submit"
               disabled={!customGuess.trim() || isSubmitting || !isConnected}
+              aria-label="Submit guess"
               className="px-5 py-3 rounded-2xl font-bold bg-rose-500 hover:bg-rose-600 disabled:bg-slate-800 disabled:text-slate-600 text-white transition flex items-center gap-1.5"
             >
               <Send className="w-4 h-4" />

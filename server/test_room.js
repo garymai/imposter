@@ -1020,6 +1020,30 @@ assert.match(expLeaveRoom.winReason, /left the game/i);
 roomManager.persistentCustomQuestions = [];
 fs.writeFileSync(customQuestionsTestFile, '[]', 'utf-8');
 
+// Transient mid-game Host disconnect promotes deputy temporarily and restores Host on reconnect
+const hrRoom = roomManager.createRoom('hr_0', 'HostRel', '👑');
+const hrHostToken = hrRoom.players[0].reconnectToken;
+roomManager.joinRoom(hrRoom.code, 'hr_1', 'BobRel', '🐶');
+roomManager.joinRoom(hrRoom.code, 'hr_2', 'CharlieRel', '🐱');
+roomManager.startGame(hrRoom.code, 'hr_0');
+roomManager.leaveRoom('hr_0');
+assert.strictEqual(hrRoom.hostId, 'hr_1', 'Deputy host takes over while original host is offline');
+assert.strictEqual(hrRoom.players.find(p => p.id === 'hr_1').isHost, true);
+assert.strictEqual(hrRoom.previousHostId, 'hr_0');
+
+const hrRejoin = roomManager.joinRoom(hrRoom.code, 'hr_0_reloaded', 'HostRel', '👑', hrHostToken);
+assert.ifError(hrRejoin.error);
+assert.strictEqual(hrRoom.hostId, 'hr_0_reloaded', 'Original host reclaims host crown upon reconnect');
+assert.strictEqual(hrRoom.players.find(p => p.id === 'hr_0_reloaded').isHost, true);
+assert.strictEqual(hrRoom.players.find(p => p.id === 'hr_1').isHost, false);
+assert.strictEqual(hrRoom.previousHostId, null);
+
+// Explicit mid-game Host leave permanently transfers Host
+roomManager.leaveRoom('hr_0_reloaded', { explicit: true });
+assert.strictEqual(hrRoom.hostId, 'hr_1', 'Explicit host leave permanently transfers host');
+assert.strictEqual(hrRoom.players.find(p => p.id === 'hr_1').isHost, true);
+assert.strictEqual(hrRoom.previousHostId, null);
+
 console.log('✅ Spoiler gating, non-string input hardening, persistent ID sync, whitespace spoofing, caps, and clearCustomQuestions verified');
 
 console.log('\n🎉 ALL ROOM MANAGER, MULTI-IMPOSTER, QUESTION MODE & CUSTOM QUESTION TESTS PASSED!\n');

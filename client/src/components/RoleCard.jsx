@@ -150,6 +150,12 @@ export default function RoleCard() {
               <div className="w-20 h-20 mb-4 rounded-3xl bg-slate-800/80 border border-slate-700/60 flex items-center justify-center text-rose-400 shadow-xl group-hover:scale-105 transition">
                 <Lock className="w-9 h-9" />
               </div>
+              {myPlayer && (
+                <div className="inline-flex items-center gap-1.5 px-3 py-1 mb-2.5 rounded-full bg-slate-800/90 border border-slate-700/70 text-xs font-semibold text-slate-200 max-w-full">
+                  <span>{myPlayer.avatar}</span>
+                  <span className="truncate max-w-[180px]">{myPlayer.name}</span>
+                </div>
+              )}
               <h3 className="text-2xl font-black text-white mb-2">Role Is Hidden</h3>
               <p className="text-xs sm:text-sm text-slate-400 max-w-xs mx-auto mb-6">
                 Tap anywhere on this card to reveal your secret word and role.
@@ -219,7 +225,8 @@ export default function RoleCard() {
         </button>
 
         <div className="text-center text-[11px] text-slate-400">
-          Ready: <strong className="text-slate-200">{readyCount}</strong> / {totalPlayers} players
+          Ready: <strong className="text-slate-200">{readyCount}</strong> / {totalPlayers}{' '}
+          {totalPlayers === 1 ? 'player' : 'players'}
         </div>
       </div>
     </div>
