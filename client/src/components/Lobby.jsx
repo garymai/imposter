@@ -81,7 +81,15 @@ export default function Lobby() {
 
   const handleCreate = (e) => {
     e.preventDefault();
-    if (!playerName.trim() || !isConnected || isSubmitting) return;
+    if (isSubmitting) return;
+    if (!playerName.trim()) {
+      setError('Please enter a nickname!');
+      return;
+    }
+    if (!isConnected) {
+      setError('Not connected to server — please wait a moment and try again.');
+      return;
+    }
     setIsSubmitting(true);
     createRoom(playerName.trim(), avatar, () => {
       setIsSubmitting(false);
@@ -90,7 +98,19 @@ export default function Lobby() {
 
   const handleJoin = (e) => {
     e.preventDefault();
-    if (!playerName.trim() || !roomCode.trim() || !isConnected || isSubmitting) return;
+    if (isSubmitting) return;
+    if (!playerName.trim()) {
+      setError('Please enter a nickname!');
+      return;
+    }
+    if (roomCode.trim().length < 4) {
+      setError('Please enter a valid 4-letter room code!');
+      return;
+    }
+    if (!isConnected) {
+      setError('Not connected to server — please wait a moment and try again.');
+      return;
+    }
     setIsSubmitting(true);
     joinRoom(roomCode.trim().toUpperCase(), playerName.trim(), avatar, () => {
       setIsSubmitting(false);
@@ -123,8 +143,8 @@ export default function Lobby() {
     return (
       <div className="flex-1 flex flex-col items-center justify-center p-4">
         {/* Game Title */}
-        <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-20 h-20 rounded-3xl bg-rose-500/10 border border-rose-500/20 mb-4 shadow-xl text-4xl animate-float">
+        <div className="text-center mb-5 sm:mb-6">
+          <div className="inline-flex items-center justify-center w-16 h-16 sm:w-20 sm:h-20 rounded-3xl bg-rose-500/10 border border-rose-500/20 mb-3 shadow-xl text-4xl animate-float">
             🕵️‍♂️
           </div>
           <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight bg-gradient-to-r from-rose-400 via-pink-400 to-amber-400 bg-clip-text text-transparent">
@@ -136,9 +156,9 @@ export default function Lobby() {
         </div>
 
         {/* Auth / Entry Card */}
-        <div className="w-full max-w-md bg-slate-900/90 border border-slate-800 rounded-3xl p-6 sm:p-8 shadow-2xl backdrop-blur-xl">
+        <div className="w-full max-w-md bg-slate-900/90 border border-slate-800 rounded-3xl p-5 sm:p-6 shadow-2xl backdrop-blur-xl">
           {/* Tab Switcher */}
-          <div className="grid grid-cols-2 p-1.5 bg-slate-950 rounded-2xl mb-6 border border-slate-800/80">
+          <div className="grid grid-cols-2 p-1.5 bg-slate-950 rounded-2xl mb-5 border border-slate-800/80">
             <button
               type="button"
               onClick={() => handleTabSwitch('join')}
@@ -164,7 +184,7 @@ export default function Lobby() {
           </div>
 
           {/* Form */}
-          <form onSubmit={tab === 'join' ? handleJoin : handleCreate} className="space-y-5">
+          <form noValidate onSubmit={tab === 'join' ? handleJoin : handleCreate} className="space-y-4">
             {/* Player Name */}
             <div>
               <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">
@@ -263,6 +283,7 @@ export default function Lobby() {
   const isHost = gameState.isHost;
   const minPlayers = gameState.settings.imposterCount === 2 ? 5 : 3;
   const connectedPlayers = gameState.players.filter((p) => p.isConnected !== false);
+  const offlineCount = gameState.players.length - connectedPlayers.length;
   const canStart = connectedPlayers.length >= minPlayers;
   const selectedClassicCategory = gameState.categories?.find(
     (c) => c.id === gameState.settings.categoryId
@@ -523,7 +544,8 @@ export default function Lobby() {
         {/* Players Grid */}
         <div className="mb-6">
           <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3 px-1">
-            Joined Players ({connectedPlayers.length})
+            Joined Players ({connectedPlayers.length}
+            {offlineCount > 0 ? ` online · ${offlineCount} offline` : ''})
           </h4>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             {gameState.players.map((player) => (

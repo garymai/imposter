@@ -43,7 +43,7 @@ export default function ClueRound() {
   return (
     <div className="max-w-lg mx-auto w-full p-4 flex-1 flex flex-col justify-between">
       {/* Header Info */}
-      <div>
+      <div className="pb-5">
         <div className="flex items-center justify-between gap-2 mb-4">
           <span className="text-xs font-semibold uppercase tracking-wider text-slate-400 bg-slate-900 border border-slate-800 px-3 py-1 rounded-full">
             Phase 2: Clue Round

@@ -115,10 +115,10 @@ function GameContainer() {
 
       {/* Mid-Game Controls */}
       {showMidGameBar && (
-        <div className="w-full border-b border-slate-800/70 bg-slate-950/90 px-4 py-2">
+        <div className="w-full border-b border-slate-800/70 bg-slate-950/90 px-3 sm:px-4 py-2">
           <div className="max-w-lg mx-auto flex items-center justify-between gap-2">
             <span className="text-xs text-slate-400 min-w-0 truncate">
-              Room{' '}
+              <span className="hidden sm:inline">Room </span>
               <strong className="font-mono text-slate-200 tracking-wider">
                 {gameState.code}
               </strong>

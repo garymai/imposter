@@ -130,7 +130,7 @@ export default function QuestionAnswering() {
               </p>
             </div>
           ) : (
-            <form onSubmit={handleSubmit} className="space-y-3">
+            <form noValidate onSubmit={handleSubmit} className="space-y-3">
               <div>
                 <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5 px-1">
                   Your Answer
@@ -139,15 +139,15 @@ export default function QuestionAnswering() {
                   <input
                     type="text"
                     required
-                    maxLength={60}
+                    maxLength={100}
                     placeholder="Type a word or short phrase..."
                     value={answerInput}
                     disabled={isSubmitting || !isConnected}
                     onChange={(e) => setAnswerInput(e.target.value)}
-                    className="w-full pl-4 pr-16 py-3.5 bg-slate-900 border border-slate-800 rounded-2xl text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition text-base"
+                    className="w-full pl-4 pr-20 py-3.5 bg-slate-900 border border-slate-800 rounded-2xl text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition text-base"
                   />
                   <span className="absolute right-3.5 top-3.5 text-xs text-slate-500 font-mono pointer-events-none">
-                    {answerInput.length}/60
+                    {answerInput.length}/100
                   </span>
                 </div>
               </div>

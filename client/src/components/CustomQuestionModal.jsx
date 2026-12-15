@@ -76,7 +76,12 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
     e.preventDefault();
     const cleanNorm = normalQuestion.trim();
     const cleanImp = imposterQuestion.trim();
-    if (!cleanNorm || !cleanImp || isSubmitting || !isConnected) return;
+    if (isSubmitting || !isConnected) return;
+
+    if (!cleanNorm || !cleanImp) {
+      setModalError('Both Normal Question and Imposter Question are required!');
+      return;
+    }
 
     if (cleanNorm.toLowerCase() === cleanImp.toLowerCase()) {
       setModalError('Normal Question and Imposter Question must be different!');
@@ -248,7 +253,7 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
           )}
 
           {tab === 'new' && (
-            <form onSubmit={handleAdd} className="space-y-4">
+            <form noValidate onSubmit={handleAdd} className="space-y-4">
               {/* Normal Question */}
               <div>
                 <label className="block text-xs font-bold uppercase tracking-wider text-emerald-400 mb-1.5 flex items-center justify-between">

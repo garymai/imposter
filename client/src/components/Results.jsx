@@ -45,7 +45,7 @@ export default function Results() {
 
   return (
     <div className="max-w-lg mx-auto w-full p-4 flex-1 flex flex-col justify-between">
-      <div>
+      <div className="pb-5">
         {/* Victory Hero Banner */}
         <div
           className={`p-6 sm:p-8 rounded-3xl text-center border shadow-2xl mb-6 relative overflow-hidden ${

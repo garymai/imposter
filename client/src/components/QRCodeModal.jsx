@@ -174,7 +174,7 @@ export default function QRCodeModal({ isOpen, onClose, roomCode, serverIp }) {
       }}
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-200"
     >
-      <div className="relative w-full max-w-sm max-h-[90dvh] overflow-y-auto bg-slate-900 border border-slate-800 rounded-3xl p-6 shadow-2xl text-center">
+      <div className="relative w-full max-w-sm max-h-[90dvh] overflow-y-auto bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-6 shadow-2xl text-center">
         <button
           type="button"
           onClick={onClose}
@@ -195,8 +195,8 @@ export default function QRCodeModal({ isOpen, onClose, roomCode, serverIp }) {
         </p>
 
         {/* QR Code Canvas */}
-        <div className="bg-white p-3 rounded-2xl shadow-inner inline-block mx-auto mb-3">
-          <canvas ref={canvasRef} className="rounded-lg"></canvas>
+        <div className="bg-white p-2.5 sm:p-3 rounded-2xl shadow-inner inline-block max-w-full mx-auto mb-3">
+          <canvas ref={canvasRef} className="rounded-lg !max-w-full !h-auto block"></canvas>
         </div>
 
         {/* Display the exact URL with local IP */}
