@@ -315,7 +315,7 @@ export default function Lobby() {
               <div
                 role="group"
                 aria-labelledby="lobby-avatar-label"
-                className="grid grid-cols-6 gap-2 p-2 bg-slate-950/60 rounded-2xl border border-slate-800/80"
+                className="grid grid-cols-4 min-[360px]:grid-cols-6 gap-2 p-2 bg-slate-950/60 rounded-2xl border border-slate-800/80"
               >
                 {AVATARS.map((emoji) => (
                   <button
@@ -721,7 +721,7 @@ export default function Lobby() {
                     onClick={() => handleKickClick(player.id)}
                     title={confirmKickId === player.id ? 'Tap again to kick' : `Kick ${player.name}`}
                     aria-label={confirmKickId === player.id ? `Confirm kick ${player.name}` : `Kick ${player.name}`}
-                    className={`p-1.5 rounded-lg border text-[11px] font-bold flex items-center gap-1 flex-shrink-0 transition disabled:opacity-40 disabled:cursor-not-allowed ${
+                    className={`min-h-[32px] min-w-[32px] px-1.5 rounded-lg border text-xs font-bold flex items-center justify-center gap-1 flex-shrink-0 transition disabled:opacity-40 disabled:cursor-not-allowed ${
                       confirmKickId === player.id
                         ? 'bg-rose-600 hover:bg-rose-700 text-white border-rose-400 px-2'
                         : 'bg-slate-950/60 hover:bg-rose-500/15 text-slate-400 hover:text-rose-300 border-slate-700 hover:border-rose-500/40'

@@ -263,9 +263,9 @@ export default function QRCodeModal({ isOpen, onClose, roomCode, serverIp }) {
             <button
               type="button"
               onClick={() => setIsEditingHost(!isEditingHost)}
-              className="text-rose-400 hover:text-rose-300 flex items-center gap-0.5"
+              className="min-h-[32px] px-2 -mr-1 rounded-lg text-rose-400 hover:text-rose-300 hover:bg-slate-800/70 flex items-center gap-1 transition"
             >
-              <Edit2 className="w-2.5 h-2.5" />
+              <Edit2 className="w-3 h-3" />
               <span>{isEditingHost ? 'Close' : 'Change IP'}</span>
             </button>
           </div>

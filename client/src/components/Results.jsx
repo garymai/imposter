@@ -95,7 +95,7 @@ export default function Results() {
           {gameState?.settings?.gameMode === 'questions' ? (
             <div className="mt-5 space-y-2.5 text-left">
               <div className="p-3.5 bg-slate-950/90 border border-slate-800 rounded-2xl">
-                <span className="text-[10px] uppercase tracking-widest font-black text-emerald-400 block mb-0.5">
+                <span className="text-[11px] uppercase tracking-widest font-black text-emerald-400 block mb-0.5">
                   🛡️ Normal Question (Innocents)
                 </span>
                 <span className="text-sm sm:text-base font-bold text-white block leading-snug break-words">
@@ -103,7 +103,7 @@ export default function Results() {
                 </span>
               </div>
               <div className="p-3.5 bg-slate-950/90 border border-rose-500/40 rounded-2xl">
-                <span className="text-[10px] uppercase tracking-widest font-black text-rose-400 block mb-0.5">
+                <span className="text-[11px] uppercase tracking-widest font-black text-rose-400 block mb-0.5">
                   🕵️‍♂️ Imposter Question (Secret)
                 </span>
                 <span className="text-sm sm:text-base font-bold text-rose-200 block leading-snug break-words">
@@ -169,16 +169,16 @@ export default function Results() {
                             {player.name}
                           </h5>
                           {player.id === gameState.myPlayerId && (
-                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-200 flex-shrink-0">
+                            <span className="text-xs px-1.5 py-0.5 rounded bg-slate-800 text-slate-200 flex-shrink-0">
                               You
                             </span>
                           )}
                           {hasLeft ? (
-                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-200 flex-shrink-0">
+                            <span className="text-xs px-1.5 py-0.5 rounded bg-slate-800 text-slate-200 flex-shrink-0">
                               Left
                             </span>
                           ) : isOffline ? (
-                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-200 flex-shrink-0">
+                            <span className="text-xs px-1.5 py-0.5 rounded bg-slate-800 text-slate-200 flex-shrink-0">
                               Offline
                             </span>
                           ) : null}
@@ -194,12 +194,12 @@ export default function Results() {
                             </span>
                           )}
                           {isAccused && (
-                            <span className="text-[10px] font-semibold text-amber-300 bg-amber-500/10 border border-amber-500/20 px-1.5 rounded">
+                            <span className="text-[11px] font-semibold text-amber-300 bg-amber-500/10 border border-amber-500/20 px-1.5 rounded">
                               Accused
                             </span>
                           )}
                           {isTied && (
-                            <span className="text-[10px] font-semibold text-sky-300 bg-sky-500/10 border border-sky-500/20 px-1.5 rounded">
+                            <span className="text-[11px] font-semibold text-sky-300 bg-sky-500/10 border border-sky-500/20 px-1.5 rounded">
                               Tied
                             </span>
                           )}
@@ -217,7 +217,7 @@ export default function Results() {
                   {/* Display answer full width below header row */}
                   {player.answer && (
                     <div className="w-full px-2.5 py-1.5 bg-slate-950/80 rounded-lg border border-slate-800/80 text-xs text-slate-200 break-words">
-                      <span className="text-slate-400 font-semibold text-[10px] block">Answer:</span>
+                      <span className="text-slate-300 font-semibold text-[11px] block">Answer:</span>
                       <span className="font-bold">"{player.answer}"</span>
                     </div>
                   )}
@@ -229,7 +229,7 @@ export default function Results() {
       </div>
 
       {/* Host Rematch Button (Sticky at bottom so always visible) */}
-      <div className="sticky bottom-0 z-20 bg-slate-950/95 backdrop-blur-md pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] border-t border-slate-800/80 -mx-4 px-4 space-y-2 shadow-[0_-10px_25px_rgba(0,0,0,0.6)]">
+      <div className="sticky bottom-0 z-20 bg-slate-950/95 backdrop-blur-md pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] sm:pt-3 sm:pb-[calc(1rem+env(safe-area-inset-bottom))] border-t border-slate-800/80 -mx-4 px-4 space-y-1.5 sm:space-y-2 shadow-[0_-10px_25px_rgba(0,0,0,0.6)]">
         {error && (
           <div role="alert" aria-live="assertive" className="flex items-center gap-2 p-2.5 bg-rose-500/10 border border-rose-500/20 rounded-xl text-rose-300 text-xs">
             <AlertCircle className="w-4 h-4 flex-shrink-0" />
@@ -240,14 +240,14 @@ export default function Results() {
           <button
             disabled={!isConnected || isResetting}
             onClick={handlePlayAgain}
-            className="w-full py-3.5 sm:py-4 rounded-2xl font-bold text-base bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-700 hover:to-pink-700 disabled:from-slate-800 disabled:to-slate-800 disabled:text-slate-400 text-white shadow-xl shadow-rose-500/25 flex items-center justify-center gap-2 active:scale-[0.99] transition"
+            className="w-full py-2.5 sm:py-4 rounded-2xl font-bold text-sm sm:text-base bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-700 hover:to-pink-700 disabled:from-slate-800 disabled:to-slate-800 disabled:text-slate-400 text-white shadow-xl shadow-rose-500/25 flex items-center justify-center gap-2 active:scale-[0.99] transition"
           >
             <RotateCcw className="w-5 h-5" />
             <span>{isResetting ? 'Returning to Lobby...' : 'Play Again (Same Room)'}</span>
           </button>
         ) : (
-          <div className="text-center py-3 bg-slate-900 border border-slate-800 rounded-2xl animate-pulse">
-            <p className="text-slate-400 text-xs sm:text-sm font-medium">
+          <div className="text-center py-2.5 sm:py-3 bg-slate-900 border border-slate-800 rounded-2xl animate-pulse">
+            <p className="text-slate-300 text-xs sm:text-sm font-medium">
               Waiting for the host to start another round...
             </p>
           </div>
@@ -255,7 +255,7 @@ export default function Results() {
         <button
           type="button"
           onClick={leaveRoom}
-          className="w-full py-2.5 rounded-xl text-xs font-semibold text-slate-400 hover:text-rose-400 bg-slate-900 hover:bg-slate-800 border border-slate-800 flex items-center justify-center gap-1.5 transition"
+          className="w-full min-h-[36px] py-2 rounded-xl text-xs font-semibold text-slate-300 hover:text-rose-300 bg-slate-900 hover:bg-slate-800 border border-slate-800 flex items-center justify-center gap-1.5 transition"
         >
           <LogOut className="w-3.5 h-3.5" />
           <span>Leave Room</span>

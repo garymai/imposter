@@ -189,7 +189,7 @@ export default function Voting() {
           {/* If Question Mode, show reminder of revealed question */}
           {gameState?.revealedQuestion && (
             <div className="mt-3 p-2.5 bg-slate-900 border border-slate-800 rounded-xl text-xs text-indigo-300">
-              <span className="text-slate-400 font-semibold block text-[10px] uppercase tracking-wider mb-0.5">
+              <span className="text-slate-300 font-semibold block text-[11px] uppercase tracking-wider mb-0.5">
                 The Question Was:
               </span>
               <span className="font-bold text-white break-words block">"{gameState.revealedQuestion}"</span>
@@ -241,7 +241,7 @@ export default function Voting() {
                         {player.name}
                       </h4>
                       {player.isConnected === false && (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 flex-shrink-0">
+                        <span className="text-xs px-1.5 py-0.5 rounded bg-slate-800 text-slate-200 flex-shrink-0">
                           Offline
                         </span>
                       )}
@@ -317,7 +317,7 @@ export default function Voting() {
       </div>
 
       {/* Submit Action (Sticky at bottom so always visible) */}
-      <div className="sticky bottom-0 z-20 bg-slate-950/95 backdrop-blur-md pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] border-t border-slate-800/80 -mx-4 px-4 shadow-[0_-10px_25px_rgba(0,0,0,0.6)]">
+      <div className="sticky bottom-0 z-20 bg-slate-950/95 backdrop-blur-md pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] sm:pt-3 sm:pb-[calc(1rem+env(safe-area-inset-bottom))] border-t border-slate-800/80 -mx-4 px-4 shadow-[0_-10px_25px_rgba(0,0,0,0.6)]">
         {error && (
           <div role="alert" aria-live="assertive" className="mb-2 flex items-center gap-2 p-2.5 bg-rose-500/10 border border-rose-500/20 rounded-xl text-rose-300 text-xs">
             <AlertCircle className="w-4 h-4 flex-shrink-0" />
@@ -333,7 +333,7 @@ export default function Voting() {
           <button
             onClick={handleConfirmVote}
             disabled={selectedIds.length !== requiredVotes || isSubmitting || !isConnected}
-            className={`w-full py-3.5 rounded-2xl font-bold text-base flex items-center justify-center gap-2 transition shadow-xl ${
+            className={`w-full py-2.5 sm:py-3.5 rounded-2xl font-bold text-sm sm:text-base flex items-center justify-center gap-2 transition shadow-xl ${
               selectedIds.length === requiredVotes && !isSubmitting && isConnected
                 ? 'bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-700 hover:to-pink-700 text-white shadow-rose-500/25 active:scale-[0.99]'
                 : 'bg-slate-800 text-slate-400 cursor-not-allowed border border-slate-700/60'
@@ -354,10 +354,10 @@ export default function Voting() {
             type="button"
             disabled={!isConnected || isSubmitting}
             onClick={handleForceAdvance}
-            className={`mt-2 w-full py-1.5 rounded-xl text-[11px] font-bold border transition disabled:opacity-40 disabled:cursor-not-allowed ${
+            className={`mt-1.5 sm:mt-2 w-full min-h-[36px] py-2 rounded-xl text-xs font-bold border transition disabled:opacity-40 disabled:cursor-not-allowed ${
               confirmForceAdvance
                 ? 'bg-amber-500 text-slate-950 border-amber-400'
-                : 'bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-amber-300 border-slate-800'
+                : 'bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-amber-300 border-slate-700'
             }`}
           >
             {confirmForceAdvance ? 'Tap Again to Force Advance' : 'Host: Skip Waiting (Force Advance)'}

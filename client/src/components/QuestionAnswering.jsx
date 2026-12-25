@@ -125,7 +125,7 @@ export default function QuestionAnswering() {
                 <button
                   type="button"
                   onClick={() => setIsRevealed(false)}
-                  className="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800 transition"
+                  className="min-h-[32px] min-w-[32px] flex items-center justify-center text-slate-300 hover:text-white p-1.5 rounded-lg hover:bg-slate-800 transition"
                   title="Hide question"
                   aria-label="Hide question"
                 >
@@ -281,10 +281,10 @@ export default function QuestionAnswering() {
               type="button"
               disabled={!isConnected || isSubmitting}
               onClick={handleForceAdvance}
-              className={`mt-2.5 w-full py-1.5 rounded-xl text-[11px] font-bold border transition disabled:opacity-40 disabled:cursor-not-allowed ${
+              className={`mt-2.5 w-full min-h-[36px] py-2 rounded-xl text-xs font-bold border transition disabled:opacity-40 disabled:cursor-not-allowed ${
                 confirmForceAdvance
                   ? 'bg-amber-500 text-slate-950 border-amber-400'
-                  : 'bg-slate-950/60 hover:bg-slate-800 text-slate-400 hover:text-amber-300 border-slate-800'
+                  : 'bg-slate-950/60 hover:bg-slate-800 text-slate-300 hover:text-amber-300 border-slate-700'
               }`}
             >
               {confirmForceAdvance ? 'Tap Again to Force Advance' : 'Host: Skip Waiting (Force Advance)'}

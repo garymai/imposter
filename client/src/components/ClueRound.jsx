@@ -81,7 +81,7 @@ export default function ClueRound() {
               type="button"
               aria-pressed={showWordReminder}
               onClick={() => setShowWordReminder(!showWordReminder)}
-              className="text-xs px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 hover:text-white flex items-center gap-1.5 border border-slate-700"
+              className="min-h-[32px] text-xs px-2.5 py-1.5 rounded-lg bg-slate-800 text-slate-200 hover:text-white flex items-center gap-1.5 border border-slate-700"
             >
               {showWordReminder ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
               <span>{showWordReminder ? roleInfo.word : 'Peek Word'}</span>
@@ -205,7 +205,7 @@ export default function ClueRound() {
 
       {/* Control Actions (Sticky at bottom so always visible) */}
       {(isMyTurn || isHost || error) && (
-        <div className="sticky bottom-0 z-20 bg-slate-950/95 backdrop-blur-md pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] border-t border-slate-800/80 -mx-4 px-4 space-y-2 shadow-[0_-10px_25px_rgba(0,0,0,0.6)]">
+        <div className="sticky bottom-0 z-20 bg-slate-950/95 backdrop-blur-md pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] sm:pt-3 sm:pb-[calc(1rem+env(safe-area-inset-bottom))] border-t border-slate-800/80 -mx-4 px-4 space-y-1.5 sm:space-y-2 shadow-[0_-10px_25px_rgba(0,0,0,0.6)]">
           {error && (
             <div role="alert" aria-live="assertive" className="flex items-center gap-2 p-2.5 bg-rose-500/10 border border-rose-500/20 rounded-xl text-rose-300 text-xs">
               <AlertCircle className="w-4 h-4 flex-shrink-0" />
@@ -218,7 +218,7 @@ export default function ClueRound() {
               <button
                 disabled={!isConnected || isPending}
                 onClick={handleNextClue}
-                className="w-full py-3.5 rounded-2xl font-bold text-base bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-700 hover:to-pink-700 disabled:from-slate-800 disabled:to-slate-800 disabled:text-slate-400 text-white shadow-lg shadow-rose-500/25 flex items-center justify-center gap-2 active:scale-[0.99] transition"
+                className="w-full py-2.5 sm:py-3.5 rounded-2xl font-bold text-sm sm:text-base bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-700 hover:to-pink-700 disabled:from-slate-800 disabled:to-slate-800 disabled:text-slate-400 text-white shadow-lg shadow-rose-500/25 flex items-center justify-center gap-2 active:scale-[0.99] transition"
               >
                 {isLastSpeaker ? (
                   <>

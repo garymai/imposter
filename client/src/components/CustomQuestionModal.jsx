@@ -453,14 +453,14 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
                     key={q.id}
                     className="p-3.5 bg-slate-950/80 border border-slate-800 rounded-2xl space-y-2 relative group"
                   >
-                    <div className="pr-8 min-w-0">
-                      <span className="text-[10px] uppercase font-bold text-emerald-400 block mb-0.5">
+                    <div className="pr-10 min-w-0">
+                      <span className="text-[11px] uppercase font-bold text-emerald-400 block mb-0.5">
                         🛡️ Normal
                       </span>
                       <p className="text-xs font-medium text-slate-200 break-words">"{q.normalQuestion}"</p>
                     </div>
-                    <div className="pr-8 min-w-0">
-                      <span className="text-[10px] uppercase font-bold text-rose-400 block mb-0.5">
+                    <div className="pr-10 min-w-0">
+                      <span className="text-[11px] uppercase font-bold text-rose-400 block mb-0.5">
                         🕵️‍♂️ Imposter
                       </span>
                       <p className="text-xs font-medium text-slate-300 break-words">"{q.imposterQuestion}"</p>
@@ -472,7 +472,7 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
                       onClick={() => handleRemoveQuestion(q.id)}
                       title="Remove from room"
                       aria-label="Remove question from room"
-                      className="absolute top-3 right-3 p-1.5 rounded-lg text-slate-400 hover:text-rose-300 hover:bg-rose-500/10 disabled:opacity-40 transition"
+                      className="absolute top-3 right-3 min-h-[32px] min-w-[32px] flex items-center justify-center p-1.5 rounded-lg text-slate-400 hover:text-rose-300 hover:bg-rose-500/10 disabled:opacity-40 transition"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -495,21 +495,21 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
                     key={idx}
                     className="p-3.5 bg-slate-950/80 border border-slate-800 rounded-2xl flex items-center justify-between gap-3"
                   >
-                    <div className="flex-1 overflow-hidden space-y-1">
-                      <p className="text-xs font-medium text-slate-200 truncate">
+                    <div className="flex-1 min-w-0 space-y-1">
+                      <p className="text-xs font-medium text-slate-200 break-words">
                         🛡️ "{tpl.normalQuestion}"
                       </p>
-                      <p className="text-xs font-medium text-slate-400 truncate">
+                      <p className="text-xs font-medium text-slate-300 break-words">
                         🕵️‍♂️ "{tpl.imposterQuestion}"
                       </p>
                     </div>
 
-                    <div className="flex items-center gap-1">
+                    <div className="flex items-center gap-1 flex-shrink-0">
                       <button
                         type="button"
                         disabled={isSubmitting}
                         onClick={() => handleLoadTemplate(tpl)}
-                        className="px-2.5 py-1.5 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-400 text-xs font-bold hover:bg-amber-500/25 disabled:opacity-40 transition"
+                        className="min-h-[32px] px-3 py-1.5 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs font-bold hover:bg-amber-500/25 disabled:opacity-40 transition"
                       >
                         Use
                       </button>
@@ -517,7 +517,7 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
                         type="button"
                         onClick={() => handleDeleteTemplate(idx)}
                         aria-label="Delete saved question"
-                        className="p-1.5 rounded-lg text-slate-400 hover:text-rose-300 transition"
+                        className="min-h-[32px] min-w-[32px] flex items-center justify-center p-1.5 rounded-lg text-slate-400 hover:text-rose-300 hover:bg-rose-500/10 transition"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>

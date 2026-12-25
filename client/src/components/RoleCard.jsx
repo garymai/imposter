@@ -145,7 +145,7 @@ export default function RoleCard() {
 
                 {/* Category */}
                 <div className="mt-2 sm:mt-3">
-                  <span className="text-[10px] sm:text-[11px] font-bold text-slate-400 uppercase tracking-widest block mb-0.5">
+                  <span className="text-[11px] font-bold text-slate-400 uppercase tracking-widest block mb-0.5">
                     Category
                   </span>
                   <div className="text-sm sm:text-lg font-bold text-slate-200 flex items-center justify-center gap-2">
@@ -157,7 +157,7 @@ export default function RoleCard() {
 
               {/* Secret Word Display Box */}
               <div className="py-3 sm:py-5 px-3 sm:px-4 rounded-2xl bg-slate-950/90 border border-slate-800 shadow-inner my-auto">
-                <span className="text-[10px] sm:text-[11px] font-bold text-slate-400 uppercase tracking-widest block mb-1">
+                <span className="text-[11px] font-bold text-slate-400 uppercase tracking-widest block mb-1">
                   {isImposter ? 'Secret Word' : 'The Secret Word Is'}
                 </span>
                 {isImposter ? (
@@ -225,7 +225,7 @@ export default function RoleCard() {
       </div>
 
       {/* Action Footer (Sticky at bottom so always visible) */}
-      <div className="sticky bottom-0 z-20 bg-slate-950/95 backdrop-blur-md pt-2 sm:pt-3 pb-[calc(0.5rem+env(safe-area-inset-bottom))] sm:pb-[calc(1rem+env(safe-area-inset-bottom))] border-t border-slate-800/80 -mx-4 px-4 space-y-1.5 sm:space-y-2 shadow-[0_-10px_25px_rgba(0,0,0,0.6)]">
+      <div className="sticky bottom-0 z-20 bg-slate-950/95 backdrop-blur-md pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] sm:pt-3 sm:pb-[calc(1rem+env(safe-area-inset-bottom))] border-t border-slate-800/80 -mx-4 px-4 space-y-1.5 sm:space-y-2 shadow-[0_-10px_25px_rgba(0,0,0,0.6)]">
         {/* Toggle Button */}
         <button
           type="button"
@@ -290,7 +290,7 @@ export default function RoleCard() {
               type="button"
               disabled={!isConnected || isPending}
               onClick={handleForceAdvance}
-              className={`px-2 py-0.5 rounded-lg text-[10px] font-bold border transition disabled:opacity-40 disabled:cursor-not-allowed ${
+              className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-bold border transition disabled:opacity-40 disabled:cursor-not-allowed ${
                 confirmForceAdvance
                   ? 'bg-amber-500 text-slate-950 border-amber-400'
                   : 'bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-amber-300 border-slate-700'

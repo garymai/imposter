@@ -164,7 +164,7 @@ function GameContainer() {
                   type="button"
                   disabled={!isConnected}
                   onClick={handleEndRoundClick}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1 border transition disabled:opacity-40 ${
+                  className={`min-h-[32px] px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 border transition disabled:opacity-40 ${
                     confirmEndRound
                       ? 'bg-amber-500 text-slate-950 border-amber-400'
                       : 'bg-slate-900 hover:bg-slate-800 text-slate-300 border-slate-800'
@@ -177,7 +177,7 @@ function GameContainer() {
               <button
                 type="button"
                 onClick={handleLeaveClick}
-                className={`px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1 border transition ${
+                className={`min-h-[32px] px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 border transition ${
                   confirmLeave
                     ? 'bg-rose-600 text-white border-rose-400'
                     : 'bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-rose-300 border-slate-800'
