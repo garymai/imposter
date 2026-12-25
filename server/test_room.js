@@ -2836,6 +2836,78 @@ console.log('✅ Round 6 R6-B1 whitespace re-collapse after stripping orphan Uni
 }
 console.log('✅ Round 9 Commit 1 persistence, dedup, eviction, usedQuestions & shutdown tests verified');
 
+// Round 9 Commit 3: HTTP security headers and 16KB JSON payload limit on server/index.js
+{
+  const http = require('http');
+  const { spawn } = require('child_process');
+  const tmpSecDir = fs.mkdtempSync(path.join(os.tmpdir(), 'r9_c3_test_'));
+  const secCustomPath = path.join(tmpSecDir, 'custom_questions.json');
+  fs.writeFileSync(secCustomPath, '[]', 'utf-8');
+  const child = spawn(process.execPath, [path.join(__dirname, 'index.js')], {
+    cwd: path.join(__dirname, '..'),
+    env: { ...process.env, PORT: '0', CUSTOM_QUESTIONS_PATH: secCustomPath },
+    stdio: ['ignore', 'pipe', 'pipe']
+  });
+  try {
+    const port = await new Promise((resolve, reject) => {
+      let out = '';
+      const timer = setTimeout(() => reject(new Error('server/index.js startup timeout')), 8000);
+      child.stdout.on('data', (chunk) => {
+        out += chunk.toString();
+        const m = out.match(/http:\/\/localhost:(\d+)/);
+        if (m) {
+          clearTimeout(timer);
+          resolve(Number(m[1]));
+        }
+      });
+      child.once('exit', (code) => {
+        clearTimeout(timer);
+        reject(new Error(`server/index.js exited early with ${code}`));
+      });
+    });
+
+    const reqHttp = (reqPath, opts = {}) => new Promise((resolve, reject) => {
+      const req = http.request({ hostname: '127.0.0.1', port, path: reqPath, ...opts }, (res) => {
+        let body = '';
+        res.on('data', (c) => { body += c.toString(); });
+        res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body }));
+      });
+      req.on('error', reject);
+      if (opts.body) req.write(opts.body);
+      req.end();
+    });
+
+    const healthRes = await reqHttp('/api/health');
+    assert.strictEqual(healthRes.status, 200);
+    assert.strictEqual(healthRes.headers['x-content-type-options'], 'nosniff');
+    assert.strictEqual(healthRes.headers['x-frame-options'], 'DENY');
+    assert.strictEqual(healthRes.headers['referrer-policy'], 'no-referrer');
+    assert.ok(
+      typeof healthRes.headers['content-security-policy'] === 'string' &&
+      healthRes.headers['content-security-policy'].includes("default-src 'self'") &&
+      healthRes.headers['content-security-policy'].includes("frame-ancestors 'none'"),
+      'CSP header must include default-src self and frame-ancestors none'
+    );
+
+    const bigBody = JSON.stringify({ pad: 'a'.repeat(20 * 1024) });
+    const tooLargeRes = await reqHttp('/api/health', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(bigBody) },
+      body: bigBody
+    });
+    assert.strictEqual(tooLargeRes.status, 413, 'Express JSON payload >16KB must return 413');
+  } finally {
+    await new Promise((resolve) => {
+      if (child.exitCode !== null) return resolve();
+      child.once('exit', () => resolve());
+      child.kill('SIGTERM');
+      setTimeout(() => resolve(), 3000);
+    });
+    fs.rmSync(tmpSecDir, { recursive: true, force: true });
+  }
+}
+console.log('✅ Round 9 Commit 3 HTTP security headers and 16KB JSON payload limit verified');
+
 console.log('\n🎉 ALL ROOM MANAGER, MULTI-IMPOSTER, QUESTION MODE & CUSTOM QUESTION TESTS PASSED!\n');
 } finally {
   roomManager.lobbyGraceMs = 30000;

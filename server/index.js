@@ -78,9 +78,21 @@ if (trustProxySetting !== false) {
 }
 const server = http.createServer(app);
 
+// Apply HTTP security headers to all responses
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader(
+    'Content-Security-Policy',
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data:; connect-src 'self' ws: wss:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'"
+  );
+  next();
+});
+
 // Restrict CORS to configured CORS_ORIGIN allowlist, or localhost/private LAN origins by default
 app.use(cors({ origin: corsOriginHandler }));
-app.use(express.json());
+app.use(express.json({ limit: '16kb' }));
 
 const PORT =
   process.env.PORT !== undefined && process.env.PORT !== ''
@@ -88,6 +100,7 @@ const PORT =
     : 3000;
 
 const io = new Server(server, {
+  maxHttpBufferSize: 32 * 1024,
   allowRequest: (req, callback) => {
     callback(null, isAllowedOrigin(req.headers.origin));
   },
