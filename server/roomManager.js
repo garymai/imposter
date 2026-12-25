@@ -586,7 +586,30 @@ class RoomManager {
       return true;
     }
 
+    if (
+      room.phase !== 'imposter_guess' &&
+      activeImposters.length >= activeInnocents.length
+    ) {
+      this.clearClueDisconnectTimer(room.code);
+      room.phase = 'results';
+      room.winner = 'imposters';
+      room.winReason =
+        activeImposters.length > 1
+          ? 'The Imposters equaled or outnumbered the Innocents!'
+          : 'The Imposter equaled or outnumbered the Innocents!';
+      return true;
+    }
+
     return false;
+  }
+
+  getRequiredVotes(room) {
+    if (!room) return 1;
+    const activePlayers = room.players.filter(p => !p.hasLeft);
+    return Math.max(
+      1,
+      Math.min(room.settings.imposterCount, Math.max(1, activePlayers.length - 2))
+    );
   }
 
   checkPhaseAutoAdvance(code) {
@@ -1607,11 +1630,9 @@ class RoomManager {
     }
 
     const activePlayers = room.players.filter(p => !p.hasLeft);
-    // Keep requiredVotes tied to settings.imposterCount so Voting.jsx stays in sync and departing imposters never leak their role
-    const requiredVotes = Math.max(
-      1,
-      Math.min(room.settings.imposterCount, Math.max(1, activePlayers.length - 1))
-    );
+    // Use shared helper bounded by activePlayers.length - 2 so Voting.jsx stays in sync,
+    // departing imposters never leak their role, and forced unanimous all-target ties cannot occur.
+    const requiredVotes = this.getRequiredVotes(room);
     // Validate array length before reading/mapping elements
     if (targetIds.length !== requiredVotes) {
       return { error: `You must vote for exactly ${requiredVotes} suspect(s)!` };
@@ -1687,10 +1708,7 @@ class RoomManager {
       .map(([id, count]) => ({ id, count }))
       .sort((a, b) => b.count - a.count);
 
-    const requiredAccusedCount = Math.max(
-      1,
-      Math.min(room.settings.imposterCount, activePlayers.length)
-    );
+    const requiredAccusedCount = this.getRequiredVotes(room);
     let accusedIds = [];
     let tied = false;
     let tiedIds = [];
@@ -1721,6 +1739,12 @@ class RoomManager {
     const allImpostersCaught =
       activeImposterIds.length > 0 &&
       activeImposterIds.every(impId => accusedIds.includes(impId));
+
+    // When every active imposter is already caught, a tie for leftover accusation slots is irrelevant
+    if (allImpostersCaught) {
+      tied = false;
+      tiedIds = [];
+    }
 
     room.voteResults = {
       accusedIds,
@@ -2107,6 +2131,7 @@ class RoomManager {
           : undefined
       })),
       settings: room.settings,
+      requiredVotes: this.getRequiredVotes(room),
       roleInfo,
       clueOrder: room.clueOrder,
       currentClueIndex: room.currentClueIndex,

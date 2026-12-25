@@ -2216,6 +2216,150 @@ console.log('✅ 24-player capacity, 1-4 imposter thresholds, teammate reveal, a
 }
 console.log('✅ myReconnectToken scoping verified');
 
+// Round 3 BUG-1, BUG-3, BUG-5: multi-imposter attrition parity, requiredVotes exposure, forced-tie prevention, and clean allImpostersCaught
+{
+  // BUG-1: 4-imp reduced to 1 imp vs 3 inn (4 active) -> requiredVotes === 2, exposed in room_state
+  const r4 = roomManager.createRoom('r3b1_0', 'P0', '👑');
+  for (let i = 1; i < 12; i++) roomManager.joinRoom(r4.code, `r3b1_${i}`, `P${i}`, '🐱');
+  roomManager.updateSettings(r4.code, 'r3b1_0', { gameMode: 'classic', imposterCount: 4 });
+  roomManager.startGame(r4.code, 'r3b1_0');
+  const r4Imps = [...r4.imposterIds];
+  const r4Inns = r4.players.map(p => p.id).filter(id => !r4Imps.includes(id));
+  const r4HostIsImp = r4Imps.includes('r3b1_0');
+  const r4Keep = new Set(['r3b1_0']);
+  if (r4HostIsImp) {
+    r4Inns.slice(0, 3).forEach(id => r4Keep.add(id));
+  } else {
+    r4Keep.add(r4Imps[0]);
+    for (const id of r4Inns) {
+      if (r4Keep.size < 4 && !r4Keep.has(id)) r4Keep.add(id);
+    }
+  }
+  const r4KickOrder = r4.players.map(p => p.id).filter(id => !r4Keep.has(id)).sort((a, b) => {
+    const aImp = r4Imps.includes(a) ? 0 : 1;
+    const bImp = r4Imps.includes(b) ? 0 : 1;
+    return aImp - bImp;
+  });
+  for (const id of r4KickOrder) {
+    assert.ifError(roomManager.kickPlayer(r4.code, 'r3b1_0', id).error);
+  }
+  assert.strictEqual(r4.phase, 'role_reveal', '1 imp vs 3 inn (4 active) remains viable');
+  roomManager.forceAdvancePhase(r4.code, 'r3b1_0');
+  roomManager.startVoting(r4.code, 'r3b1_0');
+  const r4State = roomManager.getClientState(r4, 'r3b1_0');
+  assert.strictEqual(r4State.requiredVotes, 2, '4-imp reduced to 4 active exposes requiredVotes=2');
+  const r4Others = [...r4Keep].filter(id => id !== 'r3b1_0');
+  assert.ok(roomManager.submitVote(r4.code, 'r3b1_0', r4Others).error, 'Rejects 3-target ballot when requiredVotes=2');
+  assert.ifError(roomManager.submitVote(r4.code, 'r3b1_0', r4Others.slice(0, 2)).error, 'Accepts 2-target ballot');
+
+  // BUG-3a: 3-imp reduced to 3 imp vs 1 inn (4 active) resolves immediately to imposters win (parity)
+  const r3p = roomManager.createRoom('r3b3a_0', 'P0', '👑');
+  for (let i = 1; i < 9; i++) roomManager.joinRoom(r3p.code, `r3b3a_${i}`, `P${i}`, '🐶');
+  roomManager.updateSettings(r3p.code, 'r3b3a_0', { gameMode: 'classic', imposterCount: 3 });
+  roomManager.startGame(r3p.code, 'r3b3a_0');
+  const r3pKeep = new Set([...r3p.imposterIds]);
+  const r3pInns = r3p.players.map(p => p.id).filter(id => !r3p.imposterIds.includes(id));
+  r3pKeep.add(r3pInns.includes('r3b3a_0') ? 'r3b3a_0' : r3pInns[0]);
+  const r3pKickHost = !r3pKeep.has('r3b3a_0');
+  if (r3pKickHost) {
+    // Transfer host by letting host leave explicitly first
+    roomManager.leaveRoom('r3b3a_0', { explicit: true });
+  }
+  const r3pHostId = r3p.hostId;
+  for (const p of [...r3p.players]) {
+    if (!p.hasLeft && !r3pKeep.has(p.id) && p.id !== r3pHostId) {
+      roomManager.kickPlayer(r3p.code, r3pHostId, p.id);
+    }
+  }
+  assert.strictEqual(r3p.phase, 'results', '3 imp vs 1 inn immediately ends in results');
+  assert.strictEqual(r3p.winner, 'imposters', 'Imposters win on parity/majority');
+  assert.match(r3p.winReason, /equaled or outnumbered/i);
+
+  // BUG-3b: 2-imp reduced to 1 imp vs 2 inn (3 active) requires 1 vote (no forced [2,2,2] tie)
+  const r2f = roomManager.createRoom('r3b3c_0', 'P0', '👑');
+  for (let i = 1; i < 5; i++) roomManager.joinRoom(r2f.code, `r3b3c_${i}`, `P${i}`, '🐸');
+  roomManager.updateSettings(r2f.code, 'r3b3c_0', { gameMode: 'classic', imposterCount: 2 });
+  roomManager.startGame(r2f.code, 'r3b3c_0');
+  const r2fImps = [...r2f.imposterIds];
+  const r2fInns = r2f.players.map(p => p.id).filter(id => !r2fImps.includes(id));
+  const r2fKeep = new Set(['r3b3c_0']);
+  if (r2fImps.includes('r3b3c_0')) {
+    r2fKeep.add(r2fInns[0]);
+    r2fKeep.add(r2fInns[1]);
+  } else {
+    r2fKeep.add(r2fImps[0]);
+    for (const id of r2fInns) {
+      if (r2fKeep.size < 3 && !r2fKeep.has(id)) r2fKeep.add(id);
+    }
+  }
+  // Kick the departed imposter first so we don't transiently hit 2v2 parity mid-loop
+  const r2fKickOrder = r2f.players.map(p => p.id).filter(id => !r2fKeep.has(id)).sort((a, b) => {
+    const aImp = r2fImps.includes(a) ? 0 : 1;
+    const bImp = r2fImps.includes(b) ? 0 : 1;
+    return aImp - bImp;
+  });
+  for (const id of r2fKickOrder) {
+    assert.ifError(roomManager.kickPlayer(r2f.code, 'r3b3c_0', id).error);
+  }
+  assert.strictEqual(r2f.phase, 'role_reveal', '1 imp vs 2 inn remains viable');
+  roomManager.forceAdvancePhase(r2f.code, 'r3b3c_0');
+  roomManager.startVoting(r2f.code, 'r3b3c_0');
+  assert.strictEqual(roomManager.getClientState(r2f, 'r3b3c_0').requiredVotes, 1, '3 active requires 1 vote');
+  const r2fActive = [...r2fKeep];
+  const r2fActiveImp = r2f.imposterIds.find(id => r2fKeep.has(id));
+  for (const v of r2fActive) {
+    const target = v === r2fActiveImp ? r2fActive.find(id => id !== v) : r2fActiveImp;
+    assert.ifError(roomManager.submitVote(r2f.code, v, [target]).error);
+  }
+  assert.strictEqual(r2f.phase, 'imposter_guess', 'Single vote catches imposter cleanly without forced tie');
+  assert.strictEqual(r2f.voteResults.allImpostersCaught, true);
+  assert.strictEqual(r2f.voteResults.tied, false);
+
+  // Parity guard does NOT rob innocents during imposter_guess (2 imp vs 3 inn -> kick 1 inn -> 2 vs 2)
+  const rIg = roomManager.createRoom('r3ig_0', 'P0', '👑');
+  for (let i = 1; i < 5; i++) roomManager.joinRoom(rIg.code, `r3ig_${i}`, `P${i}`, '🐼');
+  roomManager.updateSettings(rIg.code, 'r3ig_0', { gameMode: 'classic', imposterCount: 2 });
+  roomManager.startGame(rIg.code, 'r3ig_0');
+  rIg.players.forEach(p => roomManager.playerReady(rIg.code, p.id));
+  roomManager.startVoting(rIg.code, 'r3ig_0');
+  const rIgImps = [...rIg.imposterIds];
+  const rIgInns = rIg.players.map(p => p.id).filter(id => !rIgImps.includes(id));
+  rIgInns.forEach(id => roomManager.submitVote(rIg.code, id, rIgImps));
+  rIgImps.forEach(id => roomManager.submitVote(rIg.code, id, rIgInns.slice(0, 2)));
+  assert.strictEqual(rIg.phase, 'imposter_guess');
+  const nonHostInn = rIgInns.find(id => id !== 'r3ig_0');
+  roomManager.kickPlayer(rIg.code, 'r3ig_0', nonHostInn);
+  assert.strictEqual(rIg.phase, 'imposter_guess', 'Innocent departure during imposter_guess must not hand free win to caught imposters');
+
+  // BUG-5: allImpostersCaught=true must clear tied=false and tiedIds=[]
+  for (const gm of ['classic', 'questions']) {
+    const b5 = roomManager.createRoom(`r3b5_${gm}_0`, 'P0', '👑');
+    for (let i = 1; i < 5; i++) roomManager.joinRoom(b5.code, `r3b5_${gm}_${i}`, `P${i}`, '🐱');
+    roomManager.updateSettings(b5.code, `r3b5_${gm}_0`, { gameMode: gm, imposterCount: 2 });
+    roomManager.startGame(b5.code, `r3b5_${gm}_0`);
+    const impToKick = b5.imposterIds.find(id => id !== `r3b5_${gm}_0`);
+    const activeImp = b5.imposterIds.find(id => id !== impToKick);
+    const inns = b5.players.map(p => p.id).filter(id => !b5.imposterIds.includes(id));
+    assert.ifError(roomManager.kickPlayer(b5.code, `r3b5_${gm}_0`, impToKick).error);
+    if (gm === 'classic') {
+      roomManager.forceAdvancePhase(b5.code, `r3b5_${gm}_0`);
+    } else {
+      roomManager.forceAdvancePhase(b5.code, `r3b5_${gm}_0`);
+    }
+    roomManager.startVoting(b5.code, `r3b5_${gm}_0`);
+    // activeImp: 3, inns[0]: 2, inns[1]: 2, inns[2]: 1 -> tie for leftover 2nd slot
+    roomManager.submitVote(b5.code, inns[0], [activeImp, inns[1]]);
+    roomManager.submitVote(b5.code, inns[1], [activeImp, inns[2]]);
+    roomManager.submitVote(b5.code, inns[2], [activeImp, inns[0]]);
+    roomManager.submitVote(b5.code, activeImp, [inns[0], inns[1]]);
+    assert.strictEqual(b5.voteResults.allImpostersCaught, true, `${gm}: all active imposters caught`);
+    assert.strictEqual(b5.voteResults.tied, false, `${gm}: tied must be false when allImpostersCaught is true`);
+    assert.deepStrictEqual(b5.voteResults.tiedIds, [], `${gm}: tiedIds must be empty when allImpostersCaught is true`);
+    assert.strictEqual(b5.phase, gm === 'classic' ? 'imposter_guess' : 'results');
+  }
+}
+console.log('✅ Multi-imposter attrition parity, requiredVotes exposure, forced-tie prevention, and BUG-5 tie cleanup verified');
+
 console.log('\n🎉 ALL ROOM MANAGER, MULTI-IMPOSTER, QUESTION MODE & CUSTOM QUESTION TESTS PASSED!\n');
 } finally {
   roomManager.lobbyGraceMs = 30000;
