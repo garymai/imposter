@@ -90,7 +90,7 @@ export default function Results() {
                 <span className="text-[10px] uppercase tracking-widest font-black text-emerald-400 block mb-0.5">
                   🛡️ Normal Question (Innocents)
                 </span>
-                <span className="text-sm sm:text-base font-bold text-white block leading-snug">
+                <span className="text-sm sm:text-base font-bold text-white block leading-snug break-words">
                   "{gameState.revealedQuestion}"
                 </span>
               </div>
@@ -98,7 +98,7 @@ export default function Results() {
                 <span className="text-[10px] uppercase tracking-widest font-black text-rose-400 block mb-0.5">
                   🕵️‍♂️ Imposter Question (Secret)
                 </span>
-                <span className="text-sm sm:text-base font-bold text-rose-200 block leading-snug">
+                <span className="text-sm sm:text-base font-bold text-rose-200 block leading-snug break-words">
                   "{gameState.imposterQuestion}"
                 </span>
               </div>

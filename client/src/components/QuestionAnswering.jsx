@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useSocket } from '../context/SocketContext';
 import { Send, CheckCircle2, Eye, EyeOff, Lock, Users, AlertCircle } from 'lucide-react';
+import KickPlayerButton, { useKickConfirm } from './KickPlayerButton';
 
 export default function QuestionAnswering() {
-  const { gameState, submitAnswer, forceAdvance, isConnected, error } = useSocket();
+  const { gameState, submitAnswer, forceAdvance, kickPlayer, isConnected, error } = useSocket();
   const [answerInput, setAnswerInput] = useState('');
   const [isRevealed, setIsRevealed] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -20,6 +21,14 @@ export default function QuestionAnswering() {
   const submittedAnswer = roleInfo?.myAnswer || answerInput.trim();
   const answeredCount = connectedPlayers.filter((p) => p.hasAnswered).length;
   const totalPlayers = connectedPlayers.length;
+  const isHost = Boolean(gameState?.isHost);
+  const { confirmKickId, handleKickClick } = useKickConfirm({
+    players,
+    isHost,
+    isConnected,
+    error,
+    kickPlayer
+  });
 
   useEffect(() => {
     if (hasSubmitted || !isConnected || error) {
@@ -33,6 +42,14 @@ export default function QuestionAnswering() {
       }
     }
   }, [hasSubmitted, isConnected, error]);
+
+  useEffect(() => {
+    setConfirmForceAdvance(false);
+    if (forceTimerRef.current) {
+      clearTimeout(forceTimerRef.current);
+      forceTimerRef.current = null;
+    }
+  }, [players.length, isHost, answeredCount >= totalPlayers]);
 
   useEffect(() => {
     return () => {
@@ -120,7 +137,7 @@ export default function QuestionAnswering() {
                 <span className="text-[11px] font-bold text-indigo-400 uppercase tracking-widest block mb-1">
                   Question
                 </span>
-                <div className="text-lg sm:text-xl font-bold text-white tracking-wide leading-relaxed">
+                <div className="text-lg sm:text-xl font-bold text-white tracking-wide leading-relaxed break-words">
                   "{question || 'Loading question...'}"
                 </div>
               </div>
@@ -241,9 +258,18 @@ export default function QuestionAnswering() {
                 >
                   <span>{p.avatar}</span>
                   <span className="truncate max-w-[140px] sm:max-w-[160px]">{p.name}</span>
-                  {hasLeft && <span className="text-[10px] text-slate-500">(Left)</span>}
-                  {isOffline && <span className="text-[10px] text-slate-500">(Offline)</span>}
+                  {hasLeft && <span className="text-xs text-slate-300">(Left)</span>}
+                  {isOffline && <span className="text-xs text-slate-300">(Offline)</span>}
                   {!hasLeft && p.hasAnswered && <CheckCircle2 className="w-3 h-3 text-emerald-400" />}
+                  {isHost && p.id !== gameState?.myPlayerId && !hasLeft && (
+                    <KickPlayerButton
+                      playerId={p.id}
+                      playerName={p.name}
+                      isArmed={confirmKickId === p.id}
+                      disabled={!isConnected}
+                      onKick={handleKickClick}
+                    />
+                  )}
                 </div>
               );
             })}

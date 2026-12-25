@@ -26,6 +26,14 @@ export default function ImposterGuess() {
   }, [isConnected, error]);
 
   useEffect(() => {
+    setConfirmSkipGuess(false);
+    if (skipTimerRef.current) {
+      clearTimeout(skipTimerRef.current);
+      skipTimerRef.current = null;
+    }
+  }, [gameState?.players?.length, gameState?.isHost]);
+
+  useEffect(() => {
     return () => {
       if (skipTimerRef.current) clearTimeout(skipTimerRef.current);
     };

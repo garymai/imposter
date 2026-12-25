@@ -93,6 +93,26 @@ export default function Lobby() {
   }, [isConnected]);
 
   useEffect(() => {
+    setConfirmKickId(null);
+    if (kickTimerRef.current) {
+      clearTimeout(kickTimerRef.current);
+      kickTimerRef.current = null;
+    }
+  }, [gameState?.players?.length, gameState?.isHost]);
+
+  useEffect(() => {
+    if (!confirmKickId) return;
+    const target = gameState?.players?.find((p) => p.id === confirmKickId);
+    if (!target || target.hasLeft) {
+      setConfirmKickId(null);
+      if (kickTimerRef.current) {
+        clearTimeout(kickTimerRef.current);
+        kickTimerRef.current = null;
+      }
+    }
+  }, [confirmKickId, gameState?.players]);
+
+  useEffect(() => {
     if (gameState?.settings?.gameMode !== 'questions') {
       setShowCustomModal(false);
     }

@@ -52,6 +52,14 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
   }, [isOpen, tab]);
 
   useEffect(() => {
+    setConfirmClearAll(false);
+    if (confirmClearTimerRef.current) {
+      clearTimeout(confirmClearTimerRef.current);
+      confirmClearTimerRef.current = null;
+    }
+  }, [roomCount]);
+
+  useEffect(() => {
     if (!isConnected) {
       requestSeqRef.current += 1;
       setIsSubmitting(false);

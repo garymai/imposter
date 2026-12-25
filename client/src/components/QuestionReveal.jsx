@@ -1,18 +1,27 @@
 import React, { useState, useEffect } from 'react';
 import { useSocket } from '../context/SocketContext';
 import { MessageSquare, Vote, AlertTriangle, ShieldCheck, Skull, Sparkles, HelpCircle, AlertCircle } from 'lucide-react';
+import KickPlayerButton, { useKickConfirm } from './KickPlayerButton';
 
 export default function QuestionReveal() {
-  const { gameState, startVoting, isConnected, error } = useSocket();
+  const { gameState, startVoting, kickPlayer, isConnected, error } = useSocket();
   const [isPending, setIsPending] = useState(false);
 
   const isHost = gameState?.isHost;
+  const players = gameState?.players || [];
   const revealedQuestion = gameState?.revealedQuestion;
   const answers = gameState?.answers || [];
   const roleInfo = gameState?.roleInfo;
   const isImposter = roleInfo?.role === 'imposter';
   const myPlayerId = gameState?.myPlayerId;
   const imposterCount = gameState?.settings?.imposterCount || 1;
+  const { confirmKickId, handleKickClick } = useKickConfirm({
+    players,
+    isHost,
+    isConnected,
+    error,
+    kickPlayer
+  });
 
   useEffect(() => {
     setIsPending(false);
@@ -45,7 +54,7 @@ export default function QuestionReveal() {
           <span className="text-[11px] font-black uppercase tracking-widest text-indigo-400 block mb-1">
             The Revealed Question Is
           </span>
-          <h2 className="text-xl sm:text-2xl font-black text-white tracking-tight leading-snug">
+          <h2 className="text-xl sm:text-2xl font-black text-white tracking-tight leading-snug break-words">
             "{revealedQuestion}"
           </h2>
 
@@ -66,7 +75,7 @@ export default function QuestionReveal() {
                 <Skull className="w-4 h-4" />
                 <span>{imposterCount === 2 ? 'You are an Imposter!' : 'You are the Imposter!'}</span>
               </div>
-              <p className="text-xs text-slate-300">
+              <p className="text-xs text-slate-300 break-words">
                 Your question was: <strong className="text-white">"{roleInfo?.myQuestion}"</strong>.
               </p>
               {roleInfo?.fellowImposters?.length > 0 && (
@@ -132,14 +141,27 @@ export default function QuestionReveal() {
                         </span>
                       ) : null}
                     </div>
+                    {isHost && !isMe && !hasLeft && (
+                      <KickPlayerButton
+                        playerId={item.playerId}
+                        playerName={item.name}
+                        isArmed={confirmKickId === item.playerId}
+                        disabled={!isConnected}
+                        onKick={handleKickClick}
+                      />
+                    )}
                   </div>
 
                   <div className="text-base sm:text-lg font-bold text-slate-100 bg-slate-950/80 px-3.5 py-2.5 rounded-xl border border-slate-800/80 tracking-wide break-words">
                     {item.answer ? (
                       `"${item.answer}"`
                     ) : (
-                      <span className="italic text-slate-500 text-sm font-medium">
-                        {hasLeft ? 'Left — no answer submitted' : 'Offline — no answer submitted'}
+                      <span className="italic text-slate-300 text-sm font-medium">
+                        {hasLeft
+                          ? 'Left — no answer submitted'
+                          : isOffline
+                          ? 'Offline — no answer submitted'
+                          : 'No answer submitted'}
                       </span>
                     )}
                   </div>

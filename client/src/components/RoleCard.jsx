@@ -33,6 +33,14 @@ export default function RoleCard() {
   }, [hasConfirmed, isConnected, error]);
 
   useEffect(() => {
+    setConfirmForceAdvance(false);
+    if (forceTimerRef.current) {
+      clearTimeout(forceTimerRef.current);
+      forceTimerRef.current = null;
+    }
+  }, [players.length, gameState?.isHost, readyCount >= totalPlayers]);
+
+  useEffect(() => {
     return () => {
       if (forceTimerRef.current) clearTimeout(forceTimerRef.current);
     };

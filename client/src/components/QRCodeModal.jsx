@@ -99,6 +99,7 @@ export default function QRCodeModal({ isOpen, onClose, roomCode, serverIp }) {
   }
 
   let joinUrl = fallbackJoinUrl;
+  let isInvalidCustomHost = false;
   try {
     if (trimmedCustomHost) {
       if (/^https?:\/\//i.test(trimmedCustomHost)) {
@@ -141,6 +142,7 @@ export default function QRCodeModal({ isOpen, onClose, roomCode, serverIp }) {
       }
     }
   } catch {
+    isInvalidCustomHost = Boolean(trimmedCustomHost);
     joinUrl = fallbackJoinUrl;
   }
 
@@ -277,9 +279,18 @@ export default function QRCodeModal({ isOpen, onClose, roomCode, serverIp }) {
                 onChange={(e) => setCustomHost(e.target.value)}
                 className="w-full px-2 py-1.5 bg-slate-900 border border-slate-700 rounded text-base sm:text-xs text-white focus:outline-none focus:border-rose-500 font-mono"
               />
-              <p className="text-[10px] text-slate-500 mt-1">
+              <p className="text-xs text-slate-300 mt-1">
                 Override host IP if you are using a different network adapter or tunnel.
               </p>
+              {isInvalidCustomHost && (
+                <div
+                  role="alert"
+                  className="mt-1.5 flex items-center gap-1.5 p-2 rounded-lg bg-amber-500/15 border border-amber-400/40 text-amber-200 text-xs font-medium"
+                >
+                  <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
+                  <span>Invalid host or URL — using default LAN URL instead.</span>
+                </div>
+              )}
               <p className="text-[11px] font-mono text-slate-300 break-all mt-1.5 select-all">
                 {joinUrl}
               </p>

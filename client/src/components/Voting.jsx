@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useSocket } from '../context/SocketContext';
 import { Vote, CheckCircle, AlertCircle, Clock } from 'lucide-react';
+import KickPlayerButton, { useKickConfirm } from './KickPlayerButton';
 
 const EMPTY_PLAYERS = [];
 
 export default function Voting() {
-  const { gameState, submitVote, forceAdvance, isConnected, error } = useSocket();
+  const { gameState, submitVote, forceAdvance, kickPlayer, isConnected, error } = useSocket();
   const [selectedIds, setSelectedIds] = useState([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [confirmForceAdvance, setConfirmForceAdvance] = useState(false);
@@ -17,9 +18,17 @@ export default function Voting() {
     gameState?.settings?.gameMode === 'questions' || Boolean(gameState?.revealedQuestion);
   const myPlayerId = gameState?.myPlayerId;
   const players = gameState?.players || EMPTY_PLAYERS;
+  const isHost = Boolean(gameState?.isHost);
   const connectedPlayers = players.filter((p) => p.isConnected !== false && !p.hasLeft);
   const myPlayer = players.find((p) => p.id === myPlayerId);
   const submitted = Boolean(myPlayer?.hasVoted);
+  const { confirmKickId, handleKickClick } = useKickConfirm({
+    players,
+    isHost,
+    isConnected,
+    error,
+    kickPlayer
+  });
 
   // Candidates to vote for (active round participants except yourself; departed players excluded)
   const candidates = players.filter((p) => p.id !== myPlayerId && !p.hasLeft);
@@ -141,6 +150,14 @@ export default function Voting() {
   const votedCount = connectedPlayers.filter((p) => p.hasVoted).length;
   const totalPlayers = connectedPlayers.length;
 
+  useEffect(() => {
+    setConfirmForceAdvance(false);
+    if (forceTimerRef.current) {
+      clearTimeout(forceTimerRef.current);
+      forceTimerRef.current = null;
+    }
+  }, [players.length, isHost, votedCount >= totalPlayers]);
+
   return (
     <div className="max-w-lg mx-auto w-full p-4 flex-1 flex flex-col justify-between">
       {/* Header */}
@@ -175,7 +192,7 @@ export default function Voting() {
               <span className="text-slate-400 font-semibold block text-[10px] uppercase tracking-wider mb-0.5">
                 The Question Was:
               </span>
-              <span className="font-bold text-white">"{gameState.revealedQuestion}"</span>
+              <span className="font-bold text-white break-words block">"{gameState.revealedQuestion}"</span>
             </div>
           )}
 
@@ -278,9 +295,18 @@ export default function Voting() {
                 >
                   <span>{p.avatar}</span>
                   <span className="truncate max-w-[140px] sm:max-w-[160px]">{p.name}</span>
-                  {hasLeft && <span className="text-[10px] text-slate-500">(Left)</span>}
-                  {isOffline && <span className="text-[10px] text-slate-500">(Offline)</span>}
+                  {hasLeft && <span className="text-xs text-slate-300">(Left)</span>}
+                  {isOffline && <span className="text-xs text-slate-300">(Offline)</span>}
                   {!hasLeft && p.hasVoted && <CheckCircle className="w-3 h-3 text-emerald-400" />}
+                  {isHost && p.id !== myPlayerId && !hasLeft && (
+                    <KickPlayerButton
+                      playerId={p.id}
+                      playerName={p.name}
+                      isArmed={confirmKickId === p.id}
+                      disabled={!isConnected}
+                      onKick={handleKickClick}
+                    />
+                  )}
                 </div>
               );
             })}

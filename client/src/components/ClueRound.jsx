@@ -1,25 +1,39 @@
 import React, { useState, useEffect } from 'react';
 import { useSocket } from '../context/SocketContext';
 import { Mic, ArrowRight, Vote, Check, Sparkles, Eye, EyeOff, AlertCircle } from 'lucide-react';
+import KickPlayerButton, { useKickConfirm } from './KickPlayerButton';
 
 export default function ClueRound() {
-  const { gameState, nextClue, startVoting, isConnected, error } = useSocket();
+  const { gameState, nextClue, startVoting, kickPlayer, isConnected, error } = useSocket();
   const [showWordReminder, setShowWordReminder] = useState(false);
   const [isPending, setIsPending] = useState(false);
 
   const isHost = gameState?.isHost;
+  const players = gameState?.players || [];
   const clueOrder = gameState?.clueOrder || [];
   const currentIndex = gameState?.currentClueIndex || 0;
   const currentSpeakerId = clueOrder[currentIndex];
   const isMyTurn = currentSpeakerId === gameState?.myPlayerId;
   const hasRemainingConnectedSpeaker = clueOrder
     .slice(currentIndex + 1)
-    .some((pid) => gameState?.players.find((p) => p.id === pid)?.isConnected !== false);
+    .some((pid) => {
+      const speaker = players.find((p) => p.id === pid);
+      return Boolean(speaker && speaker.isConnected && !speaker.hasLeft);
+    });
   const isLastSpeaker = !hasRemainingConnectedSpeaker;
 
-  const currentSpeaker = gameState?.players.find((p) => p.id === currentSpeakerId);
+  const currentSpeaker = players.find((p) => p.id === currentSpeakerId);
   const currentSpeakerName = currentSpeaker?.name || 'Player';
+  const currentSpeakerHasLeft = Boolean(currentSpeaker?.hasLeft);
+  const currentSpeakerOffline = !currentSpeakerHasLeft && currentSpeaker?.isConnected === false;
   const roleInfo = gameState?.roleInfo;
+  const { confirmKickId, handleKickClick } = useKickConfirm({
+    players,
+    isHost,
+    isConnected,
+    error,
+    kickPlayer
+  });
 
   useEffect(() => {
     setIsPending(false);
@@ -93,9 +107,19 @@ export default function ClueRound() {
             {isMyTurn ? 'Say Your Clue!' : `${currentSpeakerName}'s Turn`}
           </h2>
 
-          <p className="text-xs text-slate-400 mt-2 max-w-xs mx-auto break-words">
+          {(currentSpeakerHasLeft || currentSpeakerOffline) && (
+            <div className="mt-2 inline-flex items-center px-2.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-200 text-xs font-bold">
+              {currentSpeakerHasLeft ? 'Left' : 'Offline'}
+            </div>
+          )}
+
+          <p className="text-xs text-slate-300 mt-2 max-w-xs mx-auto break-words">
             {isMyTurn
               ? 'Give a 1-word or short clue out loud to the group!'
+              : currentSpeakerHasLeft
+              ? `${currentSpeakerName} has left the game.`
+              : currentSpeakerOffline
+              ? `${currentSpeakerName} is temporarily offline — waiting for reconnect...`
               : `Listen carefully to ${currentSpeakerName}'s clue to spot any suspicion.`}
           </p>
         </div>
@@ -139,24 +163,33 @@ export default function ClueRound() {
                     )}
                   </div>
 
-                  <div className="flex-shrink-0">
+                  <div className="flex items-center gap-1.5 flex-shrink-0">
                     {hasLeft ? (
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">
+                      <span className="text-xs px-1.5 py-0.5 rounded bg-slate-800 text-slate-200">
                         Left
                       </span>
                     ) : isOffline ? (
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">
+                      <span className="text-xs px-1.5 py-0.5 rounded bg-slate-800 text-slate-200">
                         Offline
                       </span>
                     ) : (
                       <>
-                        {isPast && <Check className="w-4 h-4 text-emerald-500" />}
+                        {isPast && <Check className="w-4 h-4 text-emerald-400" />}
                         {isCurrent && (
-                          <span className="text-xs px-2 py-0.5 rounded-full bg-rose-500 text-white font-semibold">
+                          <span className="text-xs px-2 py-0.5 rounded-full bg-rose-600 text-white font-semibold">
                             Speaking
                           </span>
                         )}
                       </>
+                    )}
+                    {isHost && player && player.id !== gameState.myPlayerId && !hasLeft && (
+                      <KickPlayerButton
+                        playerId={player.id}
+                        playerName={player.name}
+                        isArmed={confirmKickId === player.id}
+                        disabled={!isConnected}
+                        onKick={handleKickClick}
+                      />
                     )}
                   </div>
                 </div>
