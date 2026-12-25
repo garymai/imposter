@@ -2603,6 +2603,57 @@ console.log('✅ Round 4 R4-B3 NFC canonicalization verified for names, custom q
 }
 console.log('✅ Round 4 R4-B4 chained clue disconnect grace windows verified');
 
+// Round 5 R5-B1: NFC normalization before combining-mark capping preserves canonical equivalence for 4+ decomposed marks
+{
+  const pairs = [
+    {
+      label: 'Greek polytonic ᾤ̄',
+      nfc: '\u1fa4\u0304',
+      nfd: '\u1fa4\u0304'.normalize('NFD')
+    },
+    {
+      label: 'Vietnamese ệ́̄',
+      nfc: '\u1ec7\u0301\u0304',
+      nfd: '\u1ec7\u0301\u0304'.normalize('NFD')
+    },
+    {
+      label: 'Latin é̂̃̄',
+      nfc: '\u00e9\u0302\u0303\u0304',
+      nfd: '\u00e9\u0302\u0303\u0304'.normalize('NFD')
+    },
+    {
+      label: 'Zalgo on é vs e\\u0301',
+      nfc: '\u00e9\u0302\u0302\u0302\u0302\u0302',
+      nfd: 'e\u0301\u0302\u0302\u0302\u0302\u0302'
+    }
+  ];
+
+  for (const { label, nfc, nfd } of pairs) {
+    const r = roomManager.createRoom(`r5b1_${label}`, nfc, '🦊');
+    const dupJoin = roomManager.joinRoom(r.code, `r5b1_dup_${label}`, nfd, '🐱');
+    assert.ok(dupJoin.error, `${label}: NFD duplicate name must be rejected against NFC name`);
+
+    const selfDupQ = roomManager.addCustomQuestion(r.code, `r5b1_${label}`, {
+      normalQuestion: `Q ${nfc}?`,
+      imposterQuestion: `Q ${nfd}?`
+    });
+    assert.ok(selfDupQ.error, `${label}: canonically identical NFC/NFD normal/imposter question must be rejected`);
+
+    const q1 = roomManager.addCustomQuestion(r.code, `r5b1_${label}`, {
+      normalQuestion: `Ask ${nfc}?`,
+      imposterQuestion: `Other ${label}?`
+    });
+    assert.ifError(q1.error);
+    const q2 = roomManager.addCustomQuestion(r.code, `r5b1_${label}`, {
+      normalQuestion: `Ask ${nfd}?`,
+      imposterQuestion: `Other ${label}?`
+    });
+    assert.ok(q2.error, `${label}: canonically equivalent duplicate custom question must be rejected`);
+  }
+  roomManager.persistentCustomQuestions = [];
+}
+console.log('✅ Round 5 R5-B1 NFC-before-mark-capping canonical equivalence verified');
+
 console.log('\n🎉 ALL ROOM MANAGER, MULTI-IMPOSTER, QUESTION MODE & CUSTOM QUESTION TESTS PASSED!\n');
 } finally {
   roomManager.lobbyGraceMs = 30000;

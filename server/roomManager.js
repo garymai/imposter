@@ -284,14 +284,19 @@ function cleanString(val, maxLen) {
 
   if (!normalized) return '';
 
+  // Canonicalize to Unicode NFC before bounding combining marks so canonically
+  // equivalent NFC/NFD inputs (including bases with 4+ decomposed marks) cap identically.
+  const nfcNormalized = normalized.normalize('NFC').trim();
+  if (!nfcNormalized) return '';
+
   // Sanitize each grapheme cluster to bound combining marks and ZWJ chains
-  const sanitizedGraphemes = getGraphemes(normalized)
+  const sanitizedGraphemes = getGraphemes(nfcNormalized)
     .map(sanitizeGrapheme)
     .filter(Boolean);
 
   if (sanitizedGraphemes.length === 0) return '';
 
-  // Canonicalize to Unicode NFC after bounding combining marks so NFC/NFD inputs compare identically
+  // Re-normalize to Unicode NFC after bounding combining marks so output stays canonical
   const nfcSanitized = sanitizedGraphemes.join('').normalize('NFC').trim();
   if (!nfcSanitized) return '';
 
