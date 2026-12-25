@@ -222,6 +222,7 @@ export default function Voting() {
               <button
                 key={player.id}
                 type="button"
+                aria-pressed={isSelected}
                 disabled={submitted}
                 onClick={() => handleToggleSelect(player.id)}
                 className={`p-4 rounded-2xl border text-left flex items-center justify-between transition-all duration-200 ${
@@ -318,7 +319,7 @@ export default function Voting() {
       {/* Submit Action (Sticky at bottom so always visible) */}
       <div className="sticky bottom-0 z-20 bg-slate-950/95 backdrop-blur-md pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] border-t border-slate-800/80 -mx-4 px-4 shadow-[0_-10px_25px_rgba(0,0,0,0.6)]">
         {error && (
-          <div className="mb-2 flex items-center gap-2 p-2.5 bg-rose-500/10 border border-rose-500/20 rounded-xl text-rose-400 text-xs">
+          <div role="alert" aria-live="assertive" className="mb-2 flex items-center gap-2 p-2.5 bg-rose-500/10 border border-rose-500/20 rounded-xl text-rose-300 text-xs">
             <AlertCircle className="w-4 h-4 flex-shrink-0" />
             <span>{error}</span>
           </div>

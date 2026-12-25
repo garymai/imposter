@@ -100,8 +100,18 @@ export default function RoleCard() {
       {/* Secret Card (Interactive Tap to Reveal / Hide) */}
       <div className="my-auto py-1.5 sm:py-2">
         <div
+          role="button"
+          tabIndex={0}
+          aria-pressed={isRevealed}
+          aria-label={isRevealed ? 'Hide secret role' : 'Reveal secret role'}
           onClick={toggleReveal}
-          className={`cursor-pointer rounded-3xl p-4 sm:p-6 transition-all duration-300 border shadow-2xl relative overflow-hidden min-h-[220px] sm:min-h-[250px] flex flex-col justify-between ${
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              toggleReveal();
+            }
+          }}
+          className={`cursor-pointer rounded-3xl p-4 sm:p-6 transition-all duration-300 border shadow-2xl relative overflow-hidden min-h-[220px] sm:min-h-[250px] flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ${
             isRevealed
               ? isImposter
                 ? 'bg-gradient-to-b from-rose-950/90 via-slate-900 to-slate-950 border-rose-500/60 shadow-rose-950/60 ring-2 ring-rose-500/30'
@@ -219,8 +229,9 @@ export default function RoleCard() {
         {/* Toggle Button */}
         <button
           type="button"
+          aria-pressed={isRevealed}
           onClick={toggleReveal}
-          className={`w-full py-2 sm:py-3 rounded-xl sm:rounded-2xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2 border transition active:scale-[0.99] ${
+          className={`w-full py-2 sm:py-3 rounded-xl sm:rounded-2xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2 border transition active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ${
             isRevealed
               ? 'bg-slate-900 border-slate-800 text-slate-300 hover:text-white'
               : 'bg-rose-500 hover:bg-rose-600 border-rose-400 text-white shadow-lg shadow-rose-500/20'
@@ -241,7 +252,7 @@ export default function RoleCard() {
 
         {/* Ready Button */}
         {error && (
-          <div className="flex items-center gap-2 p-2.5 bg-rose-500/10 border border-rose-500/20 rounded-xl text-rose-400 text-xs">
+          <div role="alert" aria-live="assertive" className="flex items-center gap-2 p-2.5 bg-rose-500/10 border border-rose-500/20 rounded-xl text-rose-300 text-xs">
             <AlertCircle className="w-4 h-4 flex-shrink-0" />
             <span>{error}</span>
           </div>

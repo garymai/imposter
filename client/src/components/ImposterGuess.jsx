@@ -138,7 +138,7 @@ export default function ImposterGuess() {
         )}
 
         {error && (
-          <div className="mt-4 flex items-center gap-2 p-3 bg-rose-500/10 border border-rose-500/20 rounded-xl text-rose-400 text-xs">
+          <div role="alert" aria-live="assertive" className="mt-4 flex items-center gap-2 p-3 bg-rose-500/10 border border-rose-500/20 rounded-xl text-rose-300 text-xs">
             <AlertCircle className="w-4 h-4 flex-shrink-0" />
             <span>{error}</span>
           </div>
@@ -204,11 +204,12 @@ export default function ImposterGuess() {
 
         {/* Or custom word input */}
         <form onSubmit={handleCustomSubmit} className="space-y-3">
-          <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider px-1">
+          <label htmlFor="imposter-guess-input" className="block text-xs font-semibold text-slate-400 uppercase tracking-wider px-1">
             Or Type Your Guess
           </label>
           <div className="flex gap-2">
             <input
+              id="imposter-guess-input"
               type="text"
               maxLength={100}
               placeholder="Type word..."
@@ -229,7 +230,7 @@ export default function ImposterGuess() {
         </form>
 
         {error && (
-          <div className="mt-4 flex items-center gap-2 p-3 bg-rose-500/10 border border-rose-500/20 rounded-xl text-rose-400 text-xs">
+          <div role="alert" aria-live="assertive" className="mt-4 flex items-center gap-2 p-3 bg-rose-500/10 border border-rose-500/20 rounded-xl text-rose-300 text-xs">
             <AlertCircle className="w-4 h-4 flex-shrink-0" />
             <span>{error}</span>
           </div>

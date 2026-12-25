@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import { X, Smartphone, Copy, Check, Edit2, Wifi, AlertCircle } from 'lucide-react';
 import { copyToClipboard } from '../utils/clipboard';
+import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
 
 export default function QRCodeModal({ isOpen, onClose, roomCode, serverIp }) {
   const canvasRef = useRef(null);
@@ -63,15 +64,8 @@ export default function QRCodeModal({ isOpen, onClose, roomCode, serverIp }) {
     }
   }, [isOpen, detectedIp]);
 
-  // Close on Escape key
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  // Close on Escape, trap focus inside modal, and restore focus on close
+  const dialogRef = useModalFocusTrap(isOpen, onClose);
 
   // Determine the effective host for the QR code
   const hostname = typeof window !== 'undefined' ? window.location.hostname : 'localhost';
@@ -216,7 +210,14 @@ export default function QRCodeModal({ isOpen, onClose, roomCode, serverIp }) {
       }}
       className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-200"
     >
-      <div className="relative w-full max-w-sm max-h-[90dvh] overflow-y-auto bg-slate-900 border border-slate-800 rounded-3xl p-3.5 sm:p-6 shadow-2xl text-center">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="qr-modal-title"
+        tabIndex={-1}
+        className="relative w-full max-w-sm max-h-[90dvh] overflow-y-auto bg-slate-900 border border-slate-800 rounded-3xl p-3.5 sm:p-6 shadow-2xl text-center focus:outline-none"
+      >
         <button
           type="button"
           onClick={onClose}
@@ -230,7 +231,7 @@ export default function QRCodeModal({ isOpen, onClose, roomCode, serverIp }) {
           <Smartphone className="w-5 h-5 sm:w-6 sm:h-6" />
         </div>
 
-        <h3 className="text-lg sm:text-xl font-bold text-white mb-0.5 sm:mb-1">Scan to Join</h3>
+        <h3 id="qr-modal-title" className="text-lg sm:text-xl font-bold text-white mb-0.5 sm:mb-1">Scan to Join</h3>
         <p className="text-xs text-slate-400 mb-2 sm:mb-3">
           Point your phone camera at the QR code to join Room{' '}
           <span className="font-mono font-bold text-rose-400">{roomCode}</span>
@@ -245,7 +246,7 @@ export default function QRCodeModal({ isOpen, onClose, roomCode, serverIp }) {
             }`}
           />
           {qrError && (
-            <div className="w-[168px] min-[360px]:w-[210px] sm:w-[240px] py-6 px-3 flex flex-col items-center justify-center gap-2 text-rose-600">
+            <div role="alert" aria-live="assertive" className="w-[168px] min-[360px]:w-[210px] sm:w-[240px] py-6 px-3 flex flex-col items-center justify-center gap-2 text-rose-700">
               <AlertCircle className="w-7 h-7 flex-shrink-0" />
               <p className="text-xs font-semibold leading-snug">{qrError}</p>
             </div>
@@ -271,9 +272,14 @@ export default function QRCodeModal({ isOpen, onClose, roomCode, serverIp }) {
 
           {isEditingHost ? (
             <div className="mt-1">
+              <label htmlFor="qr-custom-host" className="sr-only">
+                Custom host IP or URL
+              </label>
               <input
+                id="qr-custom-host"
                 type="text"
                 maxLength={255}
+                aria-label="Custom host IP or URL"
                 placeholder={detectedIp || 'e.g. 192.168.1.50'}
                 value={customHost}
                 onChange={(e) => setCustomHost(e.target.value)}
@@ -303,6 +309,13 @@ export default function QRCodeModal({ isOpen, onClose, roomCode, serverIp }) {
         </div>
 
         {/* Copy Link Button */}
+        <span className="sr-only" role={copyStatus === 'failed' ? 'alert' : 'status'} aria-live="polite">
+          {copyStatus === 'copied'
+            ? 'Join link copied to clipboard.'
+            : copyStatus === 'failed'
+            ? 'Failed to copy join link. Select the URL above to copy manually.'
+            : ''}
+        </span>
         <button
           type="button"
           onClick={handleCopy}

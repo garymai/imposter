@@ -78,6 +78,8 @@ export default function ClueRound() {
           {/* Quick Word Reminder (Innocents only) */}
           {roleInfo?.role === 'innocent' && (
             <button
+              type="button"
+              aria-pressed={showWordReminder}
               onClick={() => setShowWordReminder(!showWordReminder)}
               className="text-xs px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 hover:text-white flex items-center gap-1.5 border border-slate-700"
             >
@@ -89,6 +91,7 @@ export default function ClueRound() {
 
         {/* Current Turn Hero Card */}
         <div
+          aria-live="polite"
           className={`text-center p-8 rounded-3xl border transition-all duration-300 shadow-2xl mb-6 ${
             isMyTurn
               ? 'bg-gradient-to-b from-rose-950/70 to-slate-900 border-rose-500 shadow-rose-900/30 ring-2 ring-rose-500/50 animate-pulse-glow'
@@ -204,7 +207,7 @@ export default function ClueRound() {
       {(isMyTurn || isHost || error) && (
         <div className="sticky bottom-0 z-20 bg-slate-950/95 backdrop-blur-md pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] border-t border-slate-800/80 -mx-4 px-4 space-y-2 shadow-[0_-10px_25px_rgba(0,0,0,0.6)]">
           {error && (
-            <div className="flex items-center gap-2 p-2.5 bg-rose-500/10 border border-rose-500/20 rounded-xl text-rose-400 text-xs">
+            <div role="alert" aria-live="assertive" className="flex items-center gap-2 p-2.5 bg-rose-500/10 border border-rose-500/20 rounded-xl text-rose-300 text-xs">
               <AlertCircle className="w-4 h-4 flex-shrink-0" />
               <span>{error}</span>
             </div>

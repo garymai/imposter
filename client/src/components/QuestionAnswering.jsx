@@ -127,6 +127,7 @@ export default function QuestionAnswering() {
                   onClick={() => setIsRevealed(false)}
                   className="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800 transition"
                   title="Hide question"
+                  aria-label="Hide question"
                 >
                   <EyeOff className="w-4 h-4" />
                 </button>
@@ -187,7 +188,7 @@ export default function QuestionAnswering() {
             <form noValidate onSubmit={handleSubmit} className="space-y-3">
               <div>
                 <div className="flex items-center justify-between mb-1.5 px-1">
-                  <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider">
+                  <label htmlFor="qa-answer-input" className="block text-xs font-semibold text-slate-400 uppercase tracking-wider">
                     Your Answer
                   </label>
                   <span className="text-xs text-slate-500 font-mono">
@@ -195,6 +196,7 @@ export default function QuestionAnswering() {
                   </span>
                 </div>
                 <input
+                  id="qa-answer-input"
                   type="text"
                   required
                   maxLength={100}
@@ -222,7 +224,7 @@ export default function QuestionAnswering() {
           )}
 
           {error && (
-            <div className="mt-3 flex items-center gap-2 p-3 bg-rose-500/10 border border-rose-500/20 rounded-xl text-rose-400 text-xs">
+            <div role="alert" aria-live="assertive" className="mt-3 flex items-center gap-2 p-3 bg-rose-500/10 border border-rose-500/20 rounded-xl text-rose-300 text-xs">
               <AlertCircle className="w-4 h-4 flex-shrink-0" />
               <span>{error}</span>
             </div>

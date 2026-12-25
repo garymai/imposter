@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useSocket } from '../context/SocketContext';
 import { X, Sparkles, Plus, Trash2, Star, BookmarkCheck, Check, AlertCircle } from 'lucide-react';
+import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
 
 export default function CustomQuestionModal({ isOpen, onClose }) {
   const { gameState, addCustomQuestion, removeCustomQuestion, clearCustomQuestions, isConnected } = useSocket();
@@ -225,14 +226,7 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
     updateSavedTemplates((prev) => prev.filter((_, i) => i !== index));
   };
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  const dialogRef = useModalFocusTrap(isOpen, onClose);
 
   if (!isOpen) return null;
 
@@ -243,7 +237,14 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
       }}
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md animate-in fade-in duration-200"
     >
-      <div className="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-lg shadow-2xl overflow-hidden flex flex-col max-h-[90dvh]">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="custom-questions-modal-title"
+        tabIndex={-1}
+        className="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-lg shadow-2xl overflow-hidden flex flex-col max-h-[90dvh] focus:outline-none"
+      >
         {/* Header */}
         <div className="p-5 border-b border-slate-800 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
@@ -251,7 +252,7 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
               <Star className="w-5 h-5 fill-current" />
             </div>
             <div>
-              <h3 className="font-black text-white text-base sm:text-lg leading-tight">
+              <h3 id="custom-questions-modal-title" className="font-black text-white text-base sm:text-lg leading-tight">
                 Custom Question Pairs
               </h3>
               <span className="text-xs text-slate-400">
@@ -272,9 +273,15 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
 
         {/* Tab Switcher */}
         <div className="px-5 pt-3">
-          <div className="grid grid-cols-3 p-1 bg-slate-950 rounded-2xl border border-slate-800 text-xs font-bold">
+          <div
+            role="tablist"
+            aria-label="Custom question sections"
+            className="grid grid-cols-3 p-1 bg-slate-950 rounded-2xl border border-slate-800 text-xs font-bold"
+          >
             <button
               type="button"
+              role="tab"
+              aria-selected={tab === 'new'}
               onClick={() => setTab('new')}
               className={`py-2 rounded-xl transition ${
                 tab === 'new'
@@ -286,6 +293,8 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
             </button>
             <button
               type="button"
+              role="tab"
+              aria-selected={tab === 'my_questions'}
               onClick={() => setTab('my_questions')}
               className={`py-2 rounded-xl transition ${
                 tab === 'my_questions'
@@ -297,6 +306,8 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
             </button>
             <button
               type="button"
+              role="tab"
+              aria-selected={tab === 'saved'}
               onClick={() => setTab('saved')}
               className={`py-2 rounded-xl transition ${
                 tab === 'saved'
@@ -312,7 +323,7 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
         {/* Modal Body */}
         <div className="p-5 overflow-y-auto flex-1 space-y-4">
           {modalError && (
-            <div className="p-3 bg-rose-500/10 border border-rose-500/20 rounded-2xl text-xs font-semibold text-rose-400 flex items-center gap-2">
+            <div role="alert" aria-live="assertive" className="p-3 bg-rose-500/10 border border-rose-500/20 rounded-2xl text-xs font-semibold text-rose-300 flex items-center gap-2">
               <AlertCircle className="w-4 h-4 flex-shrink-0" />
               <span>{modalError}</span>
             </div>
@@ -322,13 +333,14 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
             <form noValidate onSubmit={handleAdd} className="space-y-4">
               {/* Normal Question */}
               <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-emerald-400 mb-1.5 flex items-center justify-between">
+                <label htmlFor="cq-normal-question" className="block text-xs font-bold uppercase tracking-wider text-emerald-400 mb-1.5 flex items-center justify-between">
                   <span>🛡️ Normal Question (Innocents)</span>
-                  <span className="text-[11px] text-slate-500 font-mono">
+                  <span className="text-[11px] text-slate-300 font-mono">
                     {normalQuestion.length}/150
                   </span>
                 </label>
                 <textarea
+                  id="cq-normal-question"
                   required
                   rows={2}
                   maxLength={150}
@@ -336,19 +348,20 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
                   placeholder="e.g. What is Gary's most iconic catchphrase?"
                   value={normalQuestion}
                   onChange={(e) => setNormalQuestion(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-2xl text-white placeholder-slate-500 text-base sm:text-sm focus:outline-none focus:border-emerald-500 transition resize-none disabled:opacity-60"
+                  className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-2xl text-white placeholder-slate-400 text-base sm:text-sm focus:outline-none focus:border-emerald-500 transition resize-none disabled:opacity-60"
                 />
               </div>
 
               {/* Imposter Question */}
               <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-rose-400 mb-1.5 flex items-center justify-between">
+                <label htmlFor="cq-imposter-question" className="block text-xs font-bold uppercase tracking-wider text-rose-400 mb-1.5 flex items-center justify-between">
                   <span>🕵️‍♂️ Imposter Question (Secret)</span>
-                  <span className="text-[11px] text-slate-500 font-mono">
+                  <span className="text-[11px] text-slate-300 font-mono">
                     {imposterQuestion.length}/150
                   </span>
                 </label>
                 <textarea
+                  id="cq-imposter-question"
                   required
                   rows={2}
                   maxLength={150}
@@ -356,7 +369,7 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
                   placeholder="e.g. What is a famous quote from a movie supervillain?"
                   value={imposterQuestion}
                   onChange={(e) => setImposterQuestion(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-2xl text-white placeholder-slate-500 text-base sm:text-sm focus:outline-none focus:border-rose-500 transition resize-none disabled:opacity-60"
+                  className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-2xl text-white placeholder-slate-400 text-base sm:text-sm focus:outline-none focus:border-rose-500 transition resize-none disabled:opacity-60"
                 />
               </div>
 
@@ -372,7 +385,7 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
               </div>
 
               {feedbackMsg && (
-                <div className="p-3 bg-emerald-500/15 border border-emerald-500/30 rounded-2xl text-center text-xs font-bold text-emerald-400 flex items-center justify-center gap-1.5">
+                <div role="status" aria-live="polite" className="p-3 bg-emerald-500/15 border border-emerald-500/30 rounded-2xl text-center text-xs font-bold text-emerald-400 flex items-center justify-center gap-1.5">
                   <Check className="w-4 h-4" />
                   <span>{feedbackMsg}</span>
                 </div>

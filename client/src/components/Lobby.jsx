@@ -6,6 +6,20 @@ import CustomQuestionModal from './CustomQuestionModal';
 import { copyToClipboard } from '../utils/clipboard';
 
 const AVATARS = ['🦊', '🐱', '🐶', '🦁', '🐼', '🐨', '🦄', '🐸', '🐵', '🐙', '🦉', '🐯'];
+const AVATAR_LABELS = {
+  '🦊': 'Fox',
+  '🐱': 'Cat',
+  '🐶': 'Dog',
+  '🦁': 'Lion',
+  '🐼': 'Panda',
+  '🐨': 'Koala',
+  '🦄': 'Unicorn',
+  '🐸': 'Frog',
+  '🐵': 'Monkey',
+  '🐙': 'Octopus',
+  '🦉': 'Owl',
+  '🐯': 'Tiger'
+};
 
 export default function Lobby() {
   const {
@@ -222,9 +236,15 @@ export default function Lobby() {
         {/* Auth / Entry Card */}
         <div className="w-full max-w-md bg-slate-900/90 border border-slate-800 rounded-3xl p-5 sm:p-6 shadow-2xl backdrop-blur-xl">
           {/* Tab Switcher */}
-          <div className="grid grid-cols-2 p-1.5 bg-slate-950 rounded-2xl mb-5 border border-slate-800/80">
+          <div
+            role="tablist"
+            aria-label="Join or host a game"
+            className="grid grid-cols-2 p-1.5 bg-slate-950 rounded-2xl mb-5 border border-slate-800/80"
+          >
             <button
               type="button"
+              role="tab"
+              aria-selected={tab === 'join'}
               onClick={() => handleTabSwitch('join')}
               className={`py-2.5 font-bold text-sm rounded-xl transition ${
                 tab === 'join'
@@ -236,6 +256,8 @@ export default function Lobby() {
             </button>
             <button
               type="button"
+              role="tab"
+              aria-selected={tab === 'create'}
               onClick={() => handleTabSwitch('create')}
               className={`py-2.5 font-bold text-sm rounded-xl transition ${
                 tab === 'create'
@@ -251,10 +273,11 @@ export default function Lobby() {
           <form noValidate onSubmit={tab === 'join' ? handleJoin : handleCreate} className="space-y-4">
             {/* Player Name */}
             <div>
-              <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">
+              <label htmlFor="lobby-player-name" className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">
                 Your Nickname
               </label>
               <input
+                id="lobby-player-name"
                 type="text"
                 required
                 maxLength={15}
@@ -268,10 +291,11 @@ export default function Lobby() {
             {/* Room Code (for Join tab) */}
             {tab === 'join' && (
               <div>
-                <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">
+                <label htmlFor="lobby-room-code" className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">
                   4-Letter Room Code
                 </label>
                 <input
+                  id="lobby-room-code"
                   type="text"
                   required
                   maxLength={4}
@@ -285,14 +309,20 @@ export default function Lobby() {
 
             {/* Avatar Picker */}
             <div>
-              <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">
+              <span id="lobby-avatar-label" className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">
                 Choose Avatar
-              </label>
-              <div className="grid grid-cols-6 gap-2 p-2 bg-slate-950/60 rounded-2xl border border-slate-800/80">
+              </span>
+              <div
+                role="group"
+                aria-labelledby="lobby-avatar-label"
+                className="grid grid-cols-6 gap-2 p-2 bg-slate-950/60 rounded-2xl border border-slate-800/80"
+              >
                 {AVATARS.map((emoji) => (
                   <button
                     key={emoji}
                     type="button"
+                    aria-label={`Select ${AVATAR_LABELS[emoji] || emoji} avatar`}
+                    aria-pressed={avatar === emoji}
                     onClick={() => setAvatar(emoji)}
                     className={`h-11 flex items-center justify-center text-2xl rounded-xl transition ${
                       avatar === emoji
@@ -308,7 +338,7 @@ export default function Lobby() {
 
             {/* Error Banner */}
             {error && (
-              <div className="flex items-center gap-2 p-3.5 bg-rose-500/10 border border-rose-500/20 rounded-2xl text-rose-400 text-sm">
+              <div role="alert" aria-live="assertive" className="flex items-center gap-2 p-3.5 bg-rose-500/10 border border-rose-500/20 rounded-2xl text-rose-300 text-sm">
                 <AlertCircle className="w-5 h-5 flex-shrink-0" />
                 <span>{error}</span>
               </div>
@@ -368,6 +398,9 @@ export default function Lobby() {
                   {gameState.code}
                 </h2>
                 <div className="flex items-center gap-1.5">
+                  <span className="sr-only" role="status" aria-live="polite">
+                    {copyStatus === 'copied' ? 'Room code copied to clipboard.' : ''}
+                  </span>
                   <button
                     type="button"
                     onClick={handleCopyCode}
@@ -439,9 +472,10 @@ export default function Lobby() {
               <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">
                 Game Mode
               </label>
-              <div className="grid grid-cols-2 gap-2 bg-slate-950 p-1.5 rounded-2xl border border-slate-800">
+              <div role="group" aria-label="Game Mode" className="grid grid-cols-2 gap-2 bg-slate-950 p-1.5 rounded-2xl border border-slate-800">
                 <button
                   type="button"
+                  aria-pressed={(gameState.settings.gameMode || 'classic') === 'classic'}
                   disabled={!isConnected}
                   onClick={() => updateSettings({ gameMode: 'classic' })}
                   className={`py-2.5 px-3 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition disabled:opacity-50 disabled:cursor-not-allowed ${
@@ -455,6 +489,7 @@ export default function Lobby() {
                 </button>
                 <button
                   type="button"
+                  aria-pressed={gameState.settings.gameMode === 'questions'}
                   disabled={!isConnected}
                   onClick={() => updateSettings({ gameMode: 'questions' })}
                   className={`py-2.5 px-3 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition disabled:opacity-50 disabled:cursor-not-allowed ${
@@ -480,9 +515,10 @@ export default function Lobby() {
                 <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">
                   Imposters
                 </label>
-                <div className="grid grid-cols-2 gap-2 bg-slate-950 p-1.5 rounded-2xl border border-slate-800">
+                <div role="group" aria-label="Number of imposters" className="grid grid-cols-2 gap-2 bg-slate-950 p-1.5 rounded-2xl border border-slate-800">
                   <button
                     type="button"
+                    aria-pressed={gameState.settings.imposterCount === 1}
                     disabled={!isConnected}
                     onClick={() => updateSettings({ imposterCount: 1 })}
                     className={`py-2 rounded-xl font-bold text-sm transition disabled:opacity-50 disabled:cursor-not-allowed ${
@@ -495,6 +531,7 @@ export default function Lobby() {
                   </button>
                   <button
                     type="button"
+                    aria-pressed={gameState.settings.imposterCount === 2}
                     disabled={!isConnected}
                     onClick={() => updateSettings({ imposterCount: 2 })}
                     className={`py-2 rounded-xl font-bold text-sm transition disabled:opacity-50 disabled:cursor-not-allowed ${
@@ -515,11 +552,15 @@ export default function Lobby() {
 
               {/* Category Pack */}
               <div>
-                <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">
+                <label
+                  htmlFor={gameState.settings.gameMode === 'questions' ? 'lobby-question-category' : 'lobby-classic-category'}
+                  className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2"
+                >
                   {gameState.settings.gameMode === 'questions' ? 'Question Category' : 'Word Category'}
                 </label>
                 {gameState.settings.gameMode === 'questions' ? (
                   <select
+                    id="lobby-question-category"
                     disabled={!isConnected}
                     value={gameState.settings.questionCategoryId || 'all'}
                     onChange={(e) => updateSettings({ questionCategoryId: e.target.value })}
@@ -534,6 +575,7 @@ export default function Lobby() {
                   </select>
                 ) : (
                   <select
+                    id="lobby-classic-category"
                     disabled={!isConnected}
                     value={gameState.settings.categoryId}
                     onChange={(e) => updateSettings({ categoryId: e.target.value })}
@@ -554,6 +596,7 @@ export default function Lobby() {
               (!gameState.settings.questionCategoryId ||
                 gameState.settings.questionCategoryId === 'all') && (
                 <label
+                  htmlFor="lobby-include-adult"
                   className={`flex items-center justify-between gap-3 pt-3 border-t border-slate-800/80 ${
                     !isConnected ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
                   }`}
@@ -567,6 +610,7 @@ export default function Lobby() {
                     </span>
                   </div>
                   <input
+                    id="lobby-include-adult"
                     type="checkbox"
                     disabled={!isConnected}
                     checked={Boolean(gameState.settings.includeAdultQuestions)}
@@ -698,7 +742,7 @@ export default function Lobby() {
       <div className="sticky bottom-0 z-20 bg-slate-950/95 backdrop-blur-md pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] border-t border-slate-800/80 -mx-4 px-4 sm:mx-0 sm:px-0 shadow-[0_-10px_25px_rgba(0,0,0,0.6)]">
         {/* Error message (kept in sticky footer so visible in large rooms) */}
         {error && (
-          <div className="mb-2 flex items-center gap-2 p-2.5 bg-rose-500/10 border border-rose-500/20 rounded-xl text-rose-400 text-xs">
+          <div role="alert" aria-live="assertive" className="mb-2 flex items-center gap-2 p-2.5 bg-rose-500/10 border border-rose-500/20 rounded-xl text-rose-300 text-xs">
             <AlertCircle className="w-4 h-4 flex-shrink-0" />
             <span>{error}</span>
           </div>
