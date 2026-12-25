@@ -159,45 +159,49 @@ export default function ClueRound() {
           </div>
         </div>
 
-        {error && (
-          <div className="mt-4 flex items-center gap-2 p-3 bg-rose-500/10 border border-rose-500/20 rounded-xl text-rose-400 text-xs">
-            <AlertCircle className="w-4 h-4 flex-shrink-0" />
-            <span>{error}</span>
-          </div>
-        )}
       </div>
 
       {/* Control Actions (Sticky at bottom so always visible) */}
-      {(isMyTurn || isHost) && (
+      {(isMyTurn || isHost || error) && (
         <div className="sticky bottom-0 z-20 bg-slate-950/95 backdrop-blur-md pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] border-t border-slate-800/80 -mx-4 px-4 space-y-2 shadow-[0_-10px_25px_rgba(0,0,0,0.6)]">
-          {/* Next Turn button (visible to current speaker or host) */}
-          <button
-            disabled={!isConnected || isPending}
-            onClick={handleNextClue}
-            className="w-full py-3.5 rounded-2xl font-bold text-base bg-gradient-to-r from-rose-500 to-pink-500 hover:from-rose-600 hover:to-pink-600 disabled:from-slate-800 disabled:to-slate-800 disabled:text-slate-500 text-white shadow-lg shadow-rose-500/25 flex items-center justify-center gap-2 active:scale-[0.99] transition"
-          >
-            {isLastSpeaker ? (
-              <>
-                <Vote className="w-5 h-5" />
-                <span>{isPending ? 'Starting Voting...' : 'Finish Clues & Start Voting'}</span>
-              </>
-            ) : (
-              <>
-                <span>{isPending ? 'Advancing...' : 'Done! Next Player'}</span>
-                <ArrowRight className="w-5 h-5" />
-              </>
-            )}
-          </button>
+          {error && (
+            <div className="flex items-center gap-2 p-2.5 bg-rose-500/10 border border-rose-500/20 rounded-xl text-rose-400 text-xs">
+              <AlertCircle className="w-4 h-4 flex-shrink-0" />
+              <span>{error}</span>
+            </div>
+          )}
+          {(isMyTurn || isHost) && (
+            <>
+              {/* Next Turn button (visible to current speaker or host) */}
+              <button
+                disabled={!isConnected || isPending}
+                onClick={handleNextClue}
+                className="w-full py-3.5 rounded-2xl font-bold text-base bg-gradient-to-r from-rose-500 to-pink-500 hover:from-rose-600 hover:to-pink-600 disabled:from-slate-800 disabled:to-slate-800 disabled:text-slate-500 text-white shadow-lg shadow-rose-500/25 flex items-center justify-center gap-2 active:scale-[0.99] transition"
+              >
+                {isLastSpeaker ? (
+                  <>
+                    <Vote className="w-5 h-5" />
+                    <span>{isPending ? 'Starting Voting...' : 'Finish Clues & Start Voting'}</span>
+                  </>
+                ) : (
+                  <>
+                    <span>{isPending ? 'Advancing...' : 'Done! Next Player'}</span>
+                    <ArrowRight className="w-5 h-5" />
+                  </>
+                )}
+              </button>
 
-          {/* Host quick skip to voting */}
-          {isHost && !isLastSpeaker && (
-            <button
-              disabled={!isConnected || isPending}
-              onClick={handleStartVoting}
-              className="w-full py-2.5 rounded-xl text-xs font-semibold text-slate-400 hover:text-white disabled:opacity-50 bg-slate-900 hover:bg-slate-800 border border-slate-800 transition"
-            >
-              Host: Skip Directly to Discussion & Voting
-            </button>
+              {/* Host quick skip to voting */}
+              {isHost && !isLastSpeaker && (
+                <button
+                  disabled={!isConnected || isPending}
+                  onClick={handleStartVoting}
+                  className="w-full py-2.5 rounded-xl text-xs font-semibold text-slate-400 hover:text-white disabled:opacity-50 bg-slate-900 hover:bg-slate-800 border border-slate-800 transition"
+                >
+                  Host: Skip Directly to Discussion & Voting
+                </button>
+              )}
+            </>
           )}
         </div>
       )}
