@@ -472,6 +472,28 @@ class RoomManager {
     }
   }
 
+  clearVotesTargeting(room, targetId) {
+    if (!room || !room.votes || !targetId) return;
+    const requiredVotes = this.getRequiredVotes(room);
+    const aliasMatch = tid => {
+      if (tid === targetId) return true;
+      return Boolean(
+        room.idAliases &&
+          Object.prototype.hasOwnProperty.call(room.idAliases, tid) &&
+          room.idAliases[tid] === targetId
+      );
+    };
+    for (const voterId of Object.keys(room.votes)) {
+      const ballot = room.votes[voterId];
+      if (
+        Array.isArray(ballot) &&
+        (ballot.some(aliasMatch) || ballot.length > requiredVotes)
+      ) {
+        delete room.votes[voterId];
+      }
+    }
+  }
+
   migratePlayerId(room, oldId, newId) {
     if (!oldId || !newId || oldId === newId) return;
 
@@ -1030,6 +1052,9 @@ class RoomManager {
         player.hasLeft = true;
         player.reconnectToken = null;
         delete room.votes[socketId];
+        if (room.phase === 'voting') {
+          this.clearVotesTargeting(room, socketId);
+        }
         this.migratePlayerId(room, socketId, detachedId);
       }
 
@@ -1936,6 +1961,9 @@ class RoomManager {
       const detachedId = `left_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
       targetPlayer.hasLeft = true;
       delete room.votes[targetId];
+      if (room.phase === 'voting') {
+        this.clearVotesTargeting(room, targetId);
+      }
       this.migratePlayerId(room, targetId, detachedId);
       this.checkPhaseAutoAdvance(roomCode);
     }

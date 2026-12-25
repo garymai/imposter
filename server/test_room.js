@@ -2360,6 +2360,73 @@ console.log('✅ myReconnectToken scoping verified');
 }
 console.log('✅ Multi-imposter attrition parity, requiredVotes exposure, forced-tie prevention, and BUG-5 tie cleanup verified');
 
+// Round 3 BUG-4: clearing invalidated ballots when a voted target departs (kick or explicit leave) mid-voting
+{
+  for (const departMode of ['kick', 'leave']) {
+    const b4 = roomManager.createRoom(`r3b4_${departMode}_0`, 'P0', '👑');
+    for (let i = 1; i < 4; i++) roomManager.joinRoom(b4.code, `r3b4_${departMode}_${i}`, `P${i}`, '🐶');
+    roomManager.startGame(b4.code, `r3b4_${departMode}_0`);
+    b4.players.forEach(p => roomManager.playerReady(b4.code, p.id));
+    roomManager.startVoting(b4.code, `r3b4_${departMode}_0`);
+    const imp = b4.imposterIds[0];
+    const nonHostInns = b4.players.map(p => p.id).filter(id => id !== imp && id !== `r3b4_${departMode}_0`);
+    const target = nonHostInns[0];
+    const voter = b4.players.map(p => p.id).find(id => id !== imp && id !== target);
+    const otherInn = b4.players.map(p => p.id).find(id => id !== imp && id !== target && id !== voter);
+
+    // voter votes for target, otherInn votes for imp, imp votes for otherInn
+    assert.ifError(roomManager.submitVote(b4.code, voter, [target]).error);
+    assert.ifError(roomManager.submitVote(b4.code, otherInn, [imp]).error);
+    assert.ifError(roomManager.submitVote(b4.code, imp, [otherInn]).error);
+
+    if (departMode === 'kick') {
+      assert.ifError(roomManager.kickPlayer(b4.code, `r3b4_${departMode}_0`, target).error);
+    } else {
+      roomManager.leaveRoom(target, { explicit: true });
+    }
+
+    // Voting must stay open so voter can re-vote; otherInn & imp ballots remain intact
+    assert.strictEqual(b4.phase, 'voting', `${departMode}: voting must not prematurely tally when affected ballot is cleared`);
+    const stateAfter = roomManager.getClientState(b4, voter);
+    assert.strictEqual(stateAfter.players.find(p => p.id === voter).hasVoted, false, `${departMode}: affected voter hasVoted resets to false`);
+    assert.strictEqual(stateAfter.players.find(p => p.id === otherInn).hasVoted, true, `${departMode}: unaffected voter stays voted`);
+    assert.strictEqual(stateAfter.players.find(p => p.id === imp).hasVoted, true, `${departMode}: unaffected imposter stays voted`);
+
+    // Voter re-votes for imp -> all 3 active ballots count, imp caught
+    assert.ifError(roomManager.submitVote(b4.code, voter, [imp]).error);
+    assert.strictEqual(b4.phase, 'imposter_guess', `${departMode}: re-vote tallies all 3 active voters and catches imposter`);
+    const totalCounted = Object.values(b4.voteResults.voteCounts).reduce((a, b) => a + b, 0);
+    assert.strictEqual(totalCounted, 3, `${departMode}: all 3 active voters counted`);
+    assert.strictEqual(b4.voteResults.voteCounts[imp], 2);
+    assert.strictEqual(b4.voteResults.tied, false);
+  }
+
+  // Also clear stale oversized ballots when requiredVotes shrinks from 2 -> 1 (5p 2-imp -> 1 imp left -> 4 active -> 1 inn kicked -> 3 active)
+  const b4s = roomManager.createRoom('r3b4_shrink_0', 'P0', '👑');
+  for (let i = 1; i < 5; i++) roomManager.joinRoom(b4s.code, `r3b4_shrink_${i}`, `P${i}`, '🐱');
+  roomManager.updateSettings(b4s.code, 'r3b4_shrink_0', { gameMode: 'classic', imposterCount: 2 });
+  roomManager.startGame(b4s.code, 'r3b4_shrink_0');
+  const impKick = b4s.imposterIds.find(id => id !== 'r3b4_shrink_0');
+  const activeImp = b4s.imposterIds.find(id => id !== impKick);
+  const inns = b4s.players.map(p => p.id).filter(id => !b4s.imposterIds.includes(id));
+  roomManager.kickPlayer(b4s.code, 'r3b4_shrink_0', impKick);
+  roomManager.forceAdvancePhase(b4s.code, 'r3b4_shrink_0');
+  roomManager.startVoting(b4s.code, 'r3b4_shrink_0');
+  assert.strictEqual(roomManager.getRequiredVotes(b4s), 2);
+  const hostIsInn = inns.includes('r3b4_shrink_0');
+  const innToKick = inns.find(id => id !== 'r3b4_shrink_0');
+  const survivingInn = inns.find(id => id !== innToKick);
+  // survivingInn votes for [activeImp, host] (NOT innToKick), size 2
+  const otherTarget = hostIsInn ? 'r3b4_shrink_0' : survivingInn;
+  if (survivingInn !== otherTarget) {
+    assert.ifError(roomManager.submitVote(b4s.code, survivingInn, [activeImp, otherTarget]).error);
+    roomManager.kickPlayer(b4s.code, 'r3b4_shrink_0', innToKick);
+    assert.strictEqual(roomManager.getRequiredVotes(b4s), 1);
+    assert.strictEqual(b4s.votes[survivingInn], undefined, 'Oversized 2-target ballot cleared when requiredVotes shrinks to 1');
+  }
+}
+console.log('✅ Invalidated ballot clearing on mid-voting kick/leave and requiredVotes shrink verified');
+
 console.log('\n🎉 ALL ROOM MANAGER, MULTI-IMPOSTER, QUESTION MODE & CUSTOM QUESTION TESTS PASSED!\n');
 } finally {
   roomManager.lobbyGraceMs = 30000;

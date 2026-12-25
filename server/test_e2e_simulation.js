@@ -574,7 +574,59 @@ async function runE2ESimulation() {
     assert.strictEqual(latestState.get(expClients[0]).winner, 'innocents');
     console.log('✅ 12-player / 4-imposter Classic E2E verified');
 
-    // 20. Per-IP create_room rate limiting
+    // 20. Round 3 BUG-4 E2E: voted target kicked or leaves mid-voting resets affected voter's hasVoted & allows re-vote
+    for (const mode of ['kick', 'leave_room']) {
+      const b4H = await createClient();
+      const b4P1 = await createClient();
+      const b4P2 = await createClient();
+      const b4P3 = await createClient();
+      const b4Create = await emitAck(b4H, 'create_room', { playerName: `B4H_${mode}`, avatar: '👑' });
+      const b4Code = b4Create.roomCode;
+      await emitAck(b4P1, 'join_room', { roomCode: b4Code, playerName: 'B4P1', avatar: '🐶' });
+      await emitAck(b4P2, 'join_room', { roomCode: b4Code, playerName: 'B4P2', avatar: '🐱' });
+      await emitAck(b4P3, 'join_room', { roomCode: b4Code, playerName: 'B4P3', avatar: '🐸' });
+      const b4All = [b4H, b4P1, b4P2, b4P3];
+      await emitAck(b4H, 'start_game', {});
+      await new Promise((r) => setTimeout(r, 60));
+      const b4Imp = b4All.find((c) => latestState.get(c)?.roleInfo?.role === 'imposter');
+      const b4NonHostInns = b4All.filter((c) => c !== b4Imp && c !== b4H);
+      const b4Target = b4NonHostInns[0];
+      const b4Voter = b4All.find((c) => c !== b4Imp && c !== b4Target);
+      const b4OtherInn = b4All.find((c) => c !== b4Imp && c !== b4Target && c !== b4Voter);
+      for (const c of b4All) await emitAck(c, 'player_ready', {});
+      await emitAck(b4H, 'start_voting', {});
+      await new Promise((r) => setTimeout(r, 60));
+
+      assert.ok((await emitAck(b4Voter, 'submit_vote', { targetIds: [b4Target.id] })).success);
+      assert.ok((await emitAck(b4OtherInn, 'submit_vote', { targetIds: [b4Imp.id] })).success);
+      assert.ok((await emitAck(b4Imp, 'submit_vote', { targetIds: [b4OtherInn.id] })).success);
+
+      if (mode === 'kick') {
+        assert.ok((await emitAck(b4H, 'kick_player', { targetPlayerId: b4Target.id })).success);
+      } else {
+        assert.ok((await emitAck(b4Target, 'leave_room', {})).success);
+      }
+      await new Promise((r) => setTimeout(r, 60));
+
+      const afterState = latestState.get(b4Voter);
+      assert.strictEqual(afterState.phase, 'voting', `${mode}: stays in voting awaiting re-vote`);
+      assert.strictEqual(
+        afterState.players.find((p) => p.id === b4Voter.id).hasVoted,
+        false,
+        `${mode}: affected voter hasVoted reset to false`
+      );
+      const revoteRes = await emitAck(b4Voter, 'submit_vote', { targetIds: [b4Imp.id] });
+      assert.ok(revoteRes.success, `${mode}: affected voter can re-vote`);
+      await new Promise((r) => setTimeout(r, 60));
+
+      const finalState = latestState.get(b4Voter);
+      assert.strictEqual(finalState.phase, 'imposter_guess', `${mode}: imposter caught after re-vote`);
+      const totalVotes = Object.values(finalState.voteResults.voteCounts).reduce((a, b) => a + b, 0);
+      assert.strictEqual(totalVotes, 3, `${mode}: all 3 active voters counted`);
+    }
+    console.log('✅ Mid-voting target kick/leave ballot clear & re-vote E2E verified');
+
+    // 21. Per-IP create_room rate limiting
     let rateLimited = false;
     for (let i = 0; i < 20; i++) {
       const sock = await createClient();
