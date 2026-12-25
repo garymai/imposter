@@ -38,9 +38,14 @@ export default function Results() {
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (prefersReducedMotion) return;
 
-    // Trigger celebratory confetti on victory
+    // Trigger celebratory confetti on victory without spawning a blob: worker (blocked by strict CSP)
+    let fire = null;
     try {
-      confetti({
+      fire = confetti.create(null, {
+        resize: true,
+        useWorker: false
+      });
+      fire({
         particleCount: 80,
         spread: 70,
         origin: { y: 0.6 },
@@ -51,7 +56,9 @@ export default function Results() {
     }
     return () => {
       try {
-        confetti.reset();
+        if (fire) {
+          fire.reset();
+        }
       } catch {
         // Ignore confetti cleanup errors
       }
