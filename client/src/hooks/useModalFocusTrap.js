@@ -12,6 +12,8 @@ const FOCUSABLE_SELECTOR = [
 export function useModalFocusTrap(isOpen, onClose) {
   const dialogRef = useRef(null);
   const previousFocusRef = useRef(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (!isOpen) return;
@@ -28,24 +30,24 @@ export function useModalFocusTrap(isOpen, onClose) {
     };
 
     const focusInitial = () => {
+      const root = dialogRef.current;
+      if (!root || root.contains(document.activeElement)) return;
       const focusables = getFocusable();
       if (focusables.length > 0) {
         focusables[0].focus();
       } else {
-        dialogRef.current?.focus();
+        root.focus();
       }
     };
 
-    const rafId =
-      typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function'
-        ? window.requestAnimationFrame(focusInitial)
-        : null;
-    if (rafId === null) focusInitial();
+    focusInitial();
 
     const handleKeyDown = (e) => {
       if (e.key === 'Escape') {
         e.preventDefault();
-        onClose();
+        if (typeof onCloseRef.current === 'function') {
+          onCloseRef.current();
+        }
         return;
       }
       if (e.key === 'Tab') {
@@ -75,9 +77,6 @@ export function useModalFocusTrap(isOpen, onClose) {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => {
-      if (rafId !== null && typeof window !== 'undefined') {
-        window.cancelAnimationFrame(rafId);
-      }
       window.removeEventListener('keydown', handleKeyDown);
       const prev = previousFocusRef.current;
       previousFocusRef.current = null;
@@ -85,7 +84,7 @@ export function useModalFocusTrap(isOpen, onClose) {
         prev.focus();
       }
     };
-  }, [isOpen, onClose]);
+  }, [isOpen]);
 
   return dialogRef;
 }

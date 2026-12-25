@@ -226,13 +226,13 @@ export default function RoleCard() {
       </div>
 
       {/* Action Footer (Sticky at bottom so always visible) */}
-      <div className="sticky bottom-0 z-20 bg-slate-950/95 backdrop-blur-md pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] sm:pt-3 sm:pb-[calc(1rem+env(safe-area-inset-bottom))] border-t border-slate-800/80 -mx-4 px-4 space-y-1.5 sm:space-y-2 shadow-[0_-10px_25px_rgba(0,0,0,0.6)]">
+      <div className="sticky bottom-0 z-20 bg-slate-950/95 backdrop-blur-md pt-1.5 pb-[calc(0.25rem+env(safe-area-inset-bottom))] sm:pt-3 sm:pb-[calc(1rem+env(safe-area-inset-bottom))] border-t border-slate-800/80 -mx-4 px-4 space-y-1 sm:space-y-2 shadow-[0_-10px_25px_rgba(0,0,0,0.6)]">
         {/* Toggle Button */}
         <button
           type="button"
           aria-pressed={isRevealed}
           onClick={toggleReveal}
-          className={`w-full py-2 sm:py-3 rounded-xl sm:rounded-2xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2 border transition active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ${
+          className={`w-full min-h-[32px] py-1.5 sm:py-3 rounded-xl sm:rounded-2xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2 border transition active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ${
             isRevealed
               ? 'bg-slate-900 border-slate-800 text-slate-300 hover:text-white'
               : 'bg-rose-600 hover:bg-rose-700 border-rose-400 text-white shadow-lg shadow-rose-500/20'
@@ -261,7 +261,7 @@ export default function RoleCard() {
         <button
           onClick={handleConfirmReady}
           disabled={hasConfirmed || isPending || !isConnected}
-          className={`w-full py-2.5 sm:py-3.5 rounded-xl sm:rounded-2xl font-bold text-sm sm:text-base flex items-center justify-center gap-2 transition ${
+          className={`w-full min-h-[34px] py-1.5 sm:py-3.5 rounded-xl sm:rounded-2xl font-bold text-xs sm:text-base flex items-center justify-center gap-2 transition ${
             hasConfirmed
               ? 'bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 cursor-not-allowed'
               : isPending || !isConnected
@@ -281,8 +281,8 @@ export default function RoleCard() {
           )}
         </button>
 
-        <div className="flex items-center justify-center gap-2 text-[11px] text-slate-400">
-          <span>
+        <div className="flex items-center justify-center gap-2 text-[11px] text-slate-400 flex-nowrap">
+          <span className="whitespace-nowrap">
             Ready: <strong className="text-slate-200">{readyCount}</strong> / {totalPlayers}{' '}
             {totalPlayers === 1 ? 'player' : 'players'}
           </span>
@@ -291,7 +291,7 @@ export default function RoleCard() {
               type="button"
               disabled={!isConnected || isPending}
               onClick={handleForceAdvance}
-              className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-bold border transition disabled:opacity-40 disabled:cursor-not-allowed ${
+              className={`min-h-[32px] px-2.5 py-1 whitespace-nowrap rounded-lg text-[11px] font-bold border transition disabled:opacity-40 disabled:cursor-not-allowed ${
                 confirmForceAdvance
                   ? 'bg-amber-500 text-slate-950 border-amber-400'
                   : 'bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-amber-300 border-slate-700'
