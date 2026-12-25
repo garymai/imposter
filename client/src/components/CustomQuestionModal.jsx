@@ -11,15 +11,40 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
   const [feedbackMsg, setFeedbackMsg] = useState(null);
   const [modalError, setModalError] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [confirmClearAll, setConfirmClearAll] = useState(false);
   const feedbackTimerRef = useRef(null);
+  const confirmClearTimerRef = useRef(null);
+  const isMountedRef = useRef(true);
+  const requestSeqRef = useRef(0);
+  const isOpenRef = useRef(isOpen);
+  const tabRef = useRef(tab);
+  isOpenRef.current = isOpen;
+  tabRef.current = tab;
 
   const myQuestions = gameState?.myCustomQuestions || [];
   const roomCount = gameState?.customQuestionsCount || 0;
 
   useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      if (feedbackTimerRef.current) {
+        clearTimeout(feedbackTimerRef.current);
+      }
+      if (confirmClearTimerRef.current) {
+        clearTimeout(confirmClearTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
     setModalError(null);
     setFeedbackMsg(null);
-    setIsSubmitting(false);
+    setConfirmClearAll(false);
+    if (confirmClearTimerRef.current) {
+      clearTimeout(confirmClearTimerRef.current);
+      confirmClearTimerRef.current = null;
+    }
     if (!isOpen && feedbackTimerRef.current) {
       clearTimeout(feedbackTimerRef.current);
       feedbackTimerRef.current = null;
@@ -27,18 +52,26 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
   }, [isOpen, tab]);
 
   useEffect(() => {
-    return () => {
-      if (feedbackTimerRef.current) {
-        clearTimeout(feedbackTimerRef.current);
-      }
-    };
-  }, []);
-
-  useEffect(() => {
     if (!isConnected) {
+      requestSeqRef.current += 1;
       setIsSubmitting(false);
+      setConfirmClearAll(false);
+      if (confirmClearTimerRef.current) {
+        clearTimeout(confirmClearTimerRef.current);
+        confirmClearTimerRef.current = null;
+      }
     }
   }, [isConnected]);
+
+  // Lock background body scrolling while modal is open
+  useEffect(() => {
+    if (!isOpen || typeof document === 'undefined') return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [isOpen]);
 
   // Load saved templates from localStorage on mount
   useEffect(() => {
@@ -63,13 +96,16 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
     }
   }, []);
 
-  const saveToLocalStorage = (newTemplates) => {
-    try {
-      localStorage.setItem('imposter_saved_questions', JSON.stringify(newTemplates));
-      setSavedTemplates(newTemplates);
-    } catch (e) {
-      console.warn('Could not save to localStorage', e);
-    }
+  const updateSavedTemplates = (updater) => {
+    setSavedTemplates((prev) => {
+      const next = typeof updater === 'function' ? updater(prev) : updater;
+      try {
+        localStorage.setItem('imposter_saved_questions', JSON.stringify(next));
+      } catch (e) {
+        console.warn('Could not save to localStorage', e);
+      }
+      return next;
+    });
   };
 
   const handleAdd = (e) => {
@@ -91,32 +127,36 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
     setModalError(null);
     setFeedbackMsg(null);
     setIsSubmitting(true);
+    const reqSeq = ++requestSeqRef.current;
     addCustomQuestion(cleanNorm, cleanImp, (res) => {
+      if (!isMountedRef.current || requestSeqRef.current !== reqSeq) return;
       setIsSubmitting(false);
       if (res?.error) {
-        setModalError(res.error);
+        if (isOpenRef.current) setModalError(res.error);
         return;
       }
       if (res?.success) {
-        // Also save to user's local templates for future games
-        const exists = savedTemplates.some(
-          (t) =>
-            t.normalQuestion.toLowerCase() === cleanNorm.toLowerCase() &&
-            t.imposterQuestion.toLowerCase() === cleanImp.toLowerCase()
-        );
-        if (!exists) {
-          const updated = [{ normalQuestion: cleanNorm, imposterQuestion: cleanImp }, ...savedTemplates].slice(0, 30);
-          saveToLocalStorage(updated);
-        }
+        // Save via functional updater so concurrent deletions are never resurrected
+        updateSavedTemplates((prev) => {
+          const exists = prev.some(
+            (t) =>
+              t.normalQuestion.toLowerCase() === cleanNorm.toLowerCase() &&
+              t.imposterQuestion.toLowerCase() === cleanImp.toLowerCase()
+          );
+          if (exists) return prev;
+          return [{ normalQuestion: cleanNorm, imposterQuestion: cleanImp }, ...prev].slice(0, 30);
+        });
 
-        setNormalQuestion('');
-        setImposterQuestion('');
-        setFeedbackMsg('Added to room! ⭐');
-        if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
-        feedbackTimerRef.current = setTimeout(() => {
-          setFeedbackMsg(null);
-          feedbackTimerRef.current = null;
-        }, 2500);
+        setNormalQuestion((prev) => (prev.trim() === cleanNorm ? '' : prev));
+        setImposterQuestion((prev) => (prev.trim() === cleanImp ? '' : prev));
+        if (isOpenRef.current && tabRef.current === 'new') {
+          setFeedbackMsg('Added to room! ⭐');
+          if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
+          feedbackTimerRef.current = setTimeout(() => {
+            if (isMountedRef.current) setFeedbackMsg(null);
+            feedbackTimerRef.current = null;
+          }, 2500);
+        }
       }
     });
   };
@@ -125,9 +165,11 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
     if (isSubmitting || !isConnected) return;
     setModalError(null);
     setIsSubmitting(true);
+    const reqSeq = ++requestSeqRef.current;
     removeCustomQuestion(questionId, (res) => {
+      if (!isMountedRef.current || requestSeqRef.current !== reqSeq) return;
       setIsSubmitting(false);
-      if (res?.error) {
+      if (res?.error && isOpenRef.current) {
         setModalError(res.error);
       }
     });
@@ -135,18 +177,35 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
 
   const handleClearAllRoomQuestions = () => {
     if (isSubmitting || !isConnected) return;
+    if (!confirmClearAll) {
+      setConfirmClearAll(true);
+      if (confirmClearTimerRef.current) clearTimeout(confirmClearTimerRef.current);
+      confirmClearTimerRef.current = setTimeout(() => {
+        if (isMountedRef.current) setConfirmClearAll(false);
+        confirmClearTimerRef.current = null;
+      }, 3000);
+      return;
+    }
+    if (confirmClearTimerRef.current) {
+      clearTimeout(confirmClearTimerRef.current);
+      confirmClearTimerRef.current = null;
+    }
+    setConfirmClearAll(false);
     setModalError(null);
     setFeedbackMsg(null);
     setIsSubmitting(true);
+    const reqSeq = ++requestSeqRef.current;
     clearCustomQuestions((res) => {
+      if (!isMountedRef.current || requestSeqRef.current !== reqSeq) return;
       setIsSubmitting(false);
-      if (res?.error) {
+      if (res?.error && isOpenRef.current) {
         setModalError(res.error);
       }
     });
   };
 
   const handleLoadTemplate = (tpl) => {
+    if (isSubmitting) return;
     setNormalQuestion(tpl.normalQuestion);
     setImposterQuestion(tpl.imposterQuestion);
     setModalError(null);
@@ -155,8 +214,7 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
   };
 
   const handleDeleteTemplate = (index) => {
-    const updated = savedTemplates.filter((_, i) => i !== index);
-    saveToLocalStorage(updated);
+    updateSavedTemplates((prev) => prev.filter((_, i) => i !== index));
   };
 
   useEffect(() => {
@@ -331,11 +389,26 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
                   type="button"
                   disabled={isSubmitting || !isConnected}
                   onClick={handleClearAllRoomQuestions}
-                  className="w-full py-2.5 px-3 rounded-xl text-xs font-bold text-rose-300 bg-rose-500/10 hover:bg-rose-500/20 disabled:opacity-40 border border-rose-500/30 flex items-center justify-center gap-1.5 transition"
+                  className={`w-full py-2.5 px-3 rounded-xl text-xs font-bold disabled:opacity-40 border flex items-center justify-center gap-1.5 transition ${
+                    confirmClearAll
+                      ? 'bg-rose-500 text-white border-rose-400 shadow-md shadow-rose-500/20'
+                      : 'text-rose-300 bg-rose-500/10 hover:bg-rose-500/20 border-rose-500/30'
+                  }`}
                 >
                   <Trash2 className="w-3.5 h-3.5" />
-                  <span>Host: Clear All Room Custom Questions ({roomCount})</span>
+                  <span>
+                    {confirmClearAll
+                      ? `Tap Again to Confirm Clear All (${roomCount})`
+                      : `Host: Clear All Room Custom Questions (${roomCount})`}
+                  </span>
                 </button>
+              )}
+
+              {myQuestions.length > 0 && roomCount > myQuestions.length && (
+                <div className="p-2.5 bg-slate-950/60 border border-slate-800/80 rounded-xl text-[11px] text-slate-400">
+                  {roomCount - myQuestions.length} other custom question
+                  {roomCount - myQuestions.length !== 1 ? 's are' : ' is'} active in this room (hidden to prevent spoilers).
+                </div>
               )}
 
               {myQuestions.length === 0 ? (
@@ -359,17 +432,17 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
                     key={q.id}
                     className="p-3.5 bg-slate-950/80 border border-slate-800 rounded-2xl space-y-2 relative group"
                   >
-                    <div className="pr-8">
+                    <div className="pr-8 min-w-0">
                       <span className="text-[10px] uppercase font-bold text-emerald-400 block mb-0.5">
                         🛡️ Normal
                       </span>
-                      <p className="text-xs font-medium text-slate-200">"{q.normalQuestion}"</p>
+                      <p className="text-xs font-medium text-slate-200 break-words">"{q.normalQuestion}"</p>
                     </div>
-                    <div className="pr-8">
+                    <div className="pr-8 min-w-0">
                       <span className="text-[10px] uppercase font-bold text-rose-400 block mb-0.5">
                         🕵️‍♂️ Imposter
                       </span>
-                      <p className="text-xs font-medium text-slate-300">"{q.imposterQuestion}"</p>
+                      <p className="text-xs font-medium text-slate-300 break-words">"{q.imposterQuestion}"</p>
                     </div>
 
                     <button
@@ -412,8 +485,10 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
 
                     <div className="flex items-center gap-1">
                       <button
+                        type="button"
+                        disabled={isSubmitting}
                         onClick={() => handleLoadTemplate(tpl)}
-                        className="px-2.5 py-1.5 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-400 text-xs font-bold hover:bg-amber-500/25 transition"
+                        className="px-2.5 py-1.5 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-400 text-xs font-bold hover:bg-amber-500/25 disabled:opacity-40 transition"
                       >
                         Use
                       </button>
