@@ -488,5 +488,355 @@
     "icon": "🗄️",
     "normalQuestion": "What is something spicy or suspicious that you might find in someone's top bedside nightstand drawer?",
     "imposterQuestion": "What is something surprising you might find tucked inside the nightstand drawer of an Airbnb or hotel room?"
+  },
+  {
+    "id": "careers_office_perk",
+    "category": "Careers",
+    "icon": "💼",
+    "normalQuestion": "What office perk or benefit makes employees stay at a company longer?",
+    "imposterQuestion": "What campus perk makes college students pick one university over another?"
+  },
+  {
+    "id": "careers_meeting_phrase",
+    "category": "Careers",
+    "icon": "💼",
+    "normalQuestion": "What corporate buzzword or phrase do people overuse in work meetings?",
+    "imposterQuestion": "What excuse do students overuse when asking for a homework extension?"
+  },
+  {
+    "id": "cozy_comfort_show",
+    "category": "Cozy Life",
+    "icon": "🌧️",
+    "normalQuestion": "What is the ultimate comfort TV show or movie to put on while curled up under a blanket?",
+    "imposterQuestion": "What is the best background movie or show to keep on while folding laundry?"
+  },
+  {
+    "id": "cozy_warm_scent",
+    "category": "Cozy Life",
+    "icon": "🌧️",
+    "normalQuestion": "What scented candle or baking smell instantly makes a house feel warm and welcoming?",
+    "imposterQuestion": "What outdoor scent instantly reminds you that autumn has arrived?"
+  },
+  {
+    "id": "daily_habits_commute",
+    "category": "Daily Habits",
+    "icon": "☕",
+    "normalQuestion": "What is something you almost always listen to or do during your daily commute?",
+    "imposterQuestion": "What is something you almost always do while waiting in a long line at the store?"
+  },
+  {
+    "id": "daily_habits_night",
+    "category": "Daily Habits",
+    "icon": "☕",
+    "normalQuestion": "What small routine helps you wind down after a busy day?",
+    "imposterQuestion": "What quick pick-me-up helps you wake up during an afternoon slump?"
+  },
+  {
+    "id": "daily_life_queue",
+    "category": "Daily Life",
+    "icon": "⏳",
+    "normalQuestion": "What everyday errand somehow always takes twice as long as you expected?",
+    "imposterQuestion": "What appointment or check-up makes people feel relieved the moment it is over?"
+  },
+  {
+    "id": "daily_life_forget",
+    "category": "Daily Life",
+    "icon": "⏳",
+    "normalQuestion": "What small everyday item do you seem to misplace inside your own home every week?",
+    "imposterQuestion": "What small item do you always have to borrow from a friend or coworker?"
+  },
+  {
+    "id": "fun_leisure_sunday",
+    "category": "Fun & Leisure",
+    "icon": "☀️",
+    "normalQuestion": "What is your favorite low-stress hobby to spend a free Sunday afternoon on?",
+    "imposterQuestion": "What creative hobby have you always wanted to learn but never had time to start?"
+  },
+  {
+    "id": "fun_leisure_park",
+    "category": "Fun & Leisure",
+    "icon": "☀️",
+    "normalQuestion": "What is a classic outdoor lawn or park activity for a summer barbecue?",
+    "imposterQuestion": "What is a popular arcade or boardwalk game people spend way too many tokens on?"
+  },
+  {
+    "id": "habits_phone_check",
+    "category": "Habits",
+    "icon": "🔑",
+    "normalQuestion": "What is a subconscious habit people do whenever they feel bored or nervous?",
+    "imposterQuestion": "What is a polite habit people do automatically when entering someone else's home?"
+  },
+  {
+    "id": "habits_alarm",
+    "category": "Habits",
+    "icon": "🔑",
+    "normalQuestion": "What morning habit do you wish you had the willpower to stick to every single day?",
+    "imposterQuestion": "What nightly habit do you swear you will quit doing before bed, yet still do?"
+  },
+  {
+    "id": "holidays_tradition",
+    "category": "Holidays",
+    "icon": "🎁",
+    "normalQuestion": "What is a festive food or dish that you only ever eat during the winter holidays?",
+    "imposterQuestion": "What is a classic dessert that always shows up at summer cookouts?"
+  },
+  {
+    "id": "holidays_decor",
+    "category": "Holidays",
+    "icon": "🎁",
+    "normalQuestion": "What holiday decoration do neighbors leave up for way too long after the season ends?",
+    "imposterQuestion": "What festive song gets stuck in your head the moment December starts?"
+  },
+  {
+    "id": "life_skills_cooking",
+    "category": "Life Skills",
+    "icon": "🎓",
+    "normalQuestion": "What is one go-to meal every adult should know how to cook from scratch?",
+    "imposterQuestion": "What is the hardest baking recipe to pull off without messing up the texture?"
+  },
+  {
+    "id": "life_skills_budget",
+    "category": "Life Skills",
+    "icon": "🎓",
+    "normalQuestion": "What practical money tip would you give to someone getting their very first paycheck?",
+    "imposterQuestion": "What piece of advice would you give to someone moving into their first apartment?"
+  },
+  {
+    "id": "money_luxury_splurge",
+    "category": "Money & Luxury",
+    "icon": "💰",
+    "normalQuestion": "What everyday luxury or upgrade is genuinely worth paying extra money for?",
+    "imposterQuestion": "What overpriced status item do people buy mainly to impress other people?"
+  },
+  {
+    "id": "money_luxury_vacay",
+    "category": "Money & Luxury",
+    "icon": "💰",
+    "normalQuestion": "What extravagant amenity would you insist on having in your dream mansion?",
+    "imposterQuestion": "What extravagant feature would you expect to see on a five-star cruise ship?"
+  },
+  {
+    "id": "movies_pop_rewatch",
+    "category": "Movies & Pop Culture",
+    "icon": "🎬",
+    "normalQuestion": "What movie could you rewatch ten times in a row without ever getting bored?",
+    "imposterQuestion": "What classic movie is everyone shocked to hear you have never actually seen?"
+  },
+  {
+    "id": "movies_pop_sidekick",
+    "category": "Movies & Pop Culture",
+    "icon": "🎬",
+    "normalQuestion": "Who is the funniest animated sidekick in movie history?",
+    "imposterQuestion": "Who is the most unforgettable cartoon villain from your childhood?"
+  },
+  {
+    "id": "music_karaoke",
+    "category": "Music",
+    "icon": "🎵",
+    "normalQuestion": "What song or artist is guaranteed to get the entire crowd singing along at karaoke?",
+    "imposterQuestion": "What song do you secretly belt out in the car when nobody else can hear you?"
+  },
+  {
+    "id": "music_concert",
+    "category": "Music",
+    "icon": "🎵",
+    "normalQuestion": "What musical instrument looks the coolest to play live on a concert stage?",
+    "imposterQuestion": "What musical instrument is the most annoying to hear a beginner practice next door?"
+  },
+  {
+    "id": "nightlife_closing",
+    "category": "Nightlife",
+    "icon": "🎉",
+    "normalQuestion": "What makes a night out with friends turn into an unforgettable story?",
+    "imposterQuestion": "What instantly ruins the vibe of a house party the moment it happens?"
+  },
+  {
+    "id": "nightlife_late_spot",
+    "category": "Nightlife",
+    "icon": "🎉",
+    "normalQuestion": "What kind of venue or spot is best for a relaxed Friday night catch-up?",
+    "imposterQuestion": "What kind of venue is best for a loud Saturday night celebration with dancing?"
+  },
+  {
+    "id": "nostalgia_tv",
+    "category": "Nostalgia",
+    "icon": "🧸",
+    "normalQuestion": "What Saturday morning cartoon or kids' TV show still holds up today?",
+    "imposterQuestion": "What retro video game console or game brings back the strongest childhood memories?"
+  },
+  {
+    "id": "nostalgia_candy",
+    "category": "Nostalgia",
+    "icon": "🧸",
+    "normalQuestion": "What childhood candy or treat felt like hitting the jackpot on Halloween?",
+    "imposterQuestion": "What cafeteria snack or dessert was always the first thing traded at lunch?"
+  },
+  {
+    "id": "objects_places_airport",
+    "category": "Objects & Places",
+    "icon": "🏨",
+    "normalQuestion": "What is something you expect to see in almost every busy airport terminal?",
+    "imposterQuestion": "What is something you expect to see in almost every bustling train station?"
+  },
+  {
+    "id": "objects_places_cafe",
+    "category": "Objects & Places",
+    "icon": "🏨",
+    "normalQuestion": "What is an item you are guaranteed to spot in every neighborhood coffee shop?",
+    "imposterQuestion": "What is an item you are guaranteed to spot in every cozy public library?"
+  },
+  {
+    "id": "pet_peeves_texting",
+    "category": "Pet Peeves",
+    "icon": "😤",
+    "normalQuestion": "What texting habit drives you absolutely crazy?",
+    "imposterQuestion": "What phone-call habit makes you instantly want to hang up?"
+  },
+  {
+    "id": "pet_peeves_driving",
+    "category": "Pet Peeves",
+    "icon": "😤",
+    "normalQuestion": "What annoying behavior from other drivers immediately tests your patience in traffic?",
+    "imposterQuestion": "What annoying behavior from pedestrians slows everyone down on a busy sidewalk?"
+  },
+  {
+    "id": "pop_culture_meme",
+    "category": "Pop Culture",
+    "icon": "⭐",
+    "normalQuestion": "What famous movie franchise or TV universe has the most passionate fan base?",
+    "imposterQuestion": "What reality TV competition show gets people arguing the loudest online?"
+  },
+  {
+    "id": "pop_culture_duo",
+    "category": "Pop Culture",
+    "icon": "⭐",
+    "normalQuestion": "Who is the most iconic fictional duo or best-friend pair in pop culture?",
+    "imposterQuestion": "Who is the most famous celebrity couple people always love to follow?"
+  },
+  {
+    "id": "school_days_subject",
+    "category": "School Days",
+    "icon": "🎒",
+    "normalQuestion": "What school subject felt the most useless at the time, or the hardest to stay awake in?",
+    "imposterQuestion": "What school class or elective was genuinely the most fun part of the day?"
+  },
+  {
+    "id": "school_days_fieldtrip",
+    "category": "School Days",
+    "icon": "🎒",
+    "normalQuestion": "What was the single most exciting field trip destination back in elementary school?",
+    "imposterQuestion": "What classic rainy-day gym class game made the whole class lose their minds?"
+  },
+  {
+    "id": "sports_spectator",
+    "category": "Sports",
+    "icon": "🥇",
+    "normalQuestion": "What sport is the most thrilling to watch live inside a packed stadium?",
+    "imposterQuestion": "What sport is the most relaxing or confusing to watch on television?"
+  },
+  {
+    "id": "sports_equipment",
+    "category": "Sports",
+    "icon": "🥇",
+    "normalQuestion": "What sport requires the most surprisingly expensive gear or equipment just to get started?",
+    "imposterQuestion": "What casual backyard sport only needs one cheap piece of gear to play?"
+  },
+  {
+    "id": "style_events_shoes",
+    "category": "Style & Events",
+    "icon": "👗",
+    "normalQuestion": "What type of footwear looks stylish at an event but destroys your feet after an hour?",
+    "imposterQuestion": "What type of footwear is so comfortable you refuse to care what it looks like?"
+  },
+  {
+    "id": "style_events_trend",
+    "category": "Style & Events",
+    "icon": "👗",
+    "normalQuestion": "What past fashion trend do you hope never makes a comeback?",
+    "imposterQuestion": "What timeless wardrobe staple always looks good no matter the decade?"
+  },
+  {
+    "id": "survival_power_out",
+    "category": "Survival",
+    "icon": "🏝️",
+    "normalQuestion": "What is the very first thing you grab when the power suddenly goes out at night?",
+    "imposterQuestion": "What is the first supply that sells out at grocery stores right before a big storm?"
+  },
+  {
+    "id": "survival_lost_woods",
+    "category": "Survival",
+    "icon": "🏝️",
+    "normalQuestion": "What natural clue or landmark would help you navigate if you got lost hiking?",
+    "imposterQuestion": "What gear would you double-check in your pack before setting off on a steep mountain trail?"
+  },
+  {
+    "id": "technology_feature",
+    "category": "Technology",
+    "icon": "📲",
+    "normalQuestion": "What modern smartphone feature could you genuinely not live without for a single week?",
+    "imposterQuestion": "What smartphone notification or pop-up irritates you every single time it appears?"
+  },
+  {
+    "id": "technology_retro",
+    "category": "Technology",
+    "icon": "📲",
+    "normalQuestion": "What piece of older technology from 20 years ago feels hilariously outdated now?",
+    "imposterQuestion": "What futuristic gadget from sci-fi movies do you wish already existed today?"
+  },
+  {
+    "id": "animals_smart",
+    "category": "Animals",
+    "icon": "🦁",
+    "normalQuestion": "What wild animal is surprisingly intelligent or clever when solving problems?",
+    "imposterQuestion": "What animal looks completely harmless or goofy but is actually surprisingly fast?"
+  },
+  {
+    "id": "drinks_winter",
+    "category": "Drinks",
+    "icon": "🍹",
+    "normalQuestion": "What is the best cozy hot drink to warm up with on a freezing winter day?",
+    "imposterQuestion": "What is the most iconic fizzy soda or soft drink to pair with a burger?"
+  },
+  {
+    "id": "games_fun_coop",
+    "category": "Games & Fun",
+    "icon": "🎲",
+    "normalQuestion": "What classic parlor or trivia game is best to play with a big mixed-age group?",
+    "imposterQuestion": "What video game genre is easiest to get totally addicted to for hours?"
+  },
+  {
+    "id": "home_life_upgrade",
+    "category": "Home Life",
+    "icon": "🧹",
+    "normalQuestion": "What piece of furniture makes a living room feel instantly complete?",
+    "imposterQuestion": "What cozy bedroom item is worth investing good money in for better sleep?"
+  },
+  {
+    "id": "senses_sound",
+    "category": "Senses",
+    "icon": "👃",
+    "normalQuestion": "What everyday sound is instantly calming and puts you in a peaceful mood?",
+    "imposterQuestion": "What sudden everyday sound gives you an instant mini heart attack?"
+  },
+  {
+    "id": "shopping_checkout",
+    "category": "Shopping",
+    "icon": "🛍️",
+    "normalQuestion": "What item do you almost always toss into your cart even though it was not on your list?",
+    "imposterQuestion": "What store or website makes it dangerously easy to browse for an hour and spend too much?"
+  },
+  {
+    "id": "snacks_treats_salty",
+    "category": "Snacks & Treats",
+    "icon": "🍿",
+    "normalQuestion": "What is the best crunchy, salty snack to share out of a big bowl at a party?",
+    "imposterQuestion": "What is the best frozen dessert to grab on a scorching summer evening?"
+  },
+  {
+    "id": "vehicles_dream",
+    "category": "Vehicles",
+    "icon": "🏎️",
+    "normalQuestion": "What unusual mode of transportation would be the most fun to try at least once?",
+    "imposterQuestion": "What classic mode of public transit is the most reliable way to cross a big city?"
   }
 ]

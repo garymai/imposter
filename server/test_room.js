@@ -1446,6 +1446,54 @@ assert.ok(ncFirst, 'First next_clue advances 0 -> 1');
 assert.strictEqual(ncRace, null, 'Simultaneous next_clue without expectedIndex rejected');
 assert.strictEqual(ncRoom.currentClueIndex, 1, 'Did not skip speaker #1');
 
+// Prompt anti-repeat history & minimum 3 question pairs per selectable category
+const loadedQuestionsJson = JSON.parse(
+  fs.readFileSync(path.join(__dirname, 'questions.json'), 'utf-8')
+);
+const catCounts = new Map();
+const seenQIds = new Set();
+for (const q of loadedQuestionsJson) {
+  assert.ok(!seenQIds.has(q.id), `Duplicate question id: ${q.id}`);
+  seenQIds.add(q.id);
+  catCounts.set(q.category, (catCounts.get(q.category) || 0) + 1);
+}
+for (const [cat, count] of catCounts.entries()) {
+  assert.ok(count >= 3, `Category "${cat}" has only ${count} question pair(s), expected >= 3`);
+}
+
+// Verify per-room anti-repeat exhausts pool before repeating (Classic mode 'jobs' = 19 words)
+const arRoom = roomManager.createRoom('ar_0', 'AR0', '👑');
+roomManager.joinRoom(arRoom.code, 'ar_1', 'AR1', '🐶');
+roomManager.joinRoom(arRoom.code, 'ar_2', 'AR2', '🐱');
+roomManager.updateSettings(arRoom.code, 'ar_0', { gameMode: 'classic', categoryId: 'jobs' });
+const seenWords = new Set();
+for (let i = 0; i < 19; i++) {
+  const s = roomManager.startGame(arRoom.code, 'ar_0');
+  assert.ifError(s.error);
+  assert.strictEqual(seenWords.has(s.room.currentWord), false, `Repeated word before pool exhausted: ${s.room.currentWord}`);
+  seenWords.add(s.room.currentWord);
+  roomManager.playAgain(arRoom.code, 'ar_0');
+}
+// 20th round resets cleanly without error
+const wrapClassic = roomManager.startGame(arRoom.code, 'ar_0');
+assert.ifError(wrapClassic.error);
+assert.ok(wrapClassic.room.currentWord);
+roomManager.playAgain(arRoom.code, 'ar_0');
+
+// Verify per-room anti-repeat in Question mode ('Daily Habits' = 3 pairs)
+roomManager.updateSettings(arRoom.code, 'ar_0', { gameMode: 'questions', questionCategoryId: 'Daily Habits' });
+const seenQ = new Set();
+for (let i = 0; i < 3; i++) {
+  const s = roomManager.startGame(arRoom.code, 'ar_0');
+  assert.ifError(s.error);
+  assert.strictEqual(seenQ.has(s.room.currentQuestionPair.id), false, 'Repeated question before pool exhausted');
+  seenQ.add(s.room.currentQuestionPair.id);
+  roomManager.playAgain(arRoom.code, 'ar_0');
+}
+const wrapQ = roomManager.startGame(arRoom.code, 'ar_0');
+assert.ifError(wrapQ.error);
+assert.ok(wrapQ.room.currentQuestionPair);
+
 console.log('✅ Spoiler gating, non-string input hardening, persistent ID sync, whitespace spoofing, caps, and clearCustomQuestions verified');
 
 console.log('\n🎉 ALL ROOM MANAGER, MULTI-IMPOSTER, QUESTION MODE & CUSTOM QUESTION TESTS PASSED!\n');

@@ -494,6 +494,8 @@ class RoomManager {
       votes: {}, // voterId -> [targetId1, ...]
       voteResults: null, // { accusedIds, voteCounts, tied }
       idAliases: {}, // oldSocketId -> currentId
+      usedWords: new Set(),
+      usedQuestions: new Set(),
       guessOptions: [],
       winner: null,
       winReason: null
@@ -1113,7 +1115,15 @@ class RoomManager {
     const playerIds = connectedPlayers.map(p => p.id);
 
     if (room.settings.gameMode === 'questions') {
-      const chosenPair = qPool[Math.floor(Math.random() * qPool.length)];
+      if (!room.usedQuestions) room.usedQuestions = new Set();
+      let availableQuestions = qPool.filter(q => !room.usedQuestions.has(q.id));
+      if (availableQuestions.length === 0) {
+        qPool.forEach(q => room.usedQuestions.delete(q.id));
+        availableQuestions = qPool;
+      }
+      const chosenPair =
+        availableQuestions[Math.floor(Math.random() * availableQuestions.length)];
+      room.usedQuestions.add(chosenPair.id);
 
       // Author Cannot Be Imposter Rule:
       // If a custom question is chosen, the player who wrote it is guaranteed to be Innocent!
@@ -1153,15 +1163,26 @@ class RoomManager {
     const shuffledIds = shuffleArray(playerIds);
     const imposterIds = shuffledIds.slice(0, room.settings.imposterCount);
 
-    // Select category & word (Classic mode)
+    // Select category & word uniformly across the pool with per-room anti-repeat history (Classic mode)
     let categoryPool = categoriesData;
     if (room.settings.categoryId && room.settings.categoryId !== 'all') {
       const selected = categoriesData.find(c => c.id === room.settings.categoryId);
       if (selected) categoryPool = [selected];
     }
 
-    const chosenCat = categoryPool[Math.floor(Math.random() * categoryPool.length)];
-    const chosenWord = chosenCat.words[Math.floor(Math.random() * chosenCat.words.length)];
+    const wordPool = categoryPool.flatMap(cat =>
+      cat.words.map(word => ({ category: cat, word, key: `${cat.id}:${word}` }))
+    );
+    if (!room.usedWords) room.usedWords = new Set();
+    let availableWords = wordPool.filter(entry => !room.usedWords.has(entry.key));
+    if (availableWords.length === 0) {
+      wordPool.forEach(entry => room.usedWords.delete(entry.key));
+      availableWords = wordPool;
+    }
+    const chosenEntry = availableWords[Math.floor(Math.random() * availableWords.length)];
+    room.usedWords.add(chosenEntry.key);
+    const chosenCat = chosenEntry.category;
+    const chosenWord = chosenEntry.word;
 
     // Randomize Clue Turn Order
     const clueOrder = shuffleArray(playerIds);
