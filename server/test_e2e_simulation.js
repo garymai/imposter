@@ -4,7 +4,15 @@ const path = require('path');
 const http = require('http');
 const express = require('express');
 const { Server } = require('socket.io');
-const { io: ClientIO } = require('socket.io-client');
+let socketIoClientPath;
+try {
+  socketIoClientPath = require.resolve('socket.io-client', {
+    paths: [__dirname, path.join(__dirname, '../client/node_modules')]
+  });
+} catch {
+  socketIoClientPath = 'socket.io-client';
+}
+const { io: ClientIO } = require(socketIoClientPath);
 const assert = require('assert');
 
 const tempCustomFile = path.join(os.tmpdir(), `imposter_e2e_custom_${process.pid}.json`);
