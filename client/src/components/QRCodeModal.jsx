@@ -161,7 +161,7 @@ export default function QRCodeModal({ isOpen, onClose, roomCode, serverIp }) {
         joinUrl,
         {
           width: 240,
-          margin: 2,
+          margin: 4,
           color: {
             dark: '#0f172a',
             light: '#ffffff'
@@ -174,10 +174,14 @@ export default function QRCodeModal({ isOpen, onClose, roomCode, serverIp }) {
             setQrError('Could not generate QR code — URL may be too long.');
             console.error('Error generating QR code:', err);
           } else {
+            canvas.style.width = '';
+            canvas.style.height = '';
             setQrError(null);
           }
         }
       );
+      canvas.style.width = '';
+      canvas.style.height = '';
     } catch (err) {
       if (!cancelled) {
         clearCanvas();
@@ -216,132 +220,147 @@ export default function QRCodeModal({ isOpen, onClose, roomCode, serverIp }) {
         aria-modal="true"
         aria-labelledby="qr-modal-title"
         tabIndex={-1}
-        className="relative w-full max-w-sm max-h-[90dvh] overflow-y-auto bg-slate-900 border border-slate-800 rounded-3xl p-3.5 sm:p-6 shadow-2xl text-center focus:outline-none"
+        className="relative w-full max-w-sm max-h-[92dvh] flex flex-col overflow-clip bg-slate-900 border border-slate-800 rounded-3xl shadow-2xl text-center focus:outline-none"
       >
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close QR code modal"
-          className="absolute top-3 right-3 sm:top-4 sm:right-4 p-2 text-slate-400 hover:text-white rounded-full bg-slate-800/60 hover:bg-slate-800 transition"
-        >
-          <X className="w-5 h-5" />
-        </button>
-
-        <div className="w-10 h-10 sm:w-12 sm:h-12 mx-auto mb-2 sm:mb-3 rounded-2xl bg-rose-500/10 border border-rose-500/20 flex items-center justify-center text-rose-400">
-          <Smartphone className="w-5 h-5 sm:w-6 sm:h-6" />
-        </div>
-
-        <h3 id="qr-modal-title" className="text-lg sm:text-xl font-bold text-white mb-0.5 sm:mb-1">Scan to Join</h3>
-        <p className="text-xs text-slate-400 mb-2 sm:mb-3">
-          Point your phone camera at the QR code to join Room{' '}
-          <span className="font-mono font-bold text-rose-400">{roomCode}</span>
-        </p>
-
-        {/* QR Code Canvas */}
-        <div className="bg-white p-2 sm:p-3 rounded-2xl shadow-inner inline-flex items-center justify-center max-w-full mx-auto mb-2 sm:mb-3">
-          <canvas
-            ref={canvasRef}
-            className={`rounded-lg w-[168px] min-[360px]:w-[210px] sm:w-[240px] max-w-full !h-auto ${
-              qrError ? 'hidden' : 'block'
-            }`}
-          />
-          {qrError && (
-            <div role="alert" aria-live="assertive" className="w-[168px] min-[360px]:w-[210px] sm:w-[240px] py-6 px-3 flex flex-col items-center justify-center gap-2 text-rose-700">
-              <AlertCircle className="w-7 h-7 flex-shrink-0" />
-              <p className="text-xs font-semibold leading-snug">{qrError}</p>
+        {/* Pinned Header */}
+        <div className="flex-shrink-0 flex items-center justify-between gap-2 px-4 pt-3.5 pb-2.5 sm:px-6 sm:pt-5 sm:pb-3 [@media(max-height:500px)]:py-2 border-b border-slate-800/80">
+          <div className="flex items-center gap-2.5 min-w-0 text-left">
+            <div className="w-8 h-8 sm:w-10 sm:h-10 [@media(max-height:500px)]:w-7 [@media(max-height:500px)]:h-7 flex-shrink-0 rounded-xl bg-rose-500/10 border border-rose-500/20 flex items-center justify-center text-rose-400">
+              <Smartphone className="w-4 h-4 sm:w-5 sm:h-5" />
             </div>
-          )}
-        </div>
-
-        {/* Display the exact URL with local IP */}
-        <div className="mb-2.5 sm:mb-4 p-2 sm:p-2.5 bg-slate-950/80 rounded-xl border border-slate-800/80 text-left">
-          <div className="flex items-center justify-between text-[11px] text-slate-400 mb-1">
-            <span className="flex items-center gap-1">
-              <Wifi className="w-3 h-3 text-emerald-400" />
-              <span>Mobile Join URL</span>
-            </span>
-            <button
-              type="button"
-              onClick={() => setIsEditingHost(!isEditingHost)}
-              className="min-h-[32px] px-2 -mr-1 rounded-lg text-rose-400 hover:text-rose-300 hover:bg-slate-800/70 flex items-center gap-1 transition"
-            >
-              <Edit2 className="w-3 h-3" />
-              <span>{isEditingHost ? 'Close' : 'Change IP'}</span>
-            </button>
+            <div className="min-w-0">
+              <h3 id="qr-modal-title" className="text-base sm:text-lg font-bold text-white leading-tight break-words">
+                Scan to Join
+              </h3>
+              <p className="text-[11px] sm:text-xs text-slate-400 leading-tight">
+                Room <span className="font-mono font-bold text-rose-400">{roomCode}</span>
+              </p>
+            </div>
           </div>
 
-          {isEditingHost ? (
-            <div className="mt-1">
-              <label htmlFor="qr-custom-host" className="sr-only">
-                Custom host IP or URL
-              </label>
-              <input
-                id="qr-custom-host"
-                type="text"
-                maxLength={255}
-                aria-label="Custom host IP or URL"
-                placeholder={detectedIp || 'e.g. 192.168.1.50'}
-                value={customHost}
-                onChange={(e) => setCustomHost(e.target.value)}
-                className="w-full px-2 py-1.5 bg-slate-900 border border-slate-700 rounded text-base text-white placeholder-slate-400 focus:outline-none focus:border-rose-400 focus:ring-2 focus:ring-indigo-400 font-mono"
-              />
-              <p className="text-xs text-slate-300 mt-1">
-                Override host IP if you are using a different network adapter or tunnel.
-              </p>
-              {isInvalidCustomHost && (
-                <div
-                  role="alert"
-                  className="mt-1.5 flex items-center gap-1.5 p-2 rounded-lg bg-amber-500/15 border border-amber-400/40 text-amber-200 text-xs font-medium"
-                >
-                  <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
-                  <span>Invalid host or URL — using default LAN URL instead.</span>
-                </div>
-              )}
-              <p className="text-[11px] font-mono text-slate-300 break-all mt-1.5 select-all">
-                {joinUrl}
-              </p>
-            </div>
-          ) : (
-            <p className="text-[11px] sm:text-xs font-mono font-semibold text-slate-200 break-all select-all">
-              {joinUrl}
-            </p>
-          )}
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close QR code modal"
+            className="flex-shrink-0 p-2 text-slate-400 hover:text-white rounded-full bg-slate-800/60 hover:bg-slate-800 transition"
+          >
+            <X className="w-5 h-5" />
+          </button>
         </div>
 
-        {/* Copy Link Button */}
-        <span className="sr-only" role={copyStatus === 'failed' ? 'alert' : 'status'} aria-live="polite">
-          {copyStatus === 'copied'
-            ? 'Join link copied to clipboard.'
-            : copyStatus === 'failed'
-            ? 'Failed to copy join link. Select the URL above to copy manually.'
-            : ''}
-        </span>
-        <button
-          type="button"
-          onClick={handleCopy}
-          className={`w-full py-2.5 sm:py-3 px-4 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 border transition ${
-            copyStatus === 'failed'
-              ? 'bg-rose-500/15 border-rose-500/40 text-rose-300'
-              : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700'
-          }`}
-        >
-          {copyStatus === 'copied' ? (
-            <>
-              <Check className="w-4 h-4 text-emerald-400" />
-              <span className="text-emerald-400">Link Copied!</span>
-            </>
-          ) : copyStatus === 'failed' ? (
-            <>
-              <AlertCircle className="w-4 h-4 text-rose-400 flex-shrink-0" />
-              <span>Copy Failed — Select URL Above</span>
-            </>
-          ) : (
-            <>
-              <Copy className="w-4 h-4 text-slate-400" />
-              <span>Copy Join Link</span>
-            </>
-          )}
-        </button>
+        {/* Scrollable Body */}
+        <div className="flex-1 min-h-0 overflow-y-auto px-3.5 py-2.5 sm:px-6 sm:py-4 [@media(max-height:500px)]:py-2">
+          <p className="text-xs text-slate-400 mb-2 sm:mb-3 [@media(max-height:500px)]:hidden">
+            Point your phone camera at the QR code to join Room{' '}
+            <span className="font-mono font-bold text-rose-400">{roomCode}</span>
+          </p>
+
+          {/* QR Code Canvas */}
+          <div className="bg-white p-2 sm:p-3 [@media(max-height:500px)]:p-1.5 rounded-2xl shadow-inner inline-flex items-center justify-center max-w-full mx-auto mb-2 sm:mb-3 [@media(max-height:500px)]:mb-2">
+            <canvas
+              ref={canvasRef}
+              className={`rounded-lg !w-[152px] min-[360px]:!w-[184px] sm:!w-[216px] [@media(max-height:500px)]:!w-[128px] max-w-full !h-auto ${
+                qrError ? 'hidden' : 'block'
+              }`}
+            />
+            {qrError && (
+              <div role="alert" aria-live="assertive" className="w-[152px] min-[360px]:w-[184px] sm:w-[216px] [@media(max-height:500px)]:w-[128px] py-6 px-3 flex flex-col items-center justify-center gap-2 text-rose-700">
+                <AlertCircle className="w-7 h-7 flex-shrink-0" />
+                <p className="text-xs font-semibold leading-snug">{qrError}</p>
+              </div>
+            )}
+          </div>
+
+          {/* Display the exact URL with local IP */}
+          <div className="mb-2.5 sm:mb-4 [@media(max-height:500px)]:mb-2 p-2 sm:p-2.5 bg-slate-950/80 rounded-xl border border-slate-800/80 text-left">
+            <div className="flex items-center justify-between text-[11px] text-slate-400 mb-1">
+              <span className="flex items-center gap-1">
+                <Wifi className="w-3 h-3 text-emerald-400" />
+                <span>Mobile Join URL</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => setIsEditingHost(!isEditingHost)}
+                className="min-h-[32px] px-2 -mr-1 rounded-lg text-rose-400 hover:text-rose-300 hover:bg-slate-800/70 flex items-center gap-1 transition"
+              >
+                <Edit2 className="w-3 h-3" />
+                <span>{isEditingHost ? 'Close' : 'Change IP'}</span>
+              </button>
+            </div>
+
+            {isEditingHost ? (
+              <div className="mt-1">
+                <label htmlFor="qr-custom-host" className="sr-only">
+                  Custom host IP or URL
+                </label>
+                <input
+                  id="qr-custom-host"
+                  type="text"
+                  maxLength={255}
+                  aria-label="Custom host IP or URL"
+                  placeholder={detectedIp || 'e.g. 192.168.1.50'}
+                  value={customHost}
+                  onChange={(e) => setCustomHost(e.target.value)}
+                  className="w-full px-2 py-1.5 bg-slate-900 border border-slate-700 rounded text-base text-white placeholder-slate-400 focus:outline-none focus:border-rose-400 focus:ring-2 focus:ring-indigo-400 font-mono"
+                />
+                <p className="text-xs text-slate-300 mt-1">
+                  Override host IP if you are using a different network adapter or tunnel.
+                </p>
+                {isInvalidCustomHost && (
+                  <div
+                    role="alert"
+                    className="mt-1.5 flex items-center gap-1.5 p-2 rounded-lg bg-amber-500/15 border border-amber-400/40 text-amber-200 text-xs font-medium"
+                  >
+                    <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
+                    <span>Invalid host or URL — using default LAN URL instead.</span>
+                  </div>
+                )}
+                <p className="text-[11px] font-mono text-slate-300 break-all mt-1.5 select-all">
+                  {joinUrl}
+                </p>
+              </div>
+            ) : (
+              <p className="text-[11px] sm:text-xs font-mono font-semibold text-slate-200 break-all select-all">
+                {joinUrl}
+              </p>
+            )}
+          </div>
+
+          {/* Copy Link Button */}
+          <span className="sr-only" role={copyStatus === 'failed' ? 'alert' : 'status'} aria-live="polite">
+            {copyStatus === 'copied'
+              ? 'Join link copied to clipboard.'
+              : copyStatus === 'failed'
+              ? 'Failed to copy join link. Select the URL above to copy manually.'
+              : ''}
+          </span>
+          <button
+            type="button"
+            onClick={handleCopy}
+            className={`w-full py-2.5 sm:py-3 px-4 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 border transition ${
+              copyStatus === 'failed'
+                ? 'bg-rose-500/15 border-rose-500/40 text-rose-300'
+                : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700'
+            }`}
+          >
+            {copyStatus === 'copied' ? (
+              <>
+                <Check className="w-4 h-4 text-emerald-400" />
+                <span className="text-emerald-400">Link Copied!</span>
+              </>
+            ) : copyStatus === 'failed' ? (
+              <>
+                <AlertCircle className="w-4 h-4 text-rose-400 flex-shrink-0" />
+                <span>Copy Failed — Select URL Above</span>
+              </>
+            ) : (
+              <>
+                <Copy className="w-4 h-4 text-slate-400" />
+                <span>Copy Join Link</span>
+              </>
+            )}
+          </button>
+        </div>
       </div>
     </div>
   );
