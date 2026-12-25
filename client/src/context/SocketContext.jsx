@@ -167,19 +167,27 @@ export const SocketProvider = ({ children }) => {
         updateRejoinStatus('idle');
         return;
       }
+      const normalizedActiveCode =
+        String(activeSession.roomCode || '').trim().toUpperCase() || null;
       clearRejoinTimer();
       inFlightAutoRejoinRef.current = true;
       rejoinAttemptRef.current = attempt;
+      // Clear any superseded create/join intent and un-exclude this room so
+      // subsequent room_state broadcasts for the rejoined room are never dropped.
+      pendingActionRef.current = null;
+      if (normalizedActiveCode) {
+        excludedRoomCodesRef.current.delete(normalizedActiveCode);
+      }
       updateRejoinStatus('rejoining');
       const reqSeq = ++joinSeqRef.current;
-      pendingRoomCodeRef.current =
-        String(activeSession.roomCode || '').trim().toUpperCase() || null;
+      pendingRoomCodeRef.current = normalizedActiveCode;
 
       emitWithAck(sock, 'join_room', activeSession, (res) => {
         if (joinSeqRef.current !== reqSeq) return;
         inFlightAutoRejoinRef.current = false;
         if (res?.error) {
           if (!res.transportError) {
+            pendingActionRef.current = null;
             pendingRoomCodeRef.current = null;
             isBoundRef.current = false;
             rejoinAttemptRef.current = 0;
@@ -212,7 +220,9 @@ export const SocketProvider = ({ children }) => {
             updateRejoinStatus('failed');
           }
         } else if (res?.state) {
+          pendingActionRef.current = null;
           pendingRoomCodeRef.current = null;
+          excludedRoomCodesRef.current.clear();
           isBoundRef.current = true;
           rejoinAttemptRef.current = 0;
           clearRejoinTimer();
@@ -490,11 +500,27 @@ export const SocketProvider = ({ children }) => {
         for (const code of addedExcluded) {
           excludedRoomCodesRef.current.delete(code);
         }
-        updateRejoinStatus(prevRejoinStatus);
-        if (res.transportError && !gameStateRef.current && socket.connected) {
+        // Only emit unscoped leave_room cleanup when there is no preserved session;
+        // otherwise a delayed rejoin could have bound the socket to prevSession.
+        if (res.transportError && !gameStateRef.current && !prevSession && socket.connected) {
           socket.emit('leave_room');
         }
         reportError(res.error);
+        if (
+          prevRejoinStatus === 'rejoining' &&
+          prevSession &&
+          !prevIsBound &&
+          sessionRef.current?.roomCode === prevSession.roomCode
+        ) {
+          const activeSocket = socketRef.current || socket;
+          if (activeSocket.connected && typeof attemptAutoRejoinRef.current === 'function') {
+            attemptAutoRejoinRef.current(activeSocket, 0);
+          } else {
+            updateRejoinStatus('idle');
+          }
+        } else {
+          updateRejoinStatus(prevRejoinStatus === 'rejoining' ? 'idle' : prevRejoinStatus);
+        }
       } else if (res?.state) {
         pendingActionRef.current = null;
         pendingRoomCodeRef.current = null;
@@ -523,6 +549,7 @@ export const SocketProvider = ({ children }) => {
     }
     wasKickedRef.current = false;
     reportError(null);
+    const prevSession = sessionRef.current;
     const prevRejoinStatus = rejoinStatusRef.current;
     const prevPendingRoomCode = pendingRoomCodeRef.current;
     const prevIsBound = isBoundRef.current;
@@ -569,11 +596,27 @@ export const SocketProvider = ({ children }) => {
         if (hadExcludedNormalized && normalizedCode) {
           excludedRoomCodesRef.current.add(normalizedCode);
         }
-        updateRejoinStatus(prevRejoinStatus);
-        if (res.transportError && !gameStateRef.current && socket.connected) {
+        // Only emit unscoped leave_room cleanup when there is no preserved session;
+        // otherwise a delayed rejoin could have bound the socket to prevSession.
+        if (res.transportError && !gameStateRef.current && !prevSession && socket.connected) {
           socket.emit('leave_room');
         }
         reportError(res.error);
+        if (
+          prevRejoinStatus === 'rejoining' &&
+          prevSession &&
+          !prevIsBound &&
+          sessionRef.current?.roomCode === prevSession.roomCode
+        ) {
+          const activeSocket = socketRef.current || socket;
+          if (activeSocket.connected && typeof attemptAutoRejoinRef.current === 'function') {
+            attemptAutoRejoinRef.current(activeSocket, 0);
+          } else {
+            updateRejoinStatus('idle');
+          }
+        } else {
+          updateRejoinStatus(prevRejoinStatus === 'rejoining' ? 'idle' : prevRejoinStatus);
+        }
       } else if (res?.state) {
         pendingActionRef.current = null;
         pendingRoomCodeRef.current = null;
