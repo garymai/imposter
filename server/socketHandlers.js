@@ -387,6 +387,10 @@ function registerSocketHandlers(io, socket) {
   // 5. Player Ready (viewed role)
   socket.on('player_ready', (payload, callback) => {
     const { cb } = parsePayload(payload, callback);
+    if (!checkSocketEventRateLimit()) {
+      if (typeof cb === 'function') cb({ error: RATE_LIMITED_ERROR });
+      return;
+    }
     try {
       const roomCode = roomManager.socketToRoom.get(socket.id);
       if (!roomCode) {
@@ -394,9 +398,12 @@ function registerSocketHandlers(io, socket) {
         return;
       }
 
+      const alreadyReady = roomManager.rooms.get(roomCode)?.readyPlayers?.has(socket.id) ?? false;
       const room = roomManager.playerReady(roomCode, socket.id);
       if (room) {
-        broadcastRoomState(io, room);
+        if (!alreadyReady || room.phase !== 'role_reveal') {
+          broadcastRoomState(io, room);
+        }
         if (typeof cb === 'function') cb({ success: true });
       } else if (typeof cb === 'function') {
         cb({ error: 'Cannot mark ready right now' });

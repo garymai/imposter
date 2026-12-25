@@ -801,6 +801,43 @@ async function runE2ESimulation() {
         `Untrusted peer must not bypass create_room rate limit via spoofed XFF (got ${JSON.stringify(spoofedRes)})`
       );
       console.log('✅ TRUST_PROXY IP extraction, bounded rate map, 24p LAN join, brute-force & mutation limits verified');
+
+      // 23. Round 10 R10-B2: player_ready rate limiting and duplicate no-op broadcast suppression
+      process.env.TRUST_PROXY = '1';
+      const prHost = await createClientWithIp('198.51.100.120');
+      const prAlice = await createClientWithIp('198.51.100.121');
+      const prBob = await createClientWithIp('198.51.100.122');
+      const prCreate = await emitAck(prHost, 'create_room', { playerName: 'PrHost', avatar: '👑' });
+      assert.ok(prCreate.success);
+      assert.ok((await emitAck(prAlice, 'join_room', { roomCode: prCreate.roomCode, playerName: 'PrAlice', avatar: '🐱' })).success);
+      assert.ok((await emitAck(prBob, 'join_room', { roomCode: prCreate.roomCode, playerName: 'PrBob', avatar: '🐶' })).success);
+      assert.ok((await emitAck(prHost, 'start_game', {})).success);
+      await new Promise((r) => setTimeout(r, 80));
+
+      let prBobBroadcasts = 0;
+      const onPrBobState = () => { prBobBroadcasts += 1; };
+      prBob.on('room_state', onPrBobState);
+
+      let prSuccess = 0;
+      let prRateLimited = 0;
+      for (let i = 0; i < 30; i++) {
+        const res = await emitAck(prAlice, 'player_ready', {});
+        if (res && res.success) prSuccess += 1;
+        else if (res && res.error && /too many requests/i.test(res.error)) prRateLimited += 1;
+      }
+      await new Promise((r) => setTimeout(r, 120));
+      prBob.off('room_state', onPrBobState);
+
+      assert.strictEqual(
+        prBobBroadcasts,
+        1,
+        `Expected exactly 1 room_state broadcast for 30 player_ready emits from 1 player (got ${prBobBroadcasts})`
+      );
+      assert.ok(
+        prRateLimited >= 10,
+        `Expected player_ready burst to hit rate limit >=10 times (got ${prRateLimited}, success=${prSuccess})`
+      );
+      console.log('✅ player_ready rate limiting and duplicate broadcast suppression verified');
     } finally {
       if (prevTrustProxy === undefined) delete process.env.TRUST_PROXY;
       else process.env.TRUST_PROXY = prevTrustProxy;
