@@ -82,6 +82,12 @@ function toPublicCustomPair(q) {
   return publicFields;
 }
 
+const MAX_CUSTOM_QUESTION_GRAPHEMES = 150;
+function maxCodeUnitsForLen(maxLen) {
+  return Math.max(maxLen * 4, maxLen + 32);
+}
+const MAX_CUSTOM_QUESTION_CODE_UNITS = maxCodeUnitsForLen(MAX_CUSTOM_QUESTION_GRAPHEMES);
+
 function loadCustomQuestions() {
   try {
     if (fs.existsSync(CUSTOM_QUESTIONS_PATH)) {
@@ -97,8 +103,8 @@ function loadCustomQuestions() {
               typeof q.imposterQuestion === 'string'
           )
           .map((q, idx) => {
-            const normalQuestion = cleanString(q.normalQuestion, 150);
-            const imposterQuestion = cleanString(q.imposterQuestion, 150);
+            const normalQuestion = cleanString(q.normalQuestion, MAX_CUSTOM_QUESTION_GRAPHEMES);
+            const imposterQuestion = cleanString(q.imposterQuestion, MAX_CUSTOM_QUESTION_GRAPHEMES);
             if (
               !normalQuestion ||
               !imposterQuestion ||
@@ -146,9 +152,9 @@ const VARIATION_SELECTOR_RE = /[\uFE00-\uFE0F]/u;
 const EMOJI_VS_BASE_RE = /(?:\p{Extended_Pictographic}|[#*0-9])/u;
 const VISIBLE_CHECK_STRIP_RE = /(?:\s|\p{M}|[\uFE00-\uFE0F\u180B-\u180F]|\p{Cf}|\p{Cc})/gu;
 
-const MAX_COMBINING_MARKS_PER_GRAPHEME = 2;
+const MAX_COMBINING_MARKS_PER_GRAPHEME = 3;
 const MAX_ZWJ_JOINS_PER_GRAPHEME = 4;
-const MAX_CODE_UNITS_PER_GRAPHEME = 16;
+const MAX_CODE_UNITS_PER_GRAPHEME = 20;
 const DEFAULT_MAX_RAW_CODE_UNITS = 2400;
 
 function sliceSafeCodeUnits(str, maxUnits) {
@@ -182,6 +188,8 @@ function sanitizeGrapheme(grapheme) {
       if (COMBINING_MARK_RE.test(ch)) {
         if (combiningCount >= MAX_COMBINING_MARKS_PER_GRAPHEME) continue;
         combiningCount += 1;
+      } else if (!VARIATION_SELECTOR_RE.test(ch)) {
+        combiningCount = 0;
       }
       if (partOut.length + ch.length > MAX_CODE_UNITS_PER_GRAPHEME) break;
       partOut += ch;
@@ -283,12 +291,16 @@ function cleanString(val, maxLen) {
 
   if (sanitizedGraphemes.length === 0) return '';
 
-  let finalGraphemes = sanitizedGraphemes;
+  // Canonicalize to Unicode NFC after bounding combining marks so NFC/NFD inputs compare identically
+  const nfcSanitized = sanitizedGraphemes.join('').normalize('NFC').trim();
+  if (!nfcSanitized) return '';
+
+  let finalGraphemes = getGraphemes(nfcSanitized);
   if (typeof maxLen === 'number') {
     if (finalGraphemes.length > maxLen) {
       finalGraphemes = finalGraphemes.slice(0, maxLen);
     }
-    const maxCodeUnits = Math.max(maxLen * 4, maxLen + 32);
+    const maxCodeUnits = maxCodeUnitsForLen(maxLen);
     let totalUnits = finalGraphemes.reduce((sum, g) => sum + g.length, 0);
     while (finalGraphemes.length > 0 && totalUnits > maxCodeUnits) {
       totalUnits -= finalGraphemes.pop().length;
@@ -1199,8 +1211,18 @@ class RoomManager {
       return { error: 'Both Normal Question and Imposter Question are required!' };
     }
 
-    if (getGraphemes(cleanNormal).length > 150 || getGraphemes(cleanImposter).length > 150) {
+    if (
+      getGraphemes(cleanNormal).length > MAX_CUSTOM_QUESTION_GRAPHEMES ||
+      getGraphemes(cleanImposter).length > MAX_CUSTOM_QUESTION_GRAPHEMES
+    ) {
       return { error: 'Questions must be 150 characters or less' };
+    }
+
+    if (
+      cleanNormal.length > MAX_CUSTOM_QUESTION_CODE_UNITS ||
+      cleanImposter.length > MAX_CUSTOM_QUESTION_CODE_UNITS
+    ) {
+      return { error: `Questions are too long (maximum ${MAX_CUSTOM_QUESTION_CODE_UNITS} code units)` };
     }
 
     if (cleanNormal.toLowerCase() === cleanImposter.toLowerCase()) {

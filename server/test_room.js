@@ -1853,7 +1853,7 @@ for (const bAction of ['disconnect', 'explicit']) {
   });
   assert.ifError(zqRes.error);
   assert.ok(
-    Buffer.byteLength(zqRes.customPair.normalQuestion, 'utf-8') <= 900,
+    Buffer.byteLength(zqRes.customPair.normalQuestion, 'utf-8') <= 1050,
     `Zalgo custom question must be bounded (got ${Buffer.byteLength(zqRes.customPair.normalQuestion, 'utf-8')}B)`
   );
 
@@ -1875,7 +1875,7 @@ for (const bAction of ['disconnect', 'explicit']) {
   const zalgoAns = ('x' + '\u0301'.repeat(500)).repeat(100);
   assert.ifError(roomManager.submitAnswer(zRoom.code, 'zal_0', zalgoAns).error);
   assert.ok(
-    Buffer.byteLength(zRoom.answers.zal_0, 'utf-8') <= 600,
+    Buffer.byteLength(zRoom.answers.zal_0, 'utf-8') <= 700,
     `Zalgo answer must be bounded (got ${Buffer.byteLength(zRoom.answers.zal_0, 'utf-8')}B)`
   );
 }
@@ -2426,6 +2426,123 @@ console.log('✅ Multi-imposter attrition parity, requiredVotes exposure, forced
   }
 }
 console.log('✅ Invalidated ballot clearing on mid-voting kick/leave and requiredVotes shrink verified');
+
+// Round 4 R4-B1: Preserve valid Devanagari/Hindi conjuncts and 3-mark Arabic/Hebrew clusters while bounding Zalgo
+{
+  const unicodeCases = [
+    ['Hindi Lakshmi', 'लक्ष्मी'],
+    ['Hindi International', 'अंतर्राष्ट्रीय'],
+    ['Hindi France', 'फ़्रांस'],
+    ['Hindi Woman', 'स्त्री'],
+    ['Hindi Ministry', 'मन्त्रालय'],
+    ['Hindi Series', 'श्रृंखला'],
+    ['Arabic Allah', 'ٱللَّٰهِ'],
+    ['Hebrew Shalom', 'שָּׁלוֹם']
+  ];
+  const uHost = roomManager.createRoom('r4b1_0', unicodeCases[0][1], '🦊');
+  assert.strictEqual(uHost.players[0].name, unicodeCases[0][1].normalize('NFC'));
+  for (const [label, word] of unicodeCases) {
+    const res = roomManager.addCustomQuestion(uHost.code, 'r4b1_0', {
+      normalQuestion: word,
+      imposterQuestion: `${word}?`
+    });
+    assert.ifError(res.error, `${label} should be accepted`);
+    assert.strictEqual(
+      res.customPair.normalQuestion,
+      word.normalize('NFC'),
+      `${label} combining marks must be preserved (NFC-normalized)`
+    );
+  }
+  const zalgoOne = 'a' + '\u0301'.repeat(50);
+  const zOneRoom = roomManager.createRoom('r4b1_z', zalgoOne, '🦊');
+  assert.ok(
+    zOneRoom.players[0].name.length <= 20,
+    `Zalgo flood must stay bounded (got len=${zOneRoom.players[0].name.length})`
+  );
+  // VS must not reset combining-mark counter
+  const vsBypass = 'a' + '\u0301'.repeat(3) + '\uFE00' + '\u0301'.repeat(10);
+  const vsBypassRoom = roomManager.createRoom('r4b1_vs', vsBypass, '🦊');
+  assert.ok(
+    vsBypassRoom.players[0].name.length <= 6,
+    `VS must not reset combining-mark counter (got len=${vsBypassRoom.players[0].name.length})`
+  );
+}
+console.log('✅ Round 4 R4-B1 Indic/Arabic/Hebrew cluster preservation and Zalgo/VS bounds verified');
+
+// Round 4 R4-B2: addCustomQuestion and loadCustomQuestions enforce identical 150-grapheme / 600-code-unit cap
+{
+  roomManager.persistentCustomQuestions = [];
+  const pRoom = roomManager.createRoom('r4b2_0', 'PersistHost', '🦊');
+  const fam = '👨‍👩‍👧‍👦'; // 11 UTF-16 code units, 1 grapheme
+  const over1 = roomManager.addCustomQuestion(pRoom.code, 'r4b2_0', {
+    normalQuestion: fam.repeat(149) + 'A',
+    imposterQuestion: fam.repeat(149) + 'B'
+  });
+  assert.ok(over1.error, '1640-code-unit family emoji question must be rejected on write to match load cap');
+
+  const over2 = roomManager.addCustomQuestion(pRoom.code, 'r4b2_0', {
+    normalQuestion: fam.repeat(150),
+    imposterQuestion: 'Simple question?'
+  });
+  assert.ok(over2.error, '1650-code-unit family emoji question must be rejected on write to match load cap');
+
+  // Exact boundary (600 code units, <= 150 graphemes) persists and reloads losslessly 1-to-1
+  const exactNormal = ('Q' + '\u0301'.repeat(3)).repeat(150);
+  const exactImposter = ('I' + '\u0301'.repeat(3)).repeat(150);
+  const okRes = roomManager.addCustomQuestion(pRoom.code, 'r4b2_0', {
+    normalQuestion: exactNormal,
+    imposterQuestion: exactImposter
+  });
+  assert.ifError(okRes.error);
+  assert.strictEqual(okRes.customPair.normalQuestion.length, 600);
+  await roomManager.flushCustomQuestions();
+
+  const cachedPath = require.resolve('./roomManager');
+  const origCache = require.cache[cachedPath];
+  delete require.cache[cachedPath];
+  const reloadedMgr = require('./roomManager');
+  require.cache[cachedPath] = origCache;
+
+  const reloadedMatch = reloadedMgr.persistentCustomQuestions.find(
+    q => q.normalQuestion === okRes.customPair.normalQuestion && q.imposterQuestion === okRes.customPair.imposterQuestion
+  );
+  assert.ok(reloadedMatch, 'Accepted 600-code-unit custom question must reload losslessly 1-to-1');
+  roomManager.persistentCustomQuestions = [];
+}
+console.log('✅ Round 4 R4-B2 aligned custom question write/load cap and lossless reload verified');
+
+// Round 4 R4-B3: NFC canonicalization deduplicates NFC/NFD names, custom questions, and normalizes answers
+{
+  const nfcRoom = roomManager.createRoom('r4b3_0', 'Jos\u00e9', '🦊');
+  assert.strictEqual(nfcRoom.players[0].name, 'Jos\u00e9');
+  const nfdJoin = roomManager.joinRoom(nfcRoom.code, 'r4b3_1', 'Jose\u0301', '🐱');
+  assert.ok(nfdJoin.error, 'NFD duplicate player name Jose\\u0301 must be rejected against NFC Jos\\u00e9');
+
+  const selfDup = roomManager.addCustomQuestion(nfcRoom.code, 'r4b3_0', {
+    normalQuestion: 'Caf\u00e9?',
+    imposterQuestion: 'Cafe\u0301?'
+  });
+  assert.ok(selfDup.error, 'Visually identical NFC/NFD normal/imposter question must be rejected');
+
+  const qA = roomManager.addCustomQuestion(nfcRoom.code, 'r4b3_0', {
+    normalQuestion: 'Caf\u00e9?',
+    imposterQuestion: 'Tea?'
+  });
+  assert.ifError(qA.error);
+  const qB = roomManager.addCustomQuestion(nfcRoom.code, 'r4b3_0', {
+    normalQuestion: 'Cafe\u0301?',
+    imposterQuestion: 'Tea?'
+  });
+  assert.ok(qB.error, 'Duplicate NFD custom question pair must be rejected against NFC pair');
+
+  roomManager.joinRoom(nfcRoom.code, 'r4b3_2', 'PlayerB', '🐶');
+  roomManager.joinRoom(nfcRoom.code, 'r4b3_3', 'PlayerC', '🐼');
+  roomManager.updateSettings(nfcRoom.code, 'r4b3_0', { gameMode: 'questions' });
+  roomManager.startGame(nfcRoom.code, 'r4b3_0');
+  assert.ifError(roomManager.submitAnswer(nfcRoom.code, 'r4b3_0', 'Cafe\u0301').error);
+  assert.strictEqual(nfcRoom.answers.r4b3_0, 'Caf\u00e9', 'submitAnswer must normalize to NFC');
+}
+console.log('✅ Round 4 R4-B3 NFC canonicalization verified for names, custom questions, and answers');
 
 console.log('\n🎉 ALL ROOM MANAGER, MULTI-IMPOSTER, QUESTION MODE & CUSTOM QUESTION TESTS PASSED!\n');
 } finally {
