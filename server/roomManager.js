@@ -843,6 +843,7 @@ class RoomManager {
         const detachedId = `left_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
         player.hasLeft = true;
         player.reconnectToken = null;
+        delete room.votes[socketId];
         this.migratePlayerId(room, socketId, detachedId);
       }
 
@@ -1502,8 +1503,10 @@ class RoomManager {
       voteCounts[p.id] = 0;
     });
 
-    // Count all votes for active players
-    Object.values(room.votes).forEach(targets => {
+    // Count all votes cast by active (non-left) players for active targets
+    const activePlayerIds = new Set(activePlayers.map(p => p.id));
+    Object.entries(room.votes).forEach(([voterId, targets]) => {
+      if (!activePlayerIds.has(voterId)) return;
       targets.forEach(tid => {
         if (voteCounts[tid] !== undefined) {
           voteCounts[tid] += 1;
@@ -1589,6 +1592,12 @@ class RoomManager {
           room.settings.imposterCount === 2
             ? 'The vote ended in a tie! Not all imposters were clearly voted out.'
             : 'The vote ended in a tie! The Imposter blended in and escaped!';
+      } else if (accusedIds.length === 0) {
+        room.winner = 'imposters';
+        room.winReason =
+          room.settings.imposterCount > 1
+            ? 'Voting ended with no votes cast — the Imposters escaped!'
+            : 'Voting ended with no votes cast — the Imposter escaped!';
       } else {
         room.winner = 'imposters';
         room.winReason =
@@ -1612,6 +1621,11 @@ class RoomManager {
           room.settings.imposterCount === 2
             ? 'The vote ended in a tie! Not all imposters were clearly voted out.'
             : 'The vote ended in a tie! The Imposter escaped detection!';
+      } else if (accusedIds.length === 0) {
+        room.winReason =
+          room.settings.imposterCount > 1
+            ? 'Voting ended with no votes cast — the Imposters escaped!'
+            : 'Voting ended with no votes cast — the Imposter escaped!';
       } else {
         room.winReason =
           room.settings.imposterCount === 2
@@ -1745,6 +1759,7 @@ class RoomManager {
       }
       const detachedId = `left_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
       targetPlayer.hasLeft = true;
+      delete room.votes[targetId];
       this.migratePlayerId(room, targetId, detachedId);
       this.checkPhaseAutoAdvance(roomCode);
     }

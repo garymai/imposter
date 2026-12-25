@@ -434,7 +434,9 @@ function registerSocketHandlers(io, socket) {
           targetSocket.leave(`room_${roomCode}`);
           const disconnectTimer = setTimeout(() => {
             try {
-              targetSocket.disconnect(true);
+              if (!roomManager.socketToRoom.has(targetSocket.id)) {
+                targetSocket.disconnect(true);
+              }
             } catch {
               // Ignore disconnect cleanup error
             }

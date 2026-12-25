@@ -1600,6 +1600,62 @@ assert.throws(
 );
 roomManager.maxRooms = origMaxRooms;
 
+// Departed voters' ballots are excluded from tallyVotes while transiently disconnected voters' ballots are preserved (BUG-03)
+for (const departMode of ['kick', 'leave', 'transient']) {
+  const bvRoom = roomManager.createRoom(`bv_${departMode}_0`, 'BV0', '👑');
+  for (let i = 1; i <= 3; i++) roomManager.joinRoom(bvRoom.code, `bv_${departMode}_${i}`, `BV${i}`, '🐶');
+  roomManager.startGame(bvRoom.code, `bv_${departMode}_0`);
+  bvRoom.players.forEach(p => roomManager.playerReady(bvRoom.code, p.id));
+  roomManager.startVoting(bvRoom.code, `bv_${departMode}_0`);
+  const imp = bvRoom.imposterIds[0];
+  const nonHostInnos = bvRoom.players.map(p => p.id).filter(id => id !== imp && id !== `bv_${departMode}_0`);
+  const departer = nonHostInnos[0];
+  const targetInno = nonHostInnos[1] || `bv_${departMode}_0`;
+  const lastVoter = bvRoom.players.map(p => p.id).find(id => id !== imp && id !== departer && id !== targetInno);
+  roomManager.submitVote(bvRoom.code, departer, [targetInno]);
+  roomManager.submitVote(bvRoom.code, imp, [targetInno]);
+  roomManager.submitVote(bvRoom.code, targetInno, [imp]);
+  if (departMode === 'kick') {
+    assert.ifError(roomManager.kickPlayer(bvRoom.code, `bv_${departMode}_0`, departer).error);
+  } else if (departMode === 'leave') {
+    roomManager.leaveRoom(departer, { explicit: true });
+  } else {
+    roomManager.leaveRoom(departer);
+  }
+  roomManager.submitVote(bvRoom.code, lastVoter, [imp]);
+  if (departMode === 'transient') {
+    assert.strictEqual(bvRoom.phase, 'results', 'Transient disconnect ballot preserved -> 2-2 tie');
+    assert.strictEqual(bvRoom.voteResults.tied, true);
+    assert.strictEqual(bvRoom.voteResults.voteCounts[targetInno], 2);
+  } else {
+    assert.strictEqual(bvRoom.phase, 'imposter_guess', `${departMode}: departed ballot dropped -> imposter caught`);
+    assert.strictEqual(bvRoom.voteResults.tied, false);
+    assert.strictEqual(bvRoom.voteResults.voteCounts[targetInno], 1);
+    assert.strictEqual(bvRoom.voteResults.voteCounts[imp], 2);
+  }
+}
+
+// forceAdvancePhase with 0 votes cast produces accurate zero-vote winReason (BUG-11)
+for (const gm of ['classic', 'questions']) {
+  const zvRoom = roomManager.createRoom(`zv_${gm}_0`, 'ZV0', '👑');
+  roomManager.joinRoom(zvRoom.code, `zv_${gm}_1`, 'ZV1', '🐶');
+  roomManager.joinRoom(zvRoom.code, `zv_${gm}_2`, 'ZV2', '🐱');
+  roomManager.updateSettings(zvRoom.code, `zv_${gm}_0`, { gameMode: gm });
+  roomManager.startGame(zvRoom.code, `zv_${gm}_0`);
+  if (gm === 'classic') {
+    zvRoom.players.forEach(p => roomManager.playerReady(zvRoom.code, p.id));
+  } else {
+    roomManager.forceAdvancePhase(zvRoom.code, `zv_${gm}_0`);
+  }
+  roomManager.startVoting(zvRoom.code, `zv_${gm}_0`);
+  assert.ifError(roomManager.forceAdvancePhase(zvRoom.code, `zv_${gm}_0`).error);
+  assert.strictEqual(zvRoom.phase, 'results');
+  assert.strictEqual(zvRoom.winner, 'imposters');
+  assert.deepStrictEqual(zvRoom.voteResults.accusedIds, []);
+  assert.match(zvRoom.winReason, /no votes cast/i, `${gm} zero-vote winReason must mention no votes cast`);
+  assert.ok(!/voted out an innocent/i.test(zvRoom.winReason), 'Must not claim innocents voted out an innocent when 0 votes cast');
+}
+
 console.log('✅ Spoiler gating, non-string input hardening, persistent ID sync, whitespace spoofing, caps, and clearCustomQuestions verified');
 
 console.log('\n🎉 ALL ROOM MANAGER, MULTI-IMPOSTER, QUESTION MODE & CUSTOM QUESTION TESTS PASSED!\n');

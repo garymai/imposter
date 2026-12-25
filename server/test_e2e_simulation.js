@@ -493,6 +493,18 @@ async function runE2ESimulation() {
     const kickedPayload = await afkP3Kicked;
     assert.strictEqual(kickedPayload.roomCode, afkCode, 'Kicked socket receives kicked event');
 
+    // Regression (BUG-02): Kicked player immediately creating a new room must NOT be disconnected by the 50ms timer
+    let kickedVictimDisconnected = false;
+    afkP3.on('disconnect', () => {
+      kickedVictimDisconnected = true;
+    });
+    const victimNewRoom = await emitAck(afkP3, 'create_room', { playerName: 'AfkE2E3Fresh', avatar: '🐸' });
+    assert.ok(victimNewRoom.success && victimNewRoom.roomCode, 'Kicked player can immediately create a new room');
+    await new Promise((r) => setTimeout(r, 120));
+    assert.strictEqual(kickedVictimDisconnected, false, '50ms kick timer must NOT disconnect socket after joining a new room');
+    assert.strictEqual(afkP3.connected, true);
+    await emitAck(afkP3, 'leave_room', {});
+
     await emitAck(afkH, 'start_game', {});
     await new Promise((r) => setTimeout(r, 60));
     const nonHostFa = await emitAck(afkP1, 'force_advance', {});
