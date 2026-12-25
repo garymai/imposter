@@ -508,10 +508,19 @@ assert.ifError(okSkip.error);
 assert.strictEqual(okSkip.room.phase, 'results');
 assert.strictEqual(okSkip.room.winner, 'innocents');
 
-// playAgain prunes disconnected players
+// playAgain keeps transiently disconnected players with lobby grace timer (prunes hasLeft players)
+roomManager.lobbyGraceMs = 40;
 roomManager.playAgain(hCode, recGame.room.hostId);
-assert.strictEqual(recGame.room.players.length, 2, 'Disconnected player pruned on playAgain');
-console.log('✅ Mid-game reconnect migration, permission guards, skipImposterGuess, and ghost pruning verified');
+assert.strictEqual(recGame.room.players.length, 3, 'Transiently disconnected player kept on playAgain with grace timer');
+assert.strictEqual(
+  roomManager.lobbyDisconnectTimers.has(`${hCode}:${origImpPlayer.name.toLowerCase()}`),
+  true,
+  'Transiently disconnected player gets lobby grace timer on playAgain'
+);
+await new Promise(r => setTimeout(r, 80));
+assert.strictEqual(recGame.room.players.length, 2, 'Transiently disconnected player pruned after grace timer expires');
+roomManager.lobbyGraceMs = 30000;
+console.log('✅ Mid-game reconnect migration, permission guards, skipImposterGuess, and grace-timed playAgain verified');
 
 // 36. Mid-game disconnects auto-advance role_reveal, question_answering, skip disconnected clue speaker, and reassign host
 const discRoom = roomManager.createRoom('d_host', 'HostA', '👑');
@@ -709,7 +718,19 @@ assert.strictEqual(
   'Explicit leave detaches original socket ID'
 );
 const lastExplicit = roomManager.leaveRoom(remainingInResults[1], { explicit: true });
-assert.strictEqual(lastExplicit.deleted, true, 'Leaving results as last connected player deletes room');
+assert.strictEqual(
+  lastExplicit.deleted,
+  false,
+  'Leaving results while another player is transiently disconnected schedules cleanup instead of immediate delete'
+);
+assert.strictEqual(roomManager.rooms.has(advCode), true);
+assert.strictEqual(roomManager.roomCleanupTimers.has(advCode), true);
+// Clean up advRoom by explicitly leaving once the offline imposter returns
+const advImpTok = advRoom.players.find(p => p.id === advImpId).reconnectToken;
+const advImpName = advRoom.players.find(p => p.id === advImpId).name;
+roomManager.joinRoom(advCode, 'adv_imp_final', advImpName, '🦊', advImpTok);
+const finalCleanupLeave = roomManager.leaveRoom('adv_imp_final', { explicit: true });
+assert.strictEqual(finalCleanupLeave.deleted, true, 'Deleting room once last non-left player explicitly leaves');
 assert.strictEqual(roomManager.rooms.has(advCode), false);
 
 // Total disconnect mid-game recovers host and runs phase auto-advance when one player returns
@@ -1061,7 +1082,7 @@ const overLocalCap = roomManager.addCustomQuestion(inheritCapRoom.code, 'icap_0'
 });
 assert.ok(overLocalCap.error, '51st room-local custom question in inherited room must be rejected');
 
-// Caught imposter who explicitly left earlier skips imposter_guess -> results
+// Caught/active imposter who explicitly left mid-game immediately auto-resolves round to results (innocents win)
 const expLeaveRoom = roomManager.createRoom('exl_0', 'ExlHost', '👑');
 roomManager.joinRoom(expLeaveRoom.code, 'exl_1', 'ExlP1', '🐶');
 roomManager.joinRoom(expLeaveRoom.code, 'exl_2', 'ExlP2', '🐱');
@@ -1072,17 +1093,114 @@ assert.strictEqual(expLeaveRoom.phase, 'clue_round');
 const expLeaveOrigImpId = expLeaveRoom.imposterIds[0];
 roomManager.leaveRoom(expLeaveOrigImpId, { explicit: true });
 const expLeaveDetachedImpId = expLeaveRoom.imposterIds[0];
-roomManager.startVoting(expLeaveRoom.code, expLeaveRoom.hostId);
-expLeaveRoom.players
-  .filter(p => p.isConnected)
-  .forEach(p => roomManager.submitVote(expLeaveRoom.code, p.id, [expLeaveDetachedImpId]));
 assert.strictEqual(
   expLeaveRoom.phase,
   'results',
-  'Voting out an imposter who explicitly left earlier skips imposter_guess directly to results'
+  'All imposters explicitly leaving mid-game immediately auto-resolves to results'
 );
 assert.strictEqual(expLeaveRoom.winner, 'innocents');
 assert.match(expLeaveRoom.winReason, /left the game/i);
+assert.strictEqual(
+  roomManager.getClientState(expLeaveRoom, expLeaveRoom.hostId).players.find(p => p.id === expLeaveDetachedImpId).hasLeft,
+  true,
+  'Departed player exposes hasLeft: true in client state'
+);
+
+// Departed player in voting phase cannot be targeted via old socket idAliases
+const noGhostVoteRoom = roomManager.createRoom('ngv_0', 'Ngv0', '👑');
+for (let i = 1; i <= 4; i++) roomManager.joinRoom(noGhostVoteRoom.code, `ngv_${i}`, `Ngv${i}`, '🐶');
+roomManager.updateSettings(noGhostVoteRoom.code, 'ngv_0', { imposterCount: 2 });
+roomManager.startGame(noGhostVoteRoom.code, 'ngv_0');
+noGhostVoteRoom.players.forEach(p => roomManager.playerReady(noGhostVoteRoom.code, p.id));
+roomManager.startVoting(noGhostVoteRoom.code, 'ngv_0');
+const ngvImpOldId = noGhostVoteRoom.imposterIds[0];
+roomManager.leaveRoom(ngvImpOldId, { explicit: true });
+const ngvVoter = noGhostVoteRoom.players.find(p => p.isConnected && !p.hasLeft);
+const ghostVoteRes = roomManager.submitVote(noGhostVoteRoom.code, ngvVoter.id, [ngvImpOldId]);
+assert.ok(ghostVoteRes.error, 'Voting for explicitly-left player via old idAlias must be rejected');
+
+// All innocents leaving immediately auto-resolves with winner: imposters
+const allInnLeaveRoom = roomManager.createRoom('ail_0', 'Ail0', '👑');
+roomManager.joinRoom(allInnLeaveRoom.code, 'ail_1', 'Ail1', '🐶');
+roomManager.joinRoom(allInnLeaveRoom.code, 'ail_2', 'Ail2', '🐱');
+roomManager.joinRoom(allInnLeaveRoom.code, 'ail_3', 'Ail3', '🐸');
+roomManager.startGame(allInnLeaveRoom.code, 'ail_0');
+const ailInnocents = allInnLeaveRoom.players.filter(p => !allInnLeaveRoom.imposterIds.includes(p.id)).map(p => p.id);
+roomManager.leaveRoom(ailInnocents[0], { explicit: true });
+roomManager.leaveRoom(ailInnocents[1], { explicit: true });
+assert.strictEqual(allInnLeaveRoom.phase, 'results', 'Unviable remaining count (<3) auto-resolves');
+assert.strictEqual(allInnLeaveRoom.winner, 'imposters');
+
+// In results phase, explicit leave while others are transiently disconnected schedules cleanup instead of deleting room
+const resKeepRoom = roomManager.createRoom('rk_0', 'Rk0', '👑');
+const rk1Tok = roomManager.joinRoom(resKeepRoom.code, 'rk_1', 'Rk1', '🐶').reconnectToken;
+roomManager.joinRoom(resKeepRoom.code, 'rk_2', 'Rk2', '🐱');
+roomManager.startGame(resKeepRoom.code, 'rk_0');
+resKeepRoom.players.forEach(p => roomManager.playerReady(resKeepRoom.code, p.id));
+roomManager.startVoting(resKeepRoom.code, 'rk_0');
+const rkImp = resKeepRoom.imposterIds[0];
+const rkInns = resKeepRoom.players.filter(p => p.id !== rkImp).map(p => p.id);
+rkInns.forEach(id => roomManager.submitVote(resKeepRoom.code, id, [rkImp]));
+roomManager.submitVote(resKeepRoom.code, rkImp, [rkInns[0]]);
+roomManager.submitImposterGuess(resKeepRoom.code, rkImp, 'WrongGuess');
+assert.strictEqual(resKeepRoom.phase, 'results');
+roomManager.leaveRoom('rk_1'); // transient disconnect
+roomManager.leaveRoom('rk_2'); // transient disconnect
+const rkHostLeave = roomManager.leaveRoom('rk_0', { explicit: true });
+assert.strictEqual(rkHostLeave.deleted, false, 'Results room must survive while transiently disconnected players remain');
+assert.strictEqual(roomManager.rooms.has(resKeepRoom.code), true);
+const rk1Back = roomManager.joinRoom(resKeepRoom.code, 'rk_1_back', 'Rk1', '🐶', rk1Tok);
+assert.ifError(rk1Back.error);
+
+// Multi-hop host transfer (A->B->C) clears previousHostId so A cannot override C
+const mhRoom = roomManager.createRoom('mh_a', 'HostA', '👑');
+const mhATok = mhRoom.players[0].reconnectToken;
+const mhBTok = roomManager.joinRoom(mhRoom.code, 'mh_b', 'HostB', '🐶').reconnectToken;
+roomManager.joinRoom(mhRoom.code, 'mh_c', 'HostC', '🐱');
+roomManager.startGame(mhRoom.code, 'mh_a');
+roomManager.leaveRoom('mh_a'); // A->B (previousHostId = mh_a)
+assert.strictEqual(mhRoom.hostId, 'mh_b');
+roomManager.leaveRoom('mh_b'); // B->C (multi-hop clears previousHostId)
+assert.strictEqual(mhRoom.hostId, 'mh_c');
+assert.strictEqual(mhRoom.previousHostId, null);
+roomManager.joinRoom(mhRoom.code, 'mh_b_back', 'HostB', '🐶', mhBTok);
+assert.strictEqual(mhRoom.hostId, 'mh_c', 'B returning after multi-hop does not steal host from C');
+roomManager.joinRoom(mhRoom.code, 'mh_a_back', 'HostA', '👑', mhATok);
+assert.strictEqual(mhRoom.hostId, 'mh_c', 'A returning after multi-hop does not steal host from C');
+
+// 0-connected lobby survival reclaim: LC joining a 0-connected lobby keeps host when LA returns
+roomManager.lobbyGraceMs = 30000;
+const zRoom = roomManager.createRoom('z_a', 'LA', '👑');
+const zATok = zRoom.players[0].reconnectToken;
+roomManager.joinRoom(zRoom.code, 'z_b', 'LB', '🐶');
+roomManager.leaveRoom('z_a'); // transient
+roomManager.leaveRoom('z_b', { explicit: true }); // explicit; 0 connected
+const zC = roomManager.joinRoom(zRoom.code, 'z_c', 'LC', '🐱');
+assert.ifError(zC.error);
+assert.strictEqual(zRoom.hostId, 'z_c');
+roomManager.joinRoom(zRoom.code, 'z_a_back', 'LA', '👑', zATok);
+assert.strictEqual(zRoom.hostId, 'z_c', 'LA returning cannot steal host from LC who took over 0-connected lobby');
+
+// Clue-round transient disconnect grace holds speaker turn briefly then advances after grace expires
+const cgRoom = roomManager.createRoom('cg_0', 'CG0', '👑');
+roomManager.joinRoom(cgRoom.code, 'cg_1', 'CG1', '🐶');
+roomManager.joinRoom(cgRoom.code, 'cg_2', 'CG2', '🐱');
+roomManager.startGame(cgRoom.code, 'cg_0');
+cgRoom.players.forEach(p => roomManager.playerReady(cgRoom.code, p.id));
+assert.strictEqual(cgRoom.phase, 'clue_round');
+roomManager.clueDisconnectGraceMs = 60;
+const cgSpeaker0 = cgRoom.clueOrder[0];
+const cgSpeaker0Tok = cgRoom.players.find(p => p.id === cgSpeaker0).reconnectToken;
+roomManager.leaveRoom(cgSpeaker0);
+assert.strictEqual(cgRoom.currentClueIndex, 0, 'Transient blip does not instantly skip current clue speaker');
+await new Promise(r => setTimeout(r, 20));
+roomManager.joinRoom(cgRoom.code, 'cg_sp0_back', cgRoom.players.find(p => p.id === cgSpeaker0).name, '👑', cgSpeaker0Tok);
+await new Promise(r => setTimeout(r, 70));
+assert.strictEqual(cgRoom.currentClueIndex, 0, 'Reconnecting within clue grace cancels skip');
+roomManager.leaveRoom('cg_sp0_back');
+await new Promise(r => setTimeout(r, 90));
+assert.strictEqual(cgRoom.currentClueIndex, 1, 'Prolonged disconnect advances clue turn after grace expires');
+roomManager.clueDisconnectGraceMs = 15000;
 
 roomManager.persistentCustomQuestions = [];
 fs.writeFileSync(customQuestionsTestFile, '[]', 'utf-8');

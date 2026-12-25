@@ -450,14 +450,16 @@ async function runE2ESimulation() {
     assert.strictEqual(latestState.get(mgActiveHost).phase, 'lobby');
 
     const mgRejoinSock = await createClient();
-    const staleRejoinRes = await emitAck(mgRejoinSock, 'join_room', {
+    const keptRejoinRes = await emitAck(mgRejoinSock, 'join_room', {
       roomCode: mgCode,
       playerName: mgOtherName,
       avatar: '🐶',
       reconnectToken: mgOtherOldToken
     });
-    assert.ok(staleRejoinRes.success && !staleRejoinRes.reconnected, 'Pruned player rejoins reset lobby with fresh token');
-    assert.notStrictEqual(staleRejoinRes.reconnectToken, mgOtherOldToken);
+    assert.ok(
+      keptRejoinRes.success && keptRejoinRes.reconnected,
+      'Transiently disconnected player kept on play_again reconnects with their token during lobby grace'
+    );
 
     // Start game again and have all 3 explicitly leave mid-game -> room deleted immediately
     await emitAck(mgActiveHost, 'start_game', {});

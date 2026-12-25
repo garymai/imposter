@@ -113,8 +113,10 @@ class RoomManager {
     this.socketToRoom = new Map(); // socketId -> roomCode
     this.roomCleanupTimers = new Map(); // roomCode -> Timeout
     this.lobbyDisconnectTimers = new Map(); // `${roomCode}:${lowerName}` -> Timeout
+    this.clueDisconnectTimers = new Map(); // roomCode -> Timeout
     this.onRoomUpdated = null;
     this.lobbyGraceMs = 30000;
+    this.clueDisconnectGraceMs = 15000;
     this.roomCleanupMs = 5 * 60 * 1000;
     this.persistentCustomQuestions = loadCustomQuestions();
   }
@@ -127,7 +129,82 @@ class RoomManager {
     return crypto.randomBytes(16).toString('hex');
   }
 
+  clearClueDisconnectTimer(code) {
+    const existing = this.clueDisconnectTimers.get(code);
+    if (existing) {
+      clearTimeout(existing);
+      this.clueDisconnectTimers.delete(code);
+    }
+  }
+
+  scheduleClueDisconnectSkip(room, expectedSpeakerId) {
+    const code = room.code;
+    this.clearClueDisconnectTimer(code);
+    const timer = setTimeout(() => {
+      this.clueDisconnectTimers.delete(code);
+      const currentRoom = this.rooms.get(code);
+      if (!currentRoom || currentRoom.phase !== 'clue_round') return;
+      if (currentRoom.clueOrder[currentRoom.currentClueIndex] !== expectedSpeakerId) return;
+      const speaker = currentRoom.players.find(p => p.id === expectedSpeakerId);
+      if (speaker && speaker.isConnected) return;
+      this.advancePastDisconnectedSpeakers(currentRoom, { immediate: true });
+      if (this.onRoomUpdated) {
+        this.onRoomUpdated(currentRoom);
+      }
+    }, this.clueDisconnectGraceMs);
+    if (timer.unref) timer.unref();
+    this.clueDisconnectTimers.set(code, timer);
+  }
+
+  scheduleLobbyDisconnectTimer(room, player) {
+    const code = room.code;
+    const timerKey = `${code}:${player.name.toLowerCase()}`;
+    this.clearLobbyDisconnectTimer(timerKey);
+    const timer = setTimeout(() => {
+      this.lobbyDisconnectTimers.delete(timerKey);
+      const currentRoom = this.rooms.get(code);
+      if (!currentRoom || currentRoom.phase !== 'lobby') return;
+      const idx = currentRoom.players.findIndex(p => p === player && !p.isConnected);
+      if (idx === -1) return;
+      if (currentRoom.previousHostId === player.id) {
+        currentRoom.previousHostId = null;
+      }
+      currentRoom.players.splice(idx, 1);
+      const remainingConnected = currentRoom.players.filter(p => p.isConnected);
+      if (currentRoom.players.length === 0) {
+        this.cancelRoomCleanup(code);
+        this.clearRoomLobbyTimers(code);
+        this.rooms.delete(code);
+        return;
+      }
+      if (remainingConnected.length === 0) {
+        const hasPendingGrace = currentRoom.players.some(p =>
+          this.lobbyDisconnectTimers.has(`${code}:${p.name.toLowerCase()}`)
+        );
+        if (!hasPendingGrace) {
+          this.cancelRoomCleanup(code);
+          this.clearRoomLobbyTimers(code);
+          this.rooms.delete(code);
+        }
+        return;
+      }
+      if (!remainingConnected.some(p => p.id === currentRoom.hostId)) {
+        currentRoom.players.forEach(p => {
+          p.isHost = false;
+        });
+        remainingConnected[0].isHost = true;
+        currentRoom.hostId = remainingConnected[0].id;
+      }
+      if (this.onRoomUpdated) {
+        this.onRoomUpdated(currentRoom);
+      }
+    }, this.lobbyGraceMs);
+    if (timer.unref) timer.unref();
+    this.lobbyDisconnectTimers.set(timerKey, timer);
+  }
+
   clearRoomLobbyTimers(code) {
+    this.clearClueDisconnectTimer(code);
     const prefix = `${code}:`;
     for (const [key, timer] of this.lobbyDisconnectTimers.entries()) {
       if (key.startsWith(prefix)) {
@@ -240,10 +317,59 @@ class RoomManager {
     }
   }
 
+  checkUnviableRound(room) {
+    if (!room || room.phase === 'lobby' || room.phase === 'results') return false;
+    const activePlayers = room.players.filter(p => !p.hasLeft);
+    const activeImposters = activePlayers.filter(p => room.imposterIds.includes(p.id));
+    const activeInnocents = activePlayers.filter(p => !room.imposterIds.includes(p.id));
+
+    if (activeImposters.length === 0) {
+      this.clearClueDisconnectTimer(room.code);
+      room.phase = 'results';
+      room.winner = 'innocents';
+      room.winReason =
+        room.imposterIds.length > 1
+          ? 'All Imposters left the game!'
+          : 'The Imposter left the game!';
+      return true;
+    }
+
+    if (activeInnocents.length === 0) {
+      this.clearClueDisconnectTimer(room.code);
+      room.phase = 'results';
+      room.winner = 'imposters';
+      room.winReason =
+        room.imposterIds.length > 1
+          ? 'All Innocents left the game!'
+          : 'All Innocents left the game!';
+      return true;
+    }
+
+    if (activePlayers.length < 3) {
+      this.clearClueDisconnectTimer(room.code);
+      room.phase = 'results';
+      if (activeImposters.length >= activeInnocents.length) {
+        room.winner = 'imposters';
+        room.winReason = 'Not enough active players remain to catch the Imposter!';
+      } else {
+        room.winner = 'innocents';
+        room.winReason = 'Not enough active players remain to continue the round!';
+      }
+      return true;
+    }
+
+    return false;
+  }
+
   checkPhaseAutoAdvance(code) {
     const room = this.rooms.get(code);
     if (!room) return;
-    const connectedPlayers = room.players.filter(p => p.isConnected);
+
+    if (this.checkUnviableRound(room)) {
+      return;
+    }
+
+    const connectedPlayers = room.players.filter(p => p.isConnected && !p.hasLeft);
     if (connectedPlayers.length === 0) return;
 
     if (room.phase === 'role_reveal') {
@@ -259,7 +385,7 @@ class RoomManager {
         room.phase = 'question_reveal';
       }
     } else if (room.phase === 'clue_round') {
-      this.advancePastDisconnectedSpeakers(room);
+      this.advancePastDisconnectedSpeakers(room, { immediate: false });
     } else if (room.phase === 'voting') {
       const allVoted = connectedPlayers.every(p => room.votes[p.id]);
       if (allVoted) {
@@ -267,7 +393,7 @@ class RoomManager {
       }
     } else if (room.phase === 'imposter_guess') {
       const anyImposterCanReturn = room.players.some(
-        p => room.imposterIds.includes(p.id) && (p.isConnected || p.reconnectToken)
+        p => !p.hasLeft && room.imposterIds.includes(p.id) && (p.isConnected || p.reconnectToken)
       );
       if (!anyImposterCanReturn) {
         room.phase = 'results';
@@ -469,6 +595,10 @@ class RoomManager {
 
       this.socketToRoom.set(socketId, code);
 
+      if (room.phase === 'clue_round' && room.clueOrder[room.currentClueIndex] === socketId) {
+        this.clearClueDisconnectTimer(code);
+      }
+
       if (room.phase !== 'lobby') {
         this.checkPhaseAutoAdvance(code);
       }
@@ -506,13 +636,8 @@ class RoomManager {
 
     const hasConnectedHost = room.players.some(p => p.id === room.hostId && p.isConnected);
     if (!hasConnectedHost) {
-      if (
-        room.hostId &&
-        !room.previousHostId &&
-        room.players.some(p => p.id === room.hostId)
-      ) {
-        room.previousHostId = room.hostId;
-      }
+      // Do not allow a 0-connected lobby ghost to later reclaim host from a fresh joiner
+      room.previousHostId = null;
       room.players.forEach(p => {
         p.isHost = false;
       });
@@ -608,51 +733,10 @@ class RoomManager {
           room.hostId = connectedPlayers[0].id;
         }
 
-        this.clearLobbyDisconnectTimer(timerKey);
-        const timer = setTimeout(() => {
-          this.lobbyDisconnectTimers.delete(timerKey);
-          const currentRoom = this.rooms.get(code);
-          if (!currentRoom || currentRoom.phase !== 'lobby') return;
-          const idx = currentRoom.players.findIndex(p => p === player && !p.isConnected);
-          if (idx === -1) return;
-          if (currentRoom.previousHostId === player.id) {
-            currentRoom.previousHostId = null;
-          }
-          currentRoom.players.splice(idx, 1);
-          const remainingConnected = currentRoom.players.filter(p => p.isConnected);
-          if (currentRoom.players.length === 0) {
-            this.cancelRoomCleanup(code);
-            this.clearRoomLobbyTimers(code);
-            this.rooms.delete(code);
-            return;
-          }
-          if (remainingConnected.length === 0) {
-            const hasPendingGrace = currentRoom.players.some(p =>
-              this.lobbyDisconnectTimers.has(`${code}:${p.name.toLowerCase()}`)
-            );
-            if (!hasPendingGrace) {
-              this.cancelRoomCleanup(code);
-              this.clearRoomLobbyTimers(code);
-              this.rooms.delete(code);
-            }
-            return;
-          }
-          if (!remainingConnected.some(p => p.id === currentRoom.hostId)) {
-            currentRoom.players.forEach(p => {
-              p.isHost = false;
-            });
-            remainingConnected[0].isHost = true;
-            currentRoom.hostId = remainingConnected[0].id;
-          }
-          if (this.onRoomUpdated) {
-            this.onRoomUpdated(currentRoom);
-          }
-        }, this.lobbyGraceMs);
-        if (timer.unref) timer.unref();
-        this.lobbyDisconnectTimers.set(timerKey, timer);
+        this.scheduleLobbyDisconnectTimer(room, player);
       }
     } else {
-      // In-game: mark as disconnected (and detach socketId on explicit leave)
+      // In-game: mark as disconnected (and detach socketId + mark hasLeft on explicit leave)
       player.isConnected = false;
 
       if (explicit) {
@@ -660,15 +744,19 @@ class RoomManager {
           room.previousHostId = null;
         }
         const detachedId = `left_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+        player.hasLeft = true;
         player.reconnectToken = null;
         this.migratePlayerId(room, socketId, detachedId);
       }
 
-      const connectedPlayers = room.players.filter(p => p.isConnected);
+      const connectedPlayers = room.players.filter(p => p.isConnected && !p.hasLeft);
 
       if (connectedPlayers.length > 0 && !connectedPlayers.some(p => p.id === room.hostId)) {
         if (!explicit && !room.previousHostId) {
           room.previousHostId = room.hostId;
+        } else {
+          // Clear previousHostId on explicit leave or multi-hop host transfer (A->B->C)
+          room.previousHostId = null;
         }
         room.players.forEach(p => {
           p.isHost = false;
@@ -681,7 +769,7 @@ class RoomManager {
         this.checkPhaseAutoAdvance(code);
       } else if (
         explicit &&
-        (room.phase === 'results' || !room.players.some(p => p.reconnectToken))
+        !room.players.some(p => !p.hasLeft && p.reconnectToken)
       ) {
         this.cancelRoomCleanup(code);
         this.clearRoomLobbyTimers(code);
@@ -1030,17 +1118,23 @@ class RoomManager {
     return { room };
   }
 
-  advancePastDisconnectedSpeakers(room) {
+  advancePastDisconnectedSpeakers(room, { immediate = false } = {}) {
     while (room.phase === 'clue_round' && room.currentClueIndex < room.clueOrder.length) {
       const speakerId = room.clueOrder[room.currentClueIndex];
       const speaker = room.players.find(p => p.id === speakerId);
-      if (speaker && speaker.isConnected) {
+      if (speaker && speaker.isConnected && !speaker.hasLeft) {
+        this.clearClueDisconnectTimer(room.code);
         break;
+      }
+      if (speaker && !speaker.hasLeft && !immediate && this.clueDisconnectGraceMs > 0) {
+        this.scheduleClueDisconnectSkip(room, speakerId);
+        return;
       }
       room.currentClueIndex += 1;
     }
 
     if (room.phase === 'clue_round' && room.currentClueIndex >= room.clueOrder.length) {
+      this.clearClueDisconnectTimer(room.code);
       room.phase = 'voting';
       room.votes = {};
     }
@@ -1122,8 +1216,9 @@ class RoomManager {
       return null;
     }
 
+    this.clearClueDisconnectTimer(roomCode);
     room.currentClueIndex += 1;
-    this.advancePastDisconnectedSpeakers(room);
+    this.advancePastDisconnectedSpeakers(room, { immediate: true });
     return room;
   }
 
@@ -1135,6 +1230,7 @@ class RoomManager {
     if (room.hostId !== requesterId) return null;
     if (room.phase !== 'clue_round' && room.phase !== 'question_reveal') return null;
 
+    this.clearClueDisconnectTimer(roomCode);
     room.phase = 'voting';
     room.votes = {};
     return room;
@@ -1146,7 +1242,7 @@ class RoomManager {
       return { error: 'Voting is not active' };
     }
 
-    const voter = room.players.find(p => p.id === voterId && p.isConnected);
+    const voter = room.players.find(p => p.id === voterId && p.isConnected && !p.hasLeft);
     if (!voter) {
       return { error: 'You are not an active player in this room' };
     }
@@ -1167,7 +1263,12 @@ class RoomManager {
         : tid
     );
 
-    const requiredVotes = room.settings.imposterCount;
+    const activePlayers = room.players.filter(p => !p.hasLeft);
+    const activeImposterCount = activePlayers.filter(p => room.imposterIds.includes(p.id)).length;
+    const requiredVotes = Math.max(
+      1,
+      Math.min(activeImposterCount || room.settings.imposterCount, Math.max(1, activePlayers.length - 1))
+    );
     if (resolvedTargets.length !== requiredVotes) {
       return { error: `You must vote for exactly ${requiredVotes} suspect(s)!` };
     }
@@ -1178,11 +1279,11 @@ class RoomManager {
       return { error: 'You cannot vote for the same suspect twice!' };
     }
 
-    // Verify all targets are valid round participants and not the voter
-    const validPlayerIds = new Set(room.players.map(p => p.id));
+    // Verify all targets are active (non-left) round participants and not the voter
+    const validPlayerIds = new Set(activePlayers.map(p => p.id));
     for (const tid of resolvedTargets) {
       if (!validPlayerIds.has(tid)) {
-        return { error: 'Voted for an invalid player!' };
+        return { error: 'Voted for an invalid or departed player!' };
       }
       if (tid === voterId) {
         return { error: 'You cannot vote for yourself!' };
@@ -1192,7 +1293,7 @@ class RoomManager {
     room.votes[voterId] = resolvedTargets;
 
     // Check if all connected players have voted
-    const connectedPlayers = room.players.filter(p => p.isConnected);
+    const connectedPlayers = activePlayers.filter(p => p.isConnected);
     const allVoted =
       connectedPlayers.length > 0 && connectedPlayers.every(p => room.votes[p.id]);
 
@@ -1207,13 +1308,18 @@ class RoomManager {
     const room = this.rooms.get(roomCode);
     if (!room) return null;
 
+    const activePlayers = room.players.filter(p => !p.hasLeft);
+    const activeImposterIds = room.imposterIds.filter(id =>
+      activePlayers.some(p => p.id === id)
+    );
+
     const voteCounts = {};
-    // Initialize count for all players
-    room.players.forEach(p => {
+    // Initialize count for all active (non-left) players
+    activePlayers.forEach(p => {
       voteCounts[p.id] = 0;
     });
 
-    // Count all votes
+    // Count all votes for active players
     Object.values(room.votes).forEach(targets => {
       targets.forEach(tid => {
         if (voteCounts[tid] !== undefined) {
@@ -1227,7 +1333,7 @@ class RoomManager {
       .map(([id, count]) => ({ id, count }))
       .sort((a, b) => b.count - a.count);
 
-    const requiredAccusedCount = room.settings.imposterCount;
+    const requiredAccusedCount = Math.max(1, activeImposterIds.length || room.settings.imposterCount);
     let accusedIds = [];
     let tied = false;
     let tiedIds = [];
@@ -1270,10 +1376,10 @@ class RoomManager {
       }
     }
 
-    // Check if all imposters are unambiguously in accusedIds
+    // Check if all active (non-left) imposters are unambiguously in accusedIds
     const allImpostersCaught =
-      room.imposterIds.length > 0 &&
-      room.imposterIds.every(impId => accusedIds.includes(impId));
+      activeImposterIds.length > 0 &&
+      activeImposterIds.every(impId => accusedIds.includes(impId));
 
     room.voteResults = {
       accusedIds,
@@ -1413,7 +1519,9 @@ class RoomManager {
     if (room.hostId !== requesterId) return { error: 'Only the host can reset the game' };
     if (room.phase === 'lobby') return { error: 'Room is already in the lobby' };
 
-    room.players = room.players.filter(p => p.isConnected);
+    this.clearClueDisconnectTimer(roomCode);
+    // Keep transiently disconnected players (not explicitly left) with a lobby grace timer
+    room.players = room.players.filter(p => !p.hasLeft);
     room.previousHostId = null;
     room.phase = 'lobby';
     room.currentCategory = null;
@@ -1433,6 +1541,9 @@ class RoomManager {
 
     room.players.forEach(p => {
       p.ready = false;
+      if (!p.isConnected) {
+        this.scheduleLobbyDisconnectTimer(room, p);
+      }
     });
 
     return { room };
@@ -1547,6 +1658,7 @@ class RoomManager {
         avatar: p.avatar,
         isHost: p.isHost,
         isConnected: p.isConnected,
+        hasLeft: Boolean(p.hasLeft),
         ready: room.readyPlayers ? room.readyPlayers.has(p.id) : false,
         hasVoted: votedPlayerIds.includes(p.id),
         hasAnswered: !!room.answers[p.id],
