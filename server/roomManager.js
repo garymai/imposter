@@ -103,8 +103,38 @@ function shuffleArray(arr) {
 
 function cleanString(val, maxLen) {
   if (typeof val !== 'string') return '';
-  const normalized = val.replace(/\s+/g, ' ').trim();
-  return typeof maxLen === 'number' ? normalized.slice(0, maxLen).trim() : normalized;
+  // Strip invisible format chars (\p{Cf}), control chars (\p{Cc}), and blank filler glyphs
+  const stripped = val.replace(/[\p{Cf}\p{Cc}\u180E\u2800\u3164\u115F\u1160\uFFA0]/gu, '');
+  const normalized = stripped.replace(/\s+/g, ' ').trim();
+  if (typeof maxLen !== 'number') return normalized;
+  // Truncate by Unicode code points so emoji surrogate pairs are never split
+  const codePoints = Array.from(normalized);
+  return codePoints.length > maxLen
+    ? codePoints.slice(0, maxLen).join('').trim()
+    : normalized;
+}
+
+function normalizeGuess(str) {
+  if (typeof str !== 'string') return '';
+  return str
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/['’`-]/g, '')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function isImposterGuessMatch(guess, actual) {
+  const normGuess = normalizeGuess(guess);
+  const normActual = normalizeGuess(actual);
+  if (!normGuess || !normActual) return false;
+  if (normGuess === normActual) return true;
+  const noArtGuess = normGuess.replace(/^(the|a|an)\s+/, '').trim();
+  const noArtActual = normActual.replace(/^(the|a|an)\s+/, '').trim();
+  if (noArtGuess && noArtGuess === noArtActual) return true;
+  return noArtGuess.replace(/\s+/g, '') === noArtActual.replace(/\s+/g, '');
 }
 
 class RoomManager {
@@ -117,6 +147,7 @@ class RoomManager {
     this.onRoomUpdated = null;
     this.lobbyGraceMs = 30000;
     this.clueDisconnectGraceMs = 15000;
+    this.clueAdvanceGuardMs = 500;
     this.roomCleanupMs = 5 * 60 * 1000;
     this.persistentCustomQuestions = loadCustomQuestions();
   }
@@ -794,38 +825,79 @@ class RoomManager {
       return { error: 'Invalid settings' };
     }
 
-    if (newSettings.gameMode === 'classic' || newSettings.gameMode === 'questions') {
-      room.settings.gameMode = newSettings.gameMode;
-    }
-    if (Number.isInteger(newSettings.imposterCount)) {
-      room.settings.imposterCount = Math.max(1, Math.min(2, newSettings.imposterCount));
-    }
-    if (
-      newSettings.categoryId &&
-      (newSettings.categoryId === 'all' ||
-        categoriesData.some(c => c.id === newSettings.categoryId))
-    ) {
-      room.settings.categoryId = newSettings.categoryId;
-    }
-    if (
-      newSettings.questionCategoryId &&
-      (newSettings.questionCategoryId === 'all' ||
-        (newSettings.questionCategoryId === 'Custom Questions' &&
-          (room.customQuestions || []).length > 0) ||
-        questionCategories.includes(newSettings.questionCategoryId))
-    ) {
-      room.settings.questionCategoryId = newSettings.questionCategoryId;
-    }
-    if (Number.isFinite(newSettings.discussionTime)) {
-      room.settings.discussionTime = Math.max(30, Math.min(300, Math.round(newSettings.discussionTime)));
-    }
-    if (typeof newSettings.allowImposterTeammateReveal === 'boolean') {
-      room.settings.allowImposterTeammateReveal = newSettings.allowImposterTeammateReveal;
-    }
-    if (typeof newSettings.includeAdultQuestions === 'boolean') {
-      room.settings.includeAdultQuestions = newSettings.includeAdultQuestions;
+    const next = {};
+
+    if (newSettings.gameMode !== undefined) {
+      if (newSettings.gameMode !== 'classic' && newSettings.gameMode !== 'questions') {
+        return { error: 'Invalid game mode. Must be "classic" or "questions".' };
+      }
+      next.gameMode = newSettings.gameMode;
     }
 
+    if (newSettings.imposterCount !== undefined) {
+      if (
+        !Number.isInteger(newSettings.imposterCount) ||
+        newSettings.imposterCount < 1 ||
+        newSettings.imposterCount > 2
+      ) {
+        return { error: 'Invalid imposter count. Must be 1 or 2.' };
+      }
+      next.imposterCount = newSettings.imposterCount;
+    }
+
+    if (newSettings.categoryId !== undefined) {
+      if (
+        typeof newSettings.categoryId !== 'string' ||
+        (newSettings.categoryId !== 'all' &&
+          !categoriesData.some(c => c.id === newSettings.categoryId))
+      ) {
+        return { error: 'Invalid word category.' };
+      }
+      next.categoryId = newSettings.categoryId;
+    }
+
+    if (newSettings.questionCategoryId !== undefined) {
+      const validCustom =
+        newSettings.questionCategoryId === 'Custom Questions' &&
+        (room.customQuestions || []).length > 0;
+      if (
+        typeof newSettings.questionCategoryId !== 'string' ||
+        (newSettings.questionCategoryId !== 'all' &&
+          !validCustom &&
+          !questionCategories.includes(newSettings.questionCategoryId))
+      ) {
+        return { error: 'Invalid question category.' };
+      }
+      next.questionCategoryId = newSettings.questionCategoryId;
+    }
+
+    if (newSettings.discussionTime !== undefined) {
+      if (
+        typeof newSettings.discussionTime !== 'number' ||
+        !Number.isFinite(newSettings.discussionTime) ||
+        newSettings.discussionTime < 30 ||
+        newSettings.discussionTime > 300
+      ) {
+        return { error: 'Discussion time must be between 30 and 300 seconds.' };
+      }
+      next.discussionTime = Math.round(newSettings.discussionTime);
+    }
+
+    if (newSettings.allowImposterTeammateReveal !== undefined) {
+      if (typeof newSettings.allowImposterTeammateReveal !== 'boolean') {
+        return { error: 'allowImposterTeammateReveal must be a boolean.' };
+      }
+      next.allowImposterTeammateReveal = newSettings.allowImposterTeammateReveal;
+    }
+
+    if (newSettings.includeAdultQuestions !== undefined) {
+      if (typeof newSettings.includeAdultQuestions !== 'boolean') {
+        return { error: 'includeAdultQuestions must be a boolean.' };
+      }
+      next.includeAdultQuestions = newSettings.includeAdultQuestions;
+    }
+
+    Object.assign(room.settings, next);
     return { room };
   }
 
@@ -1212,10 +1284,23 @@ class RoomManager {
       return null;
     }
 
-    if (typeof expectedIndex === 'number' && expectedIndex !== room.currentClueIndex) {
+    const hasValidExpectedIndex = typeof expectedIndex === 'number' && Number.isFinite(expectedIndex);
+    if (hasValidExpectedIndex && expectedIndex !== room.currentClueIndex) {
+      return null;
+    }
+    // Guard against simultaneous double-advance when callers omit expectedIndex
+    if (
+      !hasValidExpectedIndex &&
+      room.lastClueAdvanceAt &&
+      room.lastClueAdvanceBy &&
+      requesterId !== room.lastClueAdvanceBy &&
+      Date.now() - room.lastClueAdvanceAt < this.clueAdvanceGuardMs
+    ) {
       return null;
     }
 
+    room.lastClueAdvanceAt = Date.now();
+    room.lastClueAdvanceBy = requesterId;
     this.clearClueDisconnectTimer(roomCode);
     room.currentClueIndex += 1;
     this.advancePastDisconnectedSpeakers(room, { immediate: true });
@@ -1255,6 +1340,17 @@ class RoomManager {
       return { error: 'Invalid vote format' };
     }
 
+    const activePlayers = room.players.filter(p => !p.hasLeft);
+    const activeImposterCount = activePlayers.filter(p => room.imposterIds.includes(p.id)).length;
+    const requiredVotes = Math.max(
+      1,
+      Math.min(activeImposterCount || room.settings.imposterCount, Math.max(1, activePlayers.length - 1))
+    );
+    // Validate array length before reading/mapping elements
+    if (targetIds.length !== requiredVotes) {
+      return { error: `You must vote for exactly ${requiredVotes} suspect(s)!` };
+    }
+
     const resolvedTargets = targetIds.map(tid =>
       typeof tid === 'string' &&
       room.idAliases &&
@@ -1262,16 +1358,6 @@ class RoomManager {
         ? room.idAliases[tid]
         : tid
     );
-
-    const activePlayers = room.players.filter(p => !p.hasLeft);
-    const activeImposterCount = activePlayers.filter(p => room.imposterIds.includes(p.id)).length;
-    const requiredVotes = Math.max(
-      1,
-      Math.min(activeImposterCount || room.settings.imposterCount, Math.max(1, activePlayers.length - 1))
-    );
-    if (resolvedTargets.length !== requiredVotes) {
-      return { error: `You must vote for exactly ${requiredVotes} suspect(s)!` };
-    }
 
     // Disallow duplicates in the same ballot
     const uniqueTargets = new Set(resolvedTargets);
@@ -1460,9 +1546,7 @@ class RoomManager {
       return { error: 'Guess must be 100 characters or less' };
     }
 
-    const cleanGuess = rawTrimmed.toLowerCase();
-    const cleanActual = room.currentWord.trim().toLowerCase();
-    const isCorrect = cleanGuess === cleanActual;
+    const isCorrect = isImposterGuessMatch(rawTrimmed, room.currentWord);
     const isMultiImposter = room.imposterIds.length > 1;
 
     room.phase = 'results';

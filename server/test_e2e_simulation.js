@@ -311,10 +311,13 @@ async function runE2ESimulation() {
     assert.ok(nextRes0.success, 'Speaker 0 advances turn 0 -> 1');
     const staleNext = await emitAck(clueHost, 'next_clue', { expectedIndex: 0 });
     assert.ok(staleNext.error, 'Stale expectedIndex is rejected');
+    roomManager.clueAdvanceGuardMs = 10;
+    await new Promise((r) => setTimeout(r, 20));
     const badTypeNext = await emitAck(clueHost, 'next_clue', { expectedIndex: { bad: true } });
     assert.ok(badTypeNext.success, 'Non-numeric expectedIndex from host advances safely');
     const finalNext = await emitAck(clueHost, 'next_clue', {});
     assert.ok(finalNext.success, 'Final next_clue auto-transitions to voting');
+    roomManager.clueAdvanceGuardMs = 500;
     await new Promise((r) => setTimeout(r, 80));
     assert.strictEqual(latestState.get(clueHost).phase, 'voting');
     console.log('✅ Classic clue_round next_clue progression & guards verified');

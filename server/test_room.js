@@ -1352,6 +1352,100 @@ const faQ = roomManager.forceAdvancePhase(afkRoom.code, 'afk_h');
 assert.ifError(faQ.error);
 assert.strictEqual(afkRoom.phase, 'question_reveal', 'forceAdvance moves question_answering -> question_reveal');
 
+// Unicode sanitization, emoji truncation, settings validation, guess normalization, clue guard, vote length pre-check
+const uniRoom = roomManager.createRoom('uni_0', 'Alice\u200B', '🦊'.repeat(20));
+assert.strictEqual(uniRoom.players[0].name, 'Alice', 'Zero-width char stripped from nickname');
+assert.strictEqual(Array.from(uniRoom.players[0].avatar).length, 10, 'Emoji truncated by code points');
+assert.ok(
+  !/[\uD800-\uDBFF]$/.test(uniRoom.players[0].avatar),
+  'Emoji truncation must not leave a trailing lone high surrogate'
+);
+assert.ok(
+  roomManager.joinRoom(uniRoom.code, 'uni_1', 'Alice\u200C', '🐶').error,
+  'Zero-width duplicate nickname must be rejected'
+);
+const longEmojiJoin = roomManager.joinRoom(uniRoom.code, 'uni_1', 'a' + '🦊'.repeat(40), '🐶');
+assert.ifError(longEmojiJoin.error);
+const longEmojiName = uniRoom.players.find(p => p.id === 'uni_1').name;
+assert.ok(
+  !/[\uD800-\uDBFF]$/.test(longEmojiName),
+  'Long emoji nickname truncation must not split surrogate pairs'
+);
+assert.ok(
+  roomManager.addCustomQuestion(uniRoom.code, 'uni_0', {
+    normalQuestion: '\u200B',
+    imposterQuestion: '\u2800'
+  }).error,
+  'Invisible-only custom questions must be rejected'
+);
+assert.ifError(
+  roomManager.addCustomQuestion(uniRoom.code, 'uni_0', {
+    normalQuestion: 'Real Q1?',
+    imposterQuestion: 'Real Q2?'
+  }).error
+);
+assert.ok(
+  roomManager.addCustomQuestion(uniRoom.code, 'uni_0', {
+    normalQuestion: 'Real Q1?\u200B',
+    imposterQuestion: 'Real Q2?\u200D'
+  }).error,
+  'Zero-width duplicate custom question must be rejected'
+);
+
+// Strict update_settings validation returns errors instead of silently clamping
+assert.ok(roomManager.updateSettings(uniRoom.code, 'uni_0', { imposterCount: 5 }).error);
+assert.ok(roomManager.updateSettings(uniRoom.code, 'uni_0', { gameMode: 'battle_royale' }).error);
+assert.ok(roomManager.updateSettings(uniRoom.code, 'uni_0', { categoryId: 'nonexistent_cat' }).error);
+assert.ok(roomManager.updateSettings(uniRoom.code, 'uni_0', { discussionTime: 99999 }).error);
+assert.ok(roomManager.updateSettings(uniRoom.code, 'uni_0', { allowImposterTeammateReveal: 'yes' }).error);
+assert.strictEqual(uniRoom.settings.imposterCount, 1, 'Rejected update_settings does not mutate room');
+
+// Invisible-only answer rejected in question mode
+roomManager.joinRoom(uniRoom.code, 'uni_2', 'Charlie', '🐱');
+roomManager.updateSettings(uniRoom.code, 'uni_0', { gameMode: 'questions' });
+roomManager.startGame(uniRoom.code, 'uni_0');
+assert.ok(roomManager.submitAnswer(uniRoom.code, 'uni_0', '\u200B\u2800').error, 'Invisible answer rejected');
+
+// Imposter guess normalization (punctuation, hyphens, articles, spaces) & submitVote Proxy length pre-check
+const guessRoom = roomManager.createRoom('gr_0', 'G0', '👑');
+roomManager.joinRoom(guessRoom.code, 'gr_1', 'G1', '🐶');
+roomManager.joinRoom(guessRoom.code, 'gr_2', 'G2', '🐱');
+roomManager.startGame(guessRoom.code, 'gr_0');
+guessRoom.currentWord = 'Spider-Man';
+guessRoom.players.forEach(p => roomManager.playerReady(guessRoom.code, p.id));
+roomManager.startVoting(guessRoom.code, 'gr_0');
+let proxyReads = 0;
+const bigProxy = new Proxy(new Array(50).fill('gr_1'), {
+  get(target, prop, receiver) {
+    if (typeof prop === 'string' && /^\d+$/.test(prop)) proxyReads += 1;
+    return Reflect.get(target, prop, receiver);
+  }
+});
+const proxyVoteRes = roomManager.submitVote(guessRoom.code, 'gr_0', bigProxy);
+assert.ok(proxyVoteRes.error);
+assert.strictEqual(proxyReads, 0, 'submitVote must check length before reading/mapping array elements');
+const gImp = guessRoom.imposterIds[0];
+const gInns = guessRoom.players.filter(p => p.id !== gImp).map(p => p.id);
+gInns.forEach(id => roomManager.submitVote(guessRoom.code, id, [gImp]));
+roomManager.submitVote(guessRoom.code, gImp, [gInns[0]]);
+const normGuessRes = roomManager.submitImposterGuess(guessRoom.code, gImp, '  Spiderman!  ');
+assert.ifError(normGuessRes.error);
+assert.strictEqual(normGuessRes.isCorrect, true, 'Normalized guess matches Spider-Man');
+assert.strictEqual(guessRoom.winner, 'imposters');
+
+// Simultaneous next_clue without expectedIndex does not double-advance (speaker 0 + host race)
+const ncRoom = roomManager.createRoom('nc_0', 'NC0', '👑');
+roomManager.joinRoom(ncRoom.code, 'nc_1', 'NC1', '🐶');
+roomManager.joinRoom(ncRoom.code, 'nc_2', 'NC2', '🐱');
+roomManager.startGame(ncRoom.code, 'nc_0');
+ncRoom.players.forEach(p => roomManager.playerReady(ncRoom.code, p.id));
+ncRoom.clueOrder = ['nc_1', 'nc_2', 'nc_0'];
+const ncFirst = roomManager.nextClue(ncRoom.code, 'nc_1');
+const ncRace = roomManager.nextClue(ncRoom.code, 'nc_0');
+assert.ok(ncFirst, 'First next_clue advances 0 -> 1');
+assert.strictEqual(ncRace, null, 'Simultaneous next_clue without expectedIndex rejected');
+assert.strictEqual(ncRoom.currentClueIndex, 1, 'Did not skip speaker #1');
+
 console.log('✅ Spoiler gating, non-string input hardening, persistent ID sync, whitespace spoofing, caps, and clearCustomQuestions verified');
 
 console.log('\n🎉 ALL ROOM MANAGER, MULTI-IMPOSTER, QUESTION MODE & CUSTOM QUESTION TESTS PASSED!\n');
