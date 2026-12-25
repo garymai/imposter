@@ -389,17 +389,17 @@ export default function Lobby() {
     <div className="max-w-2xl mx-auto w-full p-4 sm:p-6 flex-1 flex flex-col justify-between">
       <div>
         {/* Top Bar: Room Code & Quick Actions */}
-        <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 sm:p-6 mb-6 shadow-xl relative overflow-hidden">
+        <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-6 mb-6 shadow-xl relative overflow-hidden">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
+            <div className="min-w-0">
               <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
                 Room Code
               </span>
-              <div className="flex items-center gap-3 mt-1">
-                <h2 className="text-4xl sm:text-5xl font-black font-mono tracking-wider text-white">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2 mt-1">
+                <h2 className="text-3xl min-[360px]:text-4xl sm:text-5xl font-black font-mono tracking-wider text-white break-words">
                   {gameState.code}
                 </h2>
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-1.5 flex-shrink-0">
                   <span className="sr-only" role="status" aria-live="polite">
                     {copyStatus === 'copied' ? 'Room code copied to clipboard.' : ''}
                   </span>
@@ -441,7 +441,7 @@ export default function Lobby() {
               </div>
             </div>
 
-            <div className="flex items-center justify-between sm:justify-end gap-3 pt-3 sm:pt-0 border-t sm:border-t-0 border-slate-800">
+            <div className="flex flex-wrap items-center justify-between sm:justify-end gap-3 pt-3 sm:pt-0 border-t sm:border-t-0 border-slate-800">
               <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-800/80 border border-slate-700/60 text-sm text-slate-300">
                 <Users className="w-4 h-4 text-rose-400" />
                 <span className="font-semibold">
@@ -474,13 +474,13 @@ export default function Lobby() {
               <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">
                 Game Mode
               </label>
-              <div role="group" aria-label="Game Mode" className="grid grid-cols-2 gap-2 bg-slate-950 p-1.5 rounded-2xl border border-slate-800">
+              <div role="group" aria-label="Game Mode" className="flex flex-wrap gap-2 bg-slate-950 p-1.5 rounded-2xl border border-slate-800">
                 <button
                   type="button"
                   aria-pressed={(gameState.settings.gameMode || 'classic') === 'classic'}
                   disabled={!isRoomReady}
                   onClick={() => updateSettings({ gameMode: 'classic' })}
-                  className={`py-2.5 px-3 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition disabled:opacity-50 disabled:cursor-not-allowed ${
+                  className={`flex-auto min-w-0 max-w-full py-2.5 px-3 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 text-center whitespace-normal break-words leading-tight transition disabled:opacity-50 disabled:cursor-not-allowed ${
                     (gameState.settings.gameMode || 'classic') === 'classic'
                       ? 'bg-rose-600 text-white shadow-md shadow-rose-500/25'
                       : 'text-slate-300 hover:text-white'
@@ -494,7 +494,7 @@ export default function Lobby() {
                   aria-pressed={gameState.settings.gameMode === 'questions'}
                   disabled={!isRoomReady}
                   onClick={() => updateSettings({ gameMode: 'questions' })}
-                  className={`py-2.5 px-3 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition disabled:opacity-50 disabled:cursor-not-allowed ${
+                  className={`flex-auto min-w-0 max-w-full py-2.5 px-3 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 text-center whitespace-normal break-words leading-tight transition disabled:opacity-50 disabled:cursor-not-allowed ${
                     gameState.settings.gameMode === 'questions'
                       ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/25'
                       : 'text-slate-400 hover:text-white'

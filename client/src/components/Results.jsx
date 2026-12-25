@@ -59,11 +59,11 @@ export default function Results() {
   }, []);
 
   return (
-    <div className="max-w-lg mx-auto w-full p-4 flex-1 flex flex-col justify-between">
+    <div className="max-w-lg mx-auto w-full p-3 sm:p-4 flex-1 flex flex-col justify-between">
       <div className="pb-5">
         {/* Victory Hero Banner */}
         <div
-          className={`p-6 sm:p-8 rounded-3xl text-center border shadow-2xl mb-6 relative overflow-hidden ${
+          className={`p-4 sm:p-6 rounded-3xl text-center border shadow-2xl mb-6 relative overflow-hidden ${
             innocentsWon
               ? 'bg-gradient-to-b from-emerald-950/80 to-slate-900 border-emerald-500/50 shadow-emerald-950/50'
               : 'bg-gradient-to-b from-rose-950/80 to-slate-900 border-rose-500/50 shadow-rose-950/50'
@@ -83,7 +83,7 @@ export default function Results() {
             Game Concluded
           </span>
 
-          <h2 className="text-3xl sm:text-4xl font-black text-white tracking-tight mt-1">
+          <h2 className="text-[clamp(1.25rem,7vw,2.25rem)] leading-tight break-words font-black text-white tracking-tight mt-1">
             {innocentsWon ? 'Innocents Win!' : isMultiImposter ? 'Imposters Win!' : 'Imposter Wins!'}
           </h2>
 

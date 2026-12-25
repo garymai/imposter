@@ -235,7 +235,7 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md animate-in fade-in duration-200"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 [@media(max-height:500px)]:p-2 bg-slate-950/85 backdrop-blur-md animate-in fade-in duration-200"
     >
       <div
         ref={dialogRef}
@@ -243,19 +243,19 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
         aria-modal="true"
         aria-labelledby="custom-questions-modal-title"
         tabIndex={-1}
-        className="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-lg shadow-2xl overflow-hidden flex flex-col max-h-[90dvh] focus:outline-none"
+        className="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-lg min-w-0 shadow-2xl overflow-clip flex flex-col max-h-[92dvh] [@media(max-height:500px)]:max-h-[95dvh] focus:outline-none"
       >
         {/* Header */}
-        <div className="p-5 border-b border-slate-800 flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400">
-              <Star className="w-5 h-5 fill-current" />
+        <div className="flex-shrink-0 px-3.5 py-3 sm:p-5 [@media(max-height:500px)]:px-3 [@media(max-height:500px)]:py-1.5 border-b border-slate-800 flex items-center justify-between gap-2 min-w-0">
+          <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1">
+            <div className="w-8 h-8 sm:w-9 sm:h-9 [@media(max-height:500px)]:w-7 [@media(max-height:500px)]:h-7 flex-shrink-0 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400">
+              <Star className="w-4 h-4 sm:w-5 sm:h-5 fill-current" />
             </div>
-            <div>
-              <h3 id="custom-questions-modal-title" className="font-black text-white text-base sm:text-lg leading-tight">
+            <div className="min-w-0 flex-1">
+              <h3 id="custom-questions-modal-title" className="font-black text-white text-sm sm:text-lg leading-tight break-words">
                 Custom Question Pairs
               </h3>
-              <span className="text-xs text-slate-400">
+              <span className="text-xs text-slate-400 block break-words">
                 {roomCount} custom question{roomCount !== 1 ? 's' : ''} in room
               </span>
             </div>
@@ -265,25 +265,25 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
             type="button"
             onClick={onClose}
             aria-label="Close custom questions modal"
-            className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition"
+            className="flex-shrink-0 p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Tab Switcher */}
-        <div className="px-5 pt-3">
+        <div className="flex-shrink-0 px-3.5 pt-2.5 sm:px-5 sm:pt-3 [@media(max-height:500px)]:px-3 [@media(max-height:500px)]:pt-1">
           <div
             role="tablist"
             aria-label="Custom question sections"
-            className="grid grid-cols-3 p-1 bg-slate-950 rounded-2xl border border-slate-800 text-xs font-bold"
+            className="flex flex-wrap gap-1 p-1 bg-slate-950 rounded-2xl border border-slate-800 text-xs font-bold"
           >
             <button
               type="button"
               role="tab"
               aria-selected={tab === 'new'}
               onClick={() => setTab('new')}
-              className={`py-2 rounded-xl transition ${
+              className={`flex-auto max-w-full px-2.5 py-2 [@media(max-height:500px)]:py-1 rounded-xl transition whitespace-normal break-words leading-tight text-center ${
                 tab === 'new'
                   ? 'bg-amber-500 text-slate-950 shadow-md shadow-amber-500/20'
                   : 'text-slate-400 hover:text-white'
@@ -296,7 +296,7 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
               role="tab"
               aria-selected={tab === 'my_questions'}
               onClick={() => setTab('my_questions')}
-              className={`py-2 rounded-xl transition ${
+              className={`flex-auto max-w-full px-2.5 py-2 [@media(max-height:500px)]:py-1 rounded-xl transition whitespace-normal break-words leading-tight text-center ${
                 tab === 'my_questions'
                   ? 'bg-amber-500 text-slate-950 shadow-md shadow-amber-500/20'
                   : 'text-slate-400 hover:text-white'
@@ -309,7 +309,7 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
               role="tab"
               aria-selected={tab === 'saved'}
               onClick={() => setTab('saved')}
-              className={`py-2 rounded-xl transition ${
+              className={`flex-auto max-w-full px-2.5 py-2 [@media(max-height:500px)]:py-1 rounded-xl transition whitespace-normal break-words leading-tight text-center ${
                 tab === 'saved'
                   ? 'bg-amber-500 text-slate-950 shadow-md shadow-amber-500/20'
                   : 'text-slate-400 hover:text-white'
@@ -321,7 +321,7 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
         </div>
 
         {/* Modal Body */}
-        <div className="p-5 overflow-y-auto flex-1 space-y-4">
+        <div className="p-3.5 sm:p-5 [@media(max-height:500px)]:p-2.5 overflow-y-auto flex-1 min-h-0 space-y-3 sm:space-y-4 [@media(max-height:500px)]:space-y-1.5">
           {modalError && (
             <div role="alert" aria-live="assertive" className="p-3 bg-rose-500/10 border border-rose-500/20 rounded-2xl text-xs font-semibold text-rose-300 flex items-center gap-2">
               <AlertCircle className="w-4 h-4 flex-shrink-0" />
@@ -330,10 +330,10 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
           )}
 
           {tab === 'new' && (
-            <form noValidate onSubmit={handleAdd} className="space-y-4">
+            <form noValidate onSubmit={handleAdd} className="space-y-3 sm:space-y-4 [@media(max-height:500px)]:space-y-1.5">
               {/* Normal Question */}
               <div>
-                <label htmlFor="cq-normal-question" className="block text-xs font-bold uppercase tracking-wider text-emerald-400 mb-1.5 flex items-center justify-between">
+                <label htmlFor="cq-normal-question" className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs [@media(max-height:500px)]:text-[11px] font-bold uppercase tracking-wider text-emerald-400 mb-1.5 [@media(max-height:500px)]:mb-0.5">
                   <span>🛡️ Normal Question (Innocents)</span>
                   <span className="text-[11px] text-slate-300 font-mono">
                     {normalQuestion.length}/150
@@ -348,13 +348,13 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
                   placeholder="e.g. What is Gary's most iconic catchphrase?"
                   value={normalQuestion}
                   onChange={(e) => setNormalQuestion(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-2xl text-white placeholder-slate-400 text-base focus:outline-none focus:border-emerald-400 focus:ring-2 focus:ring-indigo-400 transition resize-none disabled:opacity-60"
+                  className="w-full px-3.5 py-2.5 [@media(max-height:500px)]:py-1.5 [@media(max-height:500px)]:h-[44px] bg-slate-950 border border-slate-800 rounded-2xl text-white placeholder-slate-400 text-base focus:outline-none focus:border-emerald-400 focus:ring-2 focus:ring-indigo-400 transition resize-none disabled:opacity-60"
                 />
               </div>
 
               {/* Imposter Question */}
               <div>
-                <label htmlFor="cq-imposter-question" className="block text-xs font-bold uppercase tracking-wider text-rose-400 mb-1.5 flex items-center justify-between">
+                <label htmlFor="cq-imposter-question" className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs [@media(max-height:500px)]:text-[11px] font-bold uppercase tracking-wider text-rose-400 mb-1.5 [@media(max-height:500px)]:mb-0.5">
                   <span>🕵️‍♂️ Imposter Question (Secret)</span>
                   <span className="text-[11px] text-slate-300 font-mono">
                     {imposterQuestion.length}/150
@@ -369,12 +369,12 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
                   placeholder="e.g. What is a famous quote from a movie supervillain?"
                   value={imposterQuestion}
                   onChange={(e) => setImposterQuestion(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-2xl text-white placeholder-slate-400 text-base focus:outline-none focus:border-rose-400 focus:ring-2 focus:ring-indigo-400 transition resize-none disabled:opacity-60"
+                  className="w-full px-3.5 py-2.5 [@media(max-height:500px)]:py-1.5 [@media(max-height:500px)]:h-[44px] bg-slate-950 border border-slate-800 rounded-2xl text-white placeholder-slate-400 text-base focus:outline-none focus:border-rose-400 focus:ring-2 focus:ring-indigo-400 transition resize-none disabled:opacity-60"
                 />
               </div>
 
               {/* Strategy Tip */}
-              <div className="p-3 bg-slate-950/60 border border-slate-800/80 rounded-2xl text-xs text-slate-400 space-y-1">
+              <div className="p-2.5 sm:p-3 [@media(max-height:500px)]:hidden bg-slate-950/60 border border-slate-800/80 rounded-2xl text-xs text-slate-400 space-y-1">
                 <div className="font-bold text-slate-300 flex items-center gap-1.5">
                   <Sparkles className="w-3.5 h-3.5 text-amber-400" />
                   <span>Pro Tip for Great Questions</span>
@@ -385,7 +385,7 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
               </div>
 
               {feedbackMsg && (
-                <div role="status" aria-live="polite" className="p-3 bg-emerald-500/15 border border-emerald-500/30 rounded-2xl text-center text-xs font-bold text-emerald-400 flex items-center justify-center gap-1.5">
+                <div role="status" aria-live="polite" className="p-3 [@media(max-height:500px)]:p-2 bg-emerald-500/15 border border-emerald-500/30 rounded-2xl text-center text-xs font-bold text-emerald-400 flex items-center justify-center gap-1.5">
                   <Check className="w-4 h-4" />
                   <span>{feedbackMsg}</span>
                 </div>
@@ -395,7 +395,7 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
               <button
                 type="submit"
                 disabled={!normalQuestion.trim() || !imposterQuestion.trim() || isSubmitting || !isRoomReady}
-                className="w-full py-3.5 rounded-2xl font-bold text-sm bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 disabled:from-slate-800 disabled:to-slate-800 disabled:text-slate-500 text-slate-950 shadow-lg shadow-amber-500/20 flex items-center justify-center gap-2 transition active:scale-[0.99]"
+                className="w-full py-3 sm:py-3.5 [@media(max-height:500px)]:py-2 rounded-2xl font-bold text-sm bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 disabled:from-slate-800 disabled:to-slate-800 disabled:text-slate-500 text-slate-950 shadow-lg shadow-amber-500/20 flex items-center justify-center gap-2 transition active:scale-[0.99]"
               >
                 <Plus className="w-4 h-4 text-slate-950" />
                 <span>{isSubmitting ? 'Adding...' : 'Add Question to Room'}</span>
@@ -493,9 +493,9 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
                 savedTemplates.map((tpl, idx) => (
                   <div
                     key={idx}
-                    className="p-3.5 bg-slate-950/80 border border-slate-800 rounded-2xl flex items-center justify-between gap-3"
+                    className="p-3.5 bg-slate-950/80 border border-slate-800 rounded-2xl flex flex-wrap items-center justify-between gap-2.5 sm:gap-3"
                   >
-                    <div className="flex-1 min-w-0 space-y-1">
+                    <div className="flex-1 min-w-[160px] basis-[160px] space-y-1">
                       <p className="text-xs font-medium text-slate-200 break-words">
                         🛡️ "{tpl.normalQuestion}"
                       </p>
@@ -504,7 +504,7 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
                       </p>
                     </div>
 
-                    <div className="flex items-center gap-1 flex-shrink-0">
+                    <div className="flex flex-wrap items-center justify-end gap-1 ml-auto flex-shrink-0">
                       <button
                         type="button"
                         disabled={isSubmitting}
