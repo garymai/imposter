@@ -26,7 +26,7 @@ export default function Lobby() {
   const [avatar, setAvatar] = useState(AVATARS[0]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showQR, setShowQR] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [copyStatus, setCopyStatus] = useState('idle'); // 'idle' | 'copied' | 'failed'
   const [showCustomModal, setShowCustomModal] = useState(false);
   const [isStarting, setIsStarting] = useState(false);
   const copyTimerRef = useRef(null);
@@ -36,8 +36,11 @@ export default function Lobby() {
     const params = new URLSearchParams(window.location.search);
     const codeParam = params.get('room');
     if (codeParam) {
-      setRoomCode(codeParam.toUpperCase());
-      setTab('join');
+      const sanitized = codeParam.trim().slice(0, 4).toUpperCase();
+      if (sanitized) {
+        setRoomCode(sanitized);
+        setTab('join');
+      }
     }
   }, []);
 
@@ -61,7 +64,7 @@ export default function Lobby() {
   useEffect(() => {
     setShowQR(false);
     setShowCustomModal(false);
-    setCopied(false);
+    setCopyStatus('idle');
     if (copyTimerRef.current) {
       clearTimeout(copyTimerRef.current);
       copyTimerRef.current = null;
@@ -120,14 +123,15 @@ export default function Lobby() {
   const handleCopyCode = async () => {
     if (!gameState?.code) return;
     const ok = await copyToClipboard(gameState.code);
-    if (ok) {
-      setCopied(true);
-      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
-      copyTimerRef.current = setTimeout(() => {
-        setCopied(false);
-        copyTimerRef.current = null;
-      }, 2000);
+    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    setCopyStatus(ok ? 'copied' : 'failed');
+    if (!ok) {
+      setError('Could not copy room code — please copy it manually.');
     }
+    copyTimerRef.current = setTimeout(() => {
+      setCopyStatus('idle');
+      copyTimerRef.current = null;
+    }, ok ? 2000 : 2500);
   };
 
   const handleStartGame = () => {
@@ -307,11 +311,27 @@ export default function Lobby() {
                   <button
                     type="button"
                     onClick={handleCopyCode}
-                    title="Copy Code"
-                    aria-label={copied ? 'Room code copied' : 'Copy room code'}
-                    className="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 transition"
+                    title={copyStatus === 'failed' ? 'Copy failed' : 'Copy Code'}
+                    aria-label={
+                      copyStatus === 'copied'
+                        ? 'Room code copied'
+                        : copyStatus === 'failed'
+                        ? 'Failed to copy room code'
+                        : 'Copy room code'
+                    }
+                    className={`p-2.5 rounded-xl border transition ${
+                      copyStatus === 'failed'
+                        ? 'bg-rose-500/15 text-rose-300 border-rose-500/40'
+                        : 'bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border-slate-700'
+                    }`}
                   >
-                    {copied ? <Check className="w-5 h-5 text-emerald-400" /> : <Copy className="w-5 h-5" />}
+                    {copyStatus === 'copied' ? (
+                      <Check className="w-5 h-5 text-emerald-400" />
+                    ) : copyStatus === 'failed' ? (
+                      <AlertCircle className="w-5 h-5 text-rose-400" />
+                    ) : (
+                      <Copy className="w-5 h-5" />
+                    )}
                   </button>
                   <button
                     type="button"
@@ -362,8 +382,9 @@ export default function Lobby() {
               <div className="grid grid-cols-2 gap-2 bg-slate-950 p-1.5 rounded-2xl border border-slate-800">
                 <button
                   type="button"
+                  disabled={!isConnected}
                   onClick={() => updateSettings({ gameMode: 'classic' })}
-                  className={`py-2.5 px-3 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition ${
+                  className={`py-2.5 px-3 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition disabled:opacity-50 disabled:cursor-not-allowed ${
                     (gameState.settings.gameMode || 'classic') === 'classic'
                       ? 'bg-rose-500 text-white shadow-md shadow-rose-500/25'
                       : 'text-slate-400 hover:text-white'
@@ -374,8 +395,9 @@ export default function Lobby() {
                 </button>
                 <button
                   type="button"
+                  disabled={!isConnected}
                   onClick={() => updateSettings({ gameMode: 'questions' })}
-                  className={`py-2.5 px-3 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition ${
+                  className={`py-2.5 px-3 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition disabled:opacity-50 disabled:cursor-not-allowed ${
                     gameState.settings.gameMode === 'questions'
                       ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/25'
                       : 'text-slate-400 hover:text-white'
@@ -401,8 +423,9 @@ export default function Lobby() {
                 <div className="grid grid-cols-2 gap-2 bg-slate-950 p-1.5 rounded-2xl border border-slate-800">
                   <button
                     type="button"
+                    disabled={!isConnected}
                     onClick={() => updateSettings({ imposterCount: 1 })}
-                    className={`py-2 rounded-xl font-bold text-sm transition ${
+                    className={`py-2 rounded-xl font-bold text-sm transition disabled:opacity-50 disabled:cursor-not-allowed ${
                       gameState.settings.imposterCount === 1
                         ? gameState.settings.gameMode === 'questions' ? 'bg-indigo-600 text-white shadow-md' : 'bg-rose-500 text-white shadow-md'
                         : 'text-slate-400 hover:text-white'
@@ -412,8 +435,9 @@ export default function Lobby() {
                   </button>
                   <button
                     type="button"
+                    disabled={!isConnected}
                     onClick={() => updateSettings({ imposterCount: 2 })}
-                    className={`py-2 rounded-xl font-bold text-sm transition ${
+                    className={`py-2 rounded-xl font-bold text-sm transition disabled:opacity-50 disabled:cursor-not-allowed ${
                       gameState.settings.imposterCount === 2
                         ? gameState.settings.gameMode === 'questions' ? 'bg-indigo-600 text-white shadow-md' : 'bg-rose-500 text-white shadow-md'
                         : 'text-slate-400 hover:text-white'
@@ -436,9 +460,10 @@ export default function Lobby() {
                 </label>
                 {gameState.settings.gameMode === 'questions' ? (
                   <select
+                    disabled={!isConnected}
                     value={gameState.settings.questionCategoryId || 'all'}
                     onChange={(e) => updateSettings({ questionCategoryId: e.target.value })}
-                    className="w-full px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-2xl text-white text-base sm:text-sm font-semibold focus:outline-none focus:border-indigo-500 cursor-pointer"
+                    className="w-full px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-2xl text-white text-base sm:text-sm font-semibold focus:outline-none focus:border-indigo-500 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     <option value="all">🎲 Random / All Topics</option>
                     {gameState.questionCategories?.map((catName) => (
@@ -449,9 +474,10 @@ export default function Lobby() {
                   </select>
                 ) : (
                   <select
+                    disabled={!isConnected}
                     value={gameState.settings.categoryId}
                     onChange={(e) => updateSettings({ categoryId: e.target.value })}
-                    className="w-full px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-2xl text-white text-base sm:text-sm font-semibold focus:outline-none focus:border-rose-500 cursor-pointer"
+                    className="w-full px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-2xl text-white text-base sm:text-sm font-semibold focus:outline-none focus:border-rose-500 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     <option value="all">🎲 Random / All Categories</option>
                     {gameState.categories?.map((c) => (
@@ -467,7 +493,11 @@ export default function Lobby() {
             {gameState.settings.gameMode === 'questions' &&
               (!gameState.settings.questionCategoryId ||
                 gameState.settings.questionCategoryId === 'all') && (
-                <label className="flex items-center justify-between gap-3 pt-3 border-t border-slate-800/80 cursor-pointer">
+                <label
+                  className={`flex items-center justify-between gap-3 pt-3 border-t border-slate-800/80 ${
+                    !isConnected ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
+                  }`}
+                >
                   <div>
                     <span className="text-xs font-bold text-slate-200 block">
                       🌶️ Include After Dark (18+)
@@ -478,11 +508,12 @@ export default function Lobby() {
                   </div>
                   <input
                     type="checkbox"
+                    disabled={!isConnected}
                     checked={Boolean(gameState.settings.includeAdultQuestions)}
                     onChange={(e) =>
                       updateSettings({ includeAdultQuestions: e.target.checked })
                     }
-                    className="w-5 h-5 accent-indigo-500 rounded cursor-pointer"
+                    className="w-5 h-5 accent-indigo-500 rounded cursor-pointer disabled:cursor-not-allowed"
                   />
                 </label>
               )}

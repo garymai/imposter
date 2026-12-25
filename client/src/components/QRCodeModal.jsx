@@ -1,25 +1,37 @@
 import React, { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
-import { X, Smartphone, Copy, Check, Edit2, Wifi } from 'lucide-react';
+import { X, Smartphone, Copy, Check, Edit2, Wifi, AlertCircle } from 'lucide-react';
 import { copyToClipboard } from '../utils/clipboard';
 
 export default function QRCodeModal({ isOpen, onClose, roomCode, serverIp }) {
   const canvasRef = useRef(null);
   const copyTimerRef = useRef(null);
   const cleanServerIp = serverIp && serverIp !== 'localhost' ? serverIp : null;
-  const [copied, setCopied] = useState(false);
+  const [copyStatus, setCopyStatus] = useState('idle'); // 'idle' | 'copied' | 'failed'
   const [detectedIp, setDetectedIp] = useState(cleanServerIp);
   const [customHost, setCustomHost] = useState('');
   const [isEditingHost, setIsEditingHost] = useState(false);
+  const [qrError, setQrError] = useState(null);
 
   useEffect(() => {
     if (!isOpen) {
-      setCopied(false);
+      setCopyStatus('idle');
+      setQrError(null);
       if (copyTimerRef.current) {
         clearTimeout(copyTimerRef.current);
         copyTimerRef.current = null;
       }
     }
+  }, [isOpen]);
+
+  // Lock background body scrolling while modal is open
+  useEffect(() => {
+    if (!isOpen || typeof document === 'undefined') return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
   }, [isOpen]);
 
   useEffect(() => {
@@ -134,9 +146,22 @@ export default function QRCodeModal({ isOpen, onClose, roomCode, serverIp }) {
 
   // Render QR Code
   useEffect(() => {
-    if (isOpen && canvasRef.current && roomCode) {
+    if (!isOpen || !canvasRef.current || !roomCode) return;
+    const canvas = canvasRef.current;
+    let cancelled = false;
+
+    const clearCanvas = () => {
+      try {
+        const ctx = canvas.getContext('2d');
+        ctx?.clearRect(0, 0, canvas.width, canvas.height);
+      } catch {
+        // Ignore canvas clear errors
+      }
+    };
+
+    try {
       QRCode.toCanvas(
-        canvasRef.current,
+        canvas,
         joinUrl,
         {
           width: 240,
@@ -147,24 +172,39 @@ export default function QRCodeModal({ isOpen, onClose, roomCode, serverIp }) {
           }
         },
         (err) => {
-          if (err) console.error('Error generating QR code:', err);
+          if (cancelled) return;
+          if (err) {
+            clearCanvas();
+            setQrError('Could not generate QR code — URL may be too long.');
+            console.error('Error generating QR code:', err);
+          } else {
+            setQrError(null);
+          }
         }
       );
+    } catch (err) {
+      if (!cancelled) {
+        clearCanvas();
+        setQrError('Could not generate QR code — URL may be too long.');
+        console.error('Error generating QR code:', err);
+      }
     }
+
+    return () => {
+      cancelled = true;
+    };
   }, [isOpen, joinUrl, roomCode]);
 
   if (!isOpen) return null;
 
   const handleCopy = async () => {
     const ok = await copyToClipboard(joinUrl);
-    if (ok) {
-      setCopied(true);
-      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
-      copyTimerRef.current = setTimeout(() => {
-        setCopied(false);
-        copyTimerRef.current = null;
-      }, 2000);
-    }
+    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    setCopyStatus(ok ? 'copied' : 'failed');
+    copyTimerRef.current = setTimeout(() => {
+      setCopyStatus('idle');
+      copyTimerRef.current = null;
+    }, ok ? 2000 : 2500);
   };
 
   return (
@@ -172,35 +212,46 @@ export default function QRCodeModal({ isOpen, onClose, roomCode, serverIp }) {
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-200"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-200"
     >
-      <div className="relative w-full max-w-sm max-h-[90dvh] overflow-y-auto bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-6 shadow-2xl text-center">
+      <div className="relative w-full max-w-sm max-h-[90dvh] overflow-y-auto bg-slate-900 border border-slate-800 rounded-3xl p-3.5 sm:p-6 shadow-2xl text-center">
         <button
           type="button"
           onClick={onClose}
           aria-label="Close QR code modal"
-          className="absolute top-4 right-4 p-2 text-slate-400 hover:text-white rounded-full bg-slate-800/60 hover:bg-slate-800 transition"
+          className="absolute top-3 right-3 sm:top-4 sm:right-4 p-2 text-slate-400 hover:text-white rounded-full bg-slate-800/60 hover:bg-slate-800 transition"
         >
           <X className="w-5 h-5" />
         </button>
 
-        <div className="w-12 h-12 mx-auto mb-3 rounded-2xl bg-rose-500/10 border border-rose-500/20 flex items-center justify-center text-rose-400">
-          <Smartphone className="w-6 h-6" />
+        <div className="w-10 h-10 sm:w-12 sm:h-12 mx-auto mb-2 sm:mb-3 rounded-2xl bg-rose-500/10 border border-rose-500/20 flex items-center justify-center text-rose-400">
+          <Smartphone className="w-5 h-5 sm:w-6 sm:h-6" />
         </div>
 
-        <h3 className="text-xl font-bold text-white mb-1">Scan to Join</h3>
-        <p className="text-xs text-slate-400 mb-3">
+        <h3 className="text-lg sm:text-xl font-bold text-white mb-0.5 sm:mb-1">Scan to Join</h3>
+        <p className="text-xs text-slate-400 mb-2 sm:mb-3">
           Point your phone camera at the QR code to join Room{' '}
           <span className="font-mono font-bold text-rose-400">{roomCode}</span>
         </p>
 
         {/* QR Code Canvas */}
-        <div className="bg-white p-2.5 sm:p-3 rounded-2xl shadow-inner inline-block max-w-full mx-auto mb-3">
-          <canvas ref={canvasRef} className="rounded-lg !max-w-full !h-auto block"></canvas>
+        <div className="bg-white p-2 sm:p-3 rounded-2xl shadow-inner inline-flex items-center justify-center max-w-full mx-auto mb-2 sm:mb-3">
+          <canvas
+            ref={canvasRef}
+            className={`rounded-lg w-[168px] min-[360px]:w-[210px] sm:w-[240px] max-w-full !h-auto ${
+              qrError ? 'hidden' : 'block'
+            }`}
+          />
+          {qrError && (
+            <div className="w-[168px] min-[360px]:w-[210px] sm:w-[240px] py-6 px-3 flex flex-col items-center justify-center gap-2 text-rose-600">
+              <AlertCircle className="w-7 h-7 flex-shrink-0" />
+              <p className="text-xs font-semibold leading-snug">{qrError}</p>
+            </div>
+          )}
         </div>
 
         {/* Display the exact URL with local IP */}
-        <div className="mb-4 p-2.5 bg-slate-950/80 rounded-xl border border-slate-800/80 text-left">
+        <div className="mb-2.5 sm:mb-4 p-2 sm:p-2.5 bg-slate-950/80 rounded-xl border border-slate-800/80 text-left">
           <div className="flex items-center justify-between text-[11px] text-slate-400 mb-1">
             <span className="flex items-center gap-1">
               <Wifi className="w-3 h-3 text-emerald-400" />
@@ -220,6 +271,7 @@ export default function QRCodeModal({ isOpen, onClose, roomCode, serverIp }) {
             <div className="mt-1">
               <input
                 type="text"
+                maxLength={255}
                 placeholder={detectedIp || 'e.g. 192.168.1.50'}
                 value={customHost}
                 onChange={(e) => setCustomHost(e.target.value)}
@@ -228,12 +280,12 @@ export default function QRCodeModal({ isOpen, onClose, roomCode, serverIp }) {
               <p className="text-[10px] text-slate-500 mt-1">
                 Override host IP if you are using a different network adapter or tunnel.
               </p>
-              <p className="text-[11px] font-mono text-slate-300 truncate mt-1.5 select-all">
+              <p className="text-[11px] font-mono text-slate-300 break-all mt-1.5 select-all">
                 {joinUrl}
               </p>
             </div>
           ) : (
-            <p className="text-xs font-mono font-semibold text-slate-200 truncate select-all">
+            <p className="text-[11px] sm:text-xs font-mono font-semibold text-slate-200 break-all select-all">
               {joinUrl}
             </p>
           )}
@@ -243,12 +295,21 @@ export default function QRCodeModal({ isOpen, onClose, roomCode, serverIp }) {
         <button
           type="button"
           onClick={handleCopy}
-          className="w-full py-3 px-4 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition"
+          className={`w-full py-2.5 sm:py-3 px-4 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 border transition ${
+            copyStatus === 'failed'
+              ? 'bg-rose-500/15 border-rose-500/40 text-rose-300'
+              : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700'
+          }`}
         >
-          {copied ? (
+          {copyStatus === 'copied' ? (
             <>
               <Check className="w-4 h-4 text-emerald-400" />
               <span className="text-emerald-400">Link Copied!</span>
+            </>
+          ) : copyStatus === 'failed' ? (
+            <>
+              <AlertCircle className="w-4 h-4 text-rose-400 flex-shrink-0" />
+              <span>Copy Failed — Select URL Above</span>
             </>
           ) : (
             <>

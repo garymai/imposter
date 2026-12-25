@@ -41,6 +41,13 @@ export default function Results() {
     } catch (e) {
       console.log('Confetti effect ignored:', e);
     }
+    return () => {
+      try {
+        confetti.reset();
+      } catch {
+        // Ignore confetti cleanup errors
+      }
+    };
   }, []);
 
   return (
