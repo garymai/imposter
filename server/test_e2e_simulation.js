@@ -514,6 +514,19 @@ async function runE2ESimulation() {
     assert.strictEqual(latestState.get(afkH).winner, 'innocents');
     console.log('✅ Host AFK recovery E2E controls (kick_player, force_advance, skip_imposter_guess) verified');
 
+    // 19. Per-IP create_room rate limiting
+    let rateLimited = false;
+    for (let i = 0; i < 20; i++) {
+      const sock = await createClient();
+      const res = await emitAck(sock, 'create_room', { playerName: `Flood${i}`, avatar: '🦊' });
+      if (res.error && /too many rooms/i.test(res.error)) {
+        rateLimited = true;
+        break;
+      }
+    }
+    assert.strictEqual(rateLimited, true, 'Excessive create_room burst must be rate-limited');
+    console.log('✅ Per-IP create_room rate limiting verified');
+
     console.log('\n🎉 FULL-STACK END-TO-END SIMULATION PASSED COMPLETELY!\n');
   } finally {
     roomManager.lobbyGraceMs = 30000;
@@ -528,6 +541,7 @@ async function runE2ESimulation() {
       server.closeAllConnections();
     }
     await new Promise((resolve) => io.close(() => resolve()));
+    await roomManager.flushCustomQuestions();
     try {
       if (fs.existsSync(tempCustomFile)) {
         fs.unlinkSync(tempCustomFile);

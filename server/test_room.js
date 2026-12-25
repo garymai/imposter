@@ -12,6 +12,7 @@ fs.writeFileSync(customQuestionsTestFile, '[]', 'utf-8');
 
 const roomManager = require('./roomManager');
 roomManager.persistentCustomQuestions = [];
+roomManager.maxRooms = 1000; // Allow unit suite to create 100+ isolated test rooms; cap is explicitly tested below
 
 (async () => {
 try {
@@ -319,6 +320,7 @@ const persistentQuestion = roomManager.addCustomQuestion(code, 'socket_bob', {
   imposterQuestion: "What beverage would you order at a tropical resort?"
 });
 assert.ifError(persistentQuestion.error);
+await roomManager.flushCustomQuestions();
 
 const fileContents = JSON.parse(fs.readFileSync(customQuestionsTestFile, 'utf-8'));
 assert.ok(Array.isArray(fileContents), 'custom_questions.json must contain an array');
@@ -387,6 +389,7 @@ const hostDelInherited = freshManager.removeCustomQuestion(
 );
 assert.ifError(hostDelInherited.error);
 assert.strictEqual(rebootRoom.customQuestions.length, 0, 'Inherited question removed from room');
+await freshManager.flushCustomQuestions();
 const stillOnDisk = JSON.parse(fs.readFileSync(customQuestionsTestFile, 'utf-8'));
 assert.ok(
   stillOnDisk.some(q => q.id === persistentQuestion.customPair.id),
@@ -408,6 +411,7 @@ assert.strictEqual(
 );
 const remRes = freshManager.removeCustomQuestion(tokenProtectedRoom.code, 'tp_bob', persistentQuestion.customPair.id);
 assert.ifError(remRes.error);
+await freshManager.flushCustomQuestions();
 const updatedFileContents = JSON.parse(fs.readFileSync(customQuestionsTestFile, 'utf-8'));
 assert.strictEqual(
   updatedFileContents.some(q => q.id === persistentQuestion.customPair.id),
@@ -1493,6 +1497,18 @@ for (let i = 0; i < 3; i++) {
 const wrapQ = roomManager.startGame(arRoom.code, 'ar_0');
 assert.ifError(wrapQ.error);
 assert.ok(wrapQ.room.currentQuestionPair);
+
+// MAX_ROOMS cap & bounded generateRoomCode retries
+const origMaxRooms = roomManager.maxRooms;
+roomManager.maxRooms = roomManager.rooms.size + 1;
+const capOk = roomManager.createRoom('cap_limit_ok', 'CapOk', '👑');
+assert.ok(capOk.code);
+assert.throws(
+  () => roomManager.createRoom('cap_limit_over', 'CapOver', '🐶'),
+  /room limit/i,
+  'createRoom must reject when MAX_ROOMS is reached'
+);
+roomManager.maxRooms = origMaxRooms;
 
 console.log('✅ Spoiler gating, non-string input hardening, persistent ID sync, whitespace spoofing, caps, and clearCustomQuestions verified');
 

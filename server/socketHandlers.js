@@ -1,6 +1,34 @@
 const roomManager = require('./roomManager');
 
 let registeredIo = null;
+const createRoomRateMap = new Map(); // clientKey -> number[] (timestamps)
+const CREATE_ROOM_WINDOW_MS = 60 * 1000;
+const CREATE_ROOM_MAX_PER_WINDOW =
+  Number(process.env.CREATE_ROOM_MAX_PER_MINUTE) > 0
+    ? Number(process.env.CREATE_ROOM_MAX_PER_MINUTE)
+    : 15;
+
+function checkCreateRoomRateLimit(socket) {
+  const key = socket.handshake?.address || socket.id;
+  const now = Date.now();
+  const cutoff = now - CREATE_ROOM_WINDOW_MS;
+  const timestamps = (createRoomRateMap.get(key) || []).filter(t => t > cutoff);
+  if (timestamps.length >= CREATE_ROOM_MAX_PER_WINDOW) {
+    createRoomRateMap.set(key, timestamps);
+    return false;
+  }
+  timestamps.push(now);
+  createRoomRateMap.set(key, timestamps);
+  // Prune idle entries periodically to prevent unbounded growth
+  if (createRoomRateMap.size > 500) {
+    for (const [k, list] of createRoomRateMap.entries()) {
+      const fresh = list.filter(t => t > cutoff);
+      if (fresh.length === 0) createRoomRateMap.delete(k);
+      else createRoomRateMap.set(k, fresh);
+    }
+  }
+  return true;
+}
 
 function broadcastRoomState(io, room) {
   if (!room) return;
@@ -27,6 +55,13 @@ function registerSocketHandlers(io, socket) {
   socket.on('create_room', (payload, callback) => {
     const { data, cb } = parsePayload(payload, callback);
     try {
+      if (!checkCreateRoomRateLimit(socket)) {
+        if (typeof cb === 'function') {
+          cb({ error: 'Too many rooms created recently. Please wait a moment and try again.' });
+        }
+        return;
+      }
+
       const prevCode = roomManager.socketToRoom.get(socket.id);
       if (prevCode) {
         socket.leave(`room_${prevCode}`);

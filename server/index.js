@@ -1,23 +1,72 @@
 const express = require('express');
 const http = require('http');
+const fs = require('fs');
 const { Server } = require('socket.io');
 const path = require('path');
 const cors = require('cors');
 const { registerSocketHandlers } = require('./socketHandlers');
 const { getLocalIpAddress } = require('./networkUtils');
 
+function isPrivateOrLocalHostname(hostname) {
+  if (!hostname) return false;
+  const lower = hostname.toLowerCase();
+  if (
+    lower === 'localhost' ||
+    lower === '127.0.0.1' ||
+    lower === '::1' ||
+    lower === '[::1]' ||
+    lower.endsWith('.local')
+  ) {
+    return true;
+  }
+  if (/^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(lower)) return true;
+  if (/^192\.168\.\d{1,3}\.\d{1,3}$/.test(lower)) return true;
+  const m172 = lower.match(/^172\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/);
+  if (m172) {
+    const octet = Number(m172[1]);
+    if (octet >= 16 && octet <= 31) return true;
+  }
+  return false;
+}
+
+const configuredCorsOrigins = process.env.CORS_ORIGIN
+  ? process.env.CORS_ORIGIN.split(',').map((s) => s.trim()).filter(Boolean)
+  : null;
+
+function isAllowedOrigin(origin) {
+  if (!origin) return true; // Same-origin or non-browser client
+  if (configuredCorsOrigins && configuredCorsOrigins.length > 0) {
+    return configuredCorsOrigins.includes('*') || configuredCorsOrigins.includes(origin);
+  }
+  try {
+    const parsed = new URL(origin);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+    return isPrivateOrLocalHostname(parsed.hostname);
+  } catch {
+    return false;
+  }
+}
+
+const corsOriginHandler = (origin, callback) => {
+  callback(null, isAllowedOrigin(origin));
+};
+
 const app = express();
+app.disable('x-powered-by');
 const server = http.createServer(app);
 
-// Enable CORS for local development and mobile network access
-app.use(cors());
+// Restrict CORS to configured CORS_ORIGIN allowlist, or localhost/private LAN origins by default
+app.use(cors({ origin: corsOriginHandler }));
 app.use(express.json());
 
-const PORT = Number(process.env.PORT) || 3000;
+const PORT =
+  process.env.PORT !== undefined && process.env.PORT !== ''
+    ? Number(process.env.PORT)
+    : 3000;
 
 const io = new Server(server, {
   cors: {
-    origin: '*',
+    origin: corsOriginHandler,
     methods: ['GET', 'POST']
   }
 });
@@ -32,12 +81,24 @@ app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', timestamp: Date.now() });
 });
 
-// API network info endpoint (returns host LAN IP for mobile clients)
+// API network info endpoint (returns host LAN IP for mobile clients on allowed origins)
 app.get('/api/network-info', (req, res) => {
+  const origin = req.headers.origin;
+  if (origin && !isAllowedOrigin(origin)) {
+    return res.status(403).json({ error: 'Origin not allowed' });
+  }
+  const boundPort = server.address() && typeof server.address() === 'object'
+    ? server.address().port
+    : PORT;
   res.json({
     localIp: getLocalIpAddress(),
-    port: PORT
+    port: boundPort
   });
+});
+
+// Return JSON 404 for unknown /api/* endpoints before SPA catch-all
+app.all('/api/*', (req, res) => {
+  res.status(404).json({ error: 'API endpoint not found' });
 });
 
 // Serve frontend in production if built
@@ -46,18 +107,33 @@ app.use(express.static(clientDistPath));
 
 app.get('*', (req, res) => {
   const indexPath = path.join(clientDistPath, 'index.html');
-  if (require('fs').existsSync(indexPath)) {
+  if (fs.existsSync(indexPath)) {
     res.sendFile(indexPath);
   } else {
     res.send('Imposter Game Server is running. Start the client dev server via "npm run dev:client" or build client.');
   }
 });
 
+// Centralized JSON error middleware (prevents HTML stack traces on malformed JSON)
+app.use((err, req, res, _next) => {
+  if (
+    err &&
+    (err.type === 'entity.parse.failed' ||
+      (err instanceof SyntaxError && err.status === 400 && 'body' in err))
+  ) {
+    return res.status(400).json({ error: 'Invalid JSON payload' });
+  }
+  return res.status(err?.status || 500).json({ error: 'Internal server error' });
+});
+
 server.listen(PORT, '0.0.0.0', () => {
+  const boundPort = server.address() && typeof server.address() === 'object'
+    ? server.address().port
+    : PORT;
   const localIp = getLocalIpAddress();
   console.log(`🎮 Imposter Game Server running at:`);
-  console.log(`   - Local:  http://localhost:${PORT}`);
+  console.log(`   - Local:  http://localhost:${boundPort}`);
   if (localIp && localIp !== 'localhost') {
-    console.log(`   - Network: http://${localIp}:${PORT}`);
+    console.log(`   - Network: http://${localIp}:${boundPort}`);
   }
 });
