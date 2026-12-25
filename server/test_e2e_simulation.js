@@ -639,6 +639,103 @@ async function runE2ESimulation() {
     assert.strictEqual(rateLimited, true, 'Excessive create_room burst must be rate-limited');
     console.log('✅ Per-IP create_room rate limiting verified');
 
+    // 22. TRUST_PROXY client IP extraction, 24p LAN join, join_room brute-force limit, & per-socket mutation limit
+    const { getClientIp, createBoundedRateLimiter } = require('./socketHandlers');
+    const prevTrustProxy = process.env.TRUST_PROXY;
+    try {
+      delete process.env.TRUST_PROXY;
+      assert.strictEqual(
+        getClientIp({ handshake: { address: '127.0.0.1', headers: { 'x-forwarded-for': '203.0.113.9' } } }),
+        '127.0.0.1',
+        'Ignores X-Forwarded-For when TRUST_PROXY is unset'
+      );
+      process.env.TRUST_PROXY = '1';
+      assert.strictEqual(
+        getClientIp({ handshake: { address: '127.0.0.1', headers: { 'x-forwarded-for': '198.51.100.1, 203.0.113.9' } } }),
+        '203.0.113.9',
+        'Uses rightmost trusted hop when TRUST_PROXY=1'
+      );
+      assert.strictEqual(
+        getClientIp({ handshake: { address: '::ffff:127.0.0.1', headers: { 'x-real-ip': '203.0.113.42' } } }),
+        '203.0.113.42',
+        'Falls back to X-Real-IP when TRUST_PROXY=1 and XFF missing'
+      );
+
+      // Bounded rate limiter cap check under 4,000+ distinct-IP burst
+      const bounded = createBoundedRateLimiter({ windowMs: 60000, maxPerWindow: 15, maxEntries: 500, pruneIntervalMs: 30000 });
+      for (let i = 0; i < 4000; i++) {
+        bounded.consume(`10.${(i >> 8) & 255}.${i & 255}.1`, 100000 + i);
+      }
+      assert.ok(bounded.map.size <= 500, `Bounded rate map must stay <= 500 entries (got ${bounded.map.size})`);
+
+      // Helper to connect with extraHeaders
+      const createClientWithIp = (ip) => new Promise((resolve, reject) => {
+        const client = ClientIO(SERVER_URL, {
+          transports: ['websocket'],
+          extraHeaders: { 'X-Forwarded-For': ip, 'X-Real-IP': ip }
+        });
+        allClients.push(client);
+        client.on('room_state', (s) => latestState.set(client, s));
+        const timer = setTimeout(() => reject(new Error('Client connect timeout')), 4000);
+        client.on('connect', () => {
+          clearTimeout(timer);
+          resolve(client);
+        });
+      });
+
+      // 17 distinct proxied clients can all create_room without colliding
+      let proxiedCreated = 0;
+      for (let i = 1; i <= 17; i++) {
+        const s = await createClientWithIp(`203.0.113.${i}`);
+        const res = await emitAck(s, 'create_room', { playerName: `Proxy${i}`, avatar: '🦊' });
+        if (res && res.success) proxiedCreated += 1;
+        await emitAck(s, 'leave_room', {});
+      }
+      assert.strictEqual(proxiedCreated, 17, 'All 17 distinct proxied IPs must pass create_room rate limit');
+
+      // 24-player LAN party joining a valid room from ONE shared IP all succeed
+      const lanIp = '198.51.100.50';
+      const lanHost = await createClientWithIp(lanIp);
+      const lanCreate = await emitAck(lanHost, 'create_room', { playerName: 'LanHost', avatar: '👑' });
+      assert.ok(lanCreate.success);
+      let lanJoined = 0;
+      for (let i = 1; i <= 23; i++) {
+        const p = await createClientWithIp(lanIp);
+        const jr = await emitAck(p, 'join_room', {
+          roomCode: lanCreate.roomCode,
+          playerName: `LanP${i}`,
+          avatar: '🐱'
+        });
+        if (jr && jr.success) lanJoined += 1;
+      }
+      assert.strictEqual(lanJoined, 23, 'All 23 LAN players on same IP must join valid 24p room');
+
+      // Failed join_room brute-force attempts from one IP are throttled
+      const bfClient = await createClientWithIp('198.51.100.99');
+      let bfRateLimited = 0;
+      for (let i = 0; i < 30; i++) {
+        const res = await emitAck(bfClient, 'join_room', { roomCode: 'ZZZZ', playerName: 'Brute', avatar: '🤖' });
+        if (res && res.error && /too many join attempts/i.test(res.error)) {
+          bfRateLimited += 1;
+        }
+      }
+      assert.ok(bfRateLimited >= 5, `Brute-force join_room guesses must be throttled (got ${bfRateLimited})`);
+
+      // Per-socket mutation event flood is throttled
+      let floodLimited = 0;
+      for (let i = 0; i < 30; i++) {
+        const res = await emitAck(lanHost, 'update_settings', { newSettings: { discussionTime: 90 } });
+        if (res && res.error && /too many requests/i.test(res.error)) {
+          floodLimited += 1;
+        }
+      }
+      assert.ok(floodLimited >= 5, `Rapid mutation flood must be throttled (got ${floodLimited})`);
+      console.log('✅ TRUST_PROXY IP extraction, bounded rate map, 24p LAN join, brute-force & mutation limits verified');
+    } finally {
+      if (prevTrustProxy === undefined) delete process.env.TRUST_PROXY;
+      else process.env.TRUST_PROXY = prevTrustProxy;
+    }
+
     console.log('\n🎉 FULL-STACK END-TO-END SIMULATION PASSED COMPLETELY!\n');
   } finally {
     roomManager.lobbyGraceMs = 30000;

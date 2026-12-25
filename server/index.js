@@ -55,8 +55,27 @@ const corsOriginHandler = (origin, callback) => {
   callback(null, isAllowedOrigin(origin));
 };
 
+function parseTrustProxy(val) {
+  if (val === undefined || val === null || val === '') return false;
+  const normalized = String(val).trim().toLowerCase();
+  if (normalized === 'false' || normalized === '0' || normalized === 'off' || normalized === 'no') {
+    return false;
+  }
+  if (normalized === 'true' || normalized === 'yes' || normalized === 'on') {
+    return true;
+  }
+  if (/^\d+$/.test(normalized)) {
+    return Number(normalized);
+  }
+  return String(val).trim();
+}
+
 const app = express();
 app.disable('x-powered-by');
+const trustProxySetting = parseTrustProxy(process.env.TRUST_PROXY);
+if (trustProxySetting !== false) {
+  app.set('trust proxy', trustProxySetting);
+}
 const server = http.createServer(app);
 
 // Restrict CORS to configured CORS_ORIGIN allowlist, or localhost/private LAN origins by default

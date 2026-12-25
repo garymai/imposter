@@ -1,33 +1,166 @@
 const roomManager = require('./roomManager');
 
 let registeredIo = null;
-const createRoomRateMap = new Map(); // clientKey -> number[] (timestamps)
+const RATE_MAP_MAX_ENTRIES = 5000;
+const RATE_MAP_PRUNE_INTERVAL_MS = 30 * 1000;
+
 const CREATE_ROOM_WINDOW_MS = 60 * 1000;
 const CREATE_ROOM_MAX_PER_WINDOW =
   Number(process.env.CREATE_ROOM_MAX_PER_MINUTE) > 0
     ? Number(process.env.CREATE_ROOM_MAX_PER_MINUTE)
     : 15;
 
-function checkCreateRoomRateLimit(socket) {
-  const key = socket.handshake?.address || socket.id;
-  const now = Date.now();
-  const cutoff = now - CREATE_ROOM_WINDOW_MS;
-  const timestamps = (createRoomRateMap.get(key) || []).filter(t => t > cutoff);
-  if (timestamps.length >= CREATE_ROOM_MAX_PER_WINDOW) {
-    createRoomRateMap.set(key, timestamps);
+const JOIN_ROOM_WINDOW_MS = 60 * 1000;
+const JOIN_ROOM_FAIL_MAX_PER_WINDOW =
+  Number(process.env.JOIN_ROOM_FAIL_MAX_PER_MINUTE) > 0
+    ? Number(process.env.JOIN_ROOM_FAIL_MAX_PER_MINUTE)
+    : 20;
+const JOIN_ROOM_MAX_PER_WINDOW =
+  Number(process.env.JOIN_ROOM_MAX_PER_MINUTE) > 0
+    ? Number(process.env.JOIN_ROOM_MAX_PER_MINUTE)
+    : 60;
+
+const SOCKET_EVENT_WINDOW_MS = 5 * 1000;
+const SOCKET_EVENT_MAX_PER_WINDOW =
+  Number(process.env.SOCKET_EVENT_MAX_PER_5S) > 0
+    ? Number(process.env.SOCKET_EVENT_MAX_PER_5S)
+    : 20;
+
+const RATE_LIMITED_ERROR = 'Too many requests. Please slow down.';
+
+function parseTrustProxySetting(val) {
+  if (val === undefined || val === null || val === '') return false;
+  const normalized = String(val).trim().toLowerCase();
+  if (normalized === 'false' || normalized === '0' || normalized === 'off' || normalized === 'no') {
     return false;
   }
-  timestamps.push(now);
-  createRoomRateMap.set(key, timestamps);
-  // Prune idle entries periodically to prevent unbounded growth
-  if (createRoomRateMap.size > 500) {
-    for (const [k, list] of createRoomRateMap.entries()) {
-      const fresh = list.filter(t => t > cutoff);
-      if (fresh.length === 0) createRoomRateMap.delete(k);
-      else createRoomRateMap.set(k, fresh);
+  if (normalized === 'true' || normalized === 'yes' || normalized === 'on') {
+    return true;
+  }
+  if (/^\d+$/.test(normalized)) {
+    return Number(normalized);
+  }
+  return String(val).trim();
+}
+
+function normalizeIp(raw) {
+  if (typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  if (trimmed.startsWith('::ffff:')) {
+    return trimmed.slice(7);
+  }
+  return trimmed;
+}
+
+function getClientIp(socket) {
+  const trustProxy = parseTrustProxySetting(process.env.TRUST_PROXY);
+  if (trustProxy !== false) {
+    const headers = socket?.handshake?.headers || {};
+    const xff = headers['x-forwarded-for'];
+    if (typeof xff === 'string' && xff.trim()) {
+      const parts = xff.split(',').map((s) => normalizeIp(s)).filter(Boolean);
+      if (parts.length > 0) {
+        if (typeof trustProxy === 'number' && trustProxy > 0) {
+          const idx = Math.max(0, parts.length - trustProxy);
+          return parts[idx];
+        }
+        return parts[0];
+      }
+    }
+    const realIp = headers['x-real-ip'];
+    if (typeof realIp === 'string' && realIp.trim()) {
+      const normalized = normalizeIp(realIp);
+      if (normalized) return normalized;
     }
   }
-  return true;
+  return normalizeIp(socket?.handshake?.address) || socket?.id || 'unknown';
+}
+
+function createBoundedRateLimiter({
+  windowMs,
+  maxPerWindow,
+  maxEntries = RATE_MAP_MAX_ENTRIES,
+  pruneIntervalMs = RATE_MAP_PRUNE_INTERVAL_MS
+}) {
+  const map = new Map(); // key -> number[] (timestamps)
+  let lastPruneAt = 0;
+
+  function maybePrune(now) {
+    if (map.size <= maxEntries) return;
+    const cutoff = now - windowMs;
+    if (now - lastPruneAt >= pruneIntervalMs) {
+      lastPruneAt = now;
+      for (const [k, list] of map.entries()) {
+        const fresh = list.filter((t) => t > cutoff);
+        if (fresh.length === 0) map.delete(k);
+        else map.set(k, fresh);
+      }
+    }
+    while (map.size > maxEntries) {
+      const oldestKey = map.keys().next().value;
+      if (oldestKey === undefined) break;
+      map.delete(oldestKey);
+    }
+  }
+
+  function isLimited(key, now = Date.now()) {
+    const cutoff = now - windowMs;
+    const existing = map.get(key);
+    if (!existing) return false;
+    const fresh = existing.filter((t) => t > cutoff);
+    if (fresh.length === 0) {
+      map.delete(key);
+      return false;
+    }
+    map.delete(key);
+    map.set(key, fresh);
+    return fresh.length >= maxPerWindow;
+  }
+
+  function record(key, now = Date.now()) {
+    const cutoff = now - windowMs;
+    const existing = map.get(key);
+    const fresh = existing ? existing.filter((t) => t > cutoff) : [];
+    fresh.push(now);
+    if (existing) map.delete(key);
+    map.set(key, fresh);
+    maybePrune(now);
+  }
+
+  function consume(key, now = Date.now()) {
+    const cutoff = now - windowMs;
+    const existing = map.get(key);
+    const fresh = existing ? existing.filter((t) => t > cutoff) : [];
+    if (fresh.length >= maxPerWindow) {
+      if (existing) map.delete(key);
+      map.set(key, fresh);
+      return false;
+    }
+    fresh.push(now);
+    if (existing) map.delete(key);
+    map.set(key, fresh);
+    maybePrune(now);
+    return true;
+  }
+
+  return { map, isLimited, record, consume };
+}
+
+const createRoomLimiter = createBoundedRateLimiter({
+  windowMs: CREATE_ROOM_WINDOW_MS,
+  maxPerWindow: CREATE_ROOM_MAX_PER_WINDOW
+});
+const joinRoomFailLimiter = createBoundedRateLimiter({
+  windowMs: JOIN_ROOM_WINDOW_MS,
+  maxPerWindow: JOIN_ROOM_FAIL_MAX_PER_WINDOW
+});
+const joinRoomLimiter = createBoundedRateLimiter({
+  windowMs: JOIN_ROOM_WINDOW_MS,
+  maxPerWindow: JOIN_ROOM_MAX_PER_WINDOW
+});
+
+function checkCreateRoomRateLimit(socket) {
+  return createRoomLimiter.consume(getClientIp(socket));
 }
 
 function broadcastRoomState(io, room) {
@@ -49,6 +182,20 @@ function registerSocketHandlers(io, socket) {
   if (registeredIo !== io) {
     registeredIo = io;
     roomManager.setOnRoomUpdated((room) => broadcastRoomState(io, room));
+  }
+
+  let socketEventTimestamps = [];
+  function checkSocketEventRateLimit() {
+    const now = Date.now();
+    const cutoff = now - SOCKET_EVENT_WINDOW_MS;
+    if (socketEventTimestamps.length > 0) {
+      socketEventTimestamps = socketEventTimestamps.filter((t) => t > cutoff);
+    }
+    if (socketEventTimestamps.length >= SOCKET_EVENT_MAX_PER_WINDOW) {
+      return false;
+    }
+    socketEventTimestamps.push(now);
+    return true;
   }
 
   // 1. Create Room
@@ -89,6 +236,18 @@ function registerSocketHandlers(io, socket) {
   socket.on('join_room', (payload, callback) => {
     const { data, cb } = parsePayload(payload, callback);
     try {
+      const clientIp = getClientIp(socket);
+      const now = Date.now();
+      if (
+        joinRoomFailLimiter.isLimited(clientIp, now) ||
+        !joinRoomLimiter.consume(clientIp, now)
+      ) {
+        if (typeof cb === 'function') {
+          cb({ error: 'Too many join attempts recently. Please wait a moment and try again.' });
+        }
+        return;
+      }
+
       const prevCode = roomManager.socketToRoom.get(socket.id);
       const res = roomManager.joinRoom(
         data.roomCode,
@@ -98,6 +257,9 @@ function registerSocketHandlers(io, socket) {
         data.reconnectToken
       );
       if (res.error) {
+        if (/room not found/i.test(res.error)) {
+          joinRoomFailLimiter.record(clientIp, now);
+        }
         if (typeof cb === 'function') cb({ error: res.error });
         return;
       }
@@ -138,6 +300,10 @@ function registerSocketHandlers(io, socket) {
   // 3. Update Settings (Host only)
   socket.on('update_settings', (payload, callback) => {
     const { data, cb } = parsePayload(payload, callback);
+    if (!checkSocketEventRateLimit()) {
+      if (typeof cb === 'function') cb({ error: RATE_LIMITED_ERROR });
+      return;
+    }
     try {
       const roomCode = roomManager.socketToRoom.get(socket.id);
       if (!roomCode) {
@@ -160,6 +326,10 @@ function registerSocketHandlers(io, socket) {
   // 4. Start Game (Host only)
   socket.on('start_game', (payload, callback) => {
     const { cb } = parsePayload(payload, callback);
+    if (!checkSocketEventRateLimit()) {
+      if (typeof cb === 'function') cb({ error: RATE_LIMITED_ERROR });
+      return;
+    }
     try {
       const roomCode = roomManager.socketToRoom.get(socket.id);
       if (!roomCode) {
@@ -204,6 +374,10 @@ function registerSocketHandlers(io, socket) {
   // 5b. Submit Answer (Question Imposter Mode)
   socket.on('submit_answer', (payload, callback) => {
     const { data, cb } = parsePayload(payload, callback);
+    if (!checkSocketEventRateLimit()) {
+      if (typeof cb === 'function') cb({ error: RATE_LIMITED_ERROR });
+      return;
+    }
     try {
       const roomCode = roomManager.socketToRoom.get(socket.id);
       if (!roomCode) {
@@ -227,6 +401,10 @@ function registerSocketHandlers(io, socket) {
   // 5c. Add Custom Question Pair
   socket.on('add_custom_question', (payload, callback) => {
     const { data, cb } = parsePayload(payload, callback);
+    if (!checkSocketEventRateLimit()) {
+      if (typeof cb === 'function') cb({ error: RATE_LIMITED_ERROR });
+      return;
+    }
     try {
       const roomCode = roomManager.socketToRoom.get(socket.id);
       if (!roomCode) {
@@ -253,6 +431,10 @@ function registerSocketHandlers(io, socket) {
   // 5d. Remove Custom Question Pair
   socket.on('remove_custom_question', (payload, callback) => {
     const { data, cb } = parsePayload(payload, callback);
+    if (!checkSocketEventRateLimit()) {
+      if (typeof cb === 'function') cb({ error: RATE_LIMITED_ERROR });
+      return;
+    }
     try {
       const roomCode = roomManager.socketToRoom.get(socket.id);
       if (!roomCode) {
@@ -276,6 +458,10 @@ function registerSocketHandlers(io, socket) {
   // 5e. Clear Custom Questions in Room (Host only)
   socket.on('clear_custom_questions', (payload, callback) => {
     const { cb } = parsePayload(payload, callback);
+    if (!checkSocketEventRateLimit()) {
+      if (typeof cb === 'function') cb({ error: RATE_LIMITED_ERROR });
+      return;
+    }
     try {
       const roomCode = roomManager.socketToRoom.get(socket.id);
       if (!roomCode) {
@@ -299,6 +485,10 @@ function registerSocketHandlers(io, socket) {
   // 6. Next Clue / Clues Done
   socket.on('next_clue', (payload, callback) => {
     const { data, cb } = parsePayload(payload, callback);
+    if (!checkSocketEventRateLimit()) {
+      if (typeof cb === 'function') cb({ error: RATE_LIMITED_ERROR });
+      return;
+    }
     try {
       const roomCode = roomManager.socketToRoom.get(socket.id);
       if (!roomCode) {
@@ -321,6 +511,10 @@ function registerSocketHandlers(io, socket) {
   // 7. Start Voting
   socket.on('start_voting', (payload, callback) => {
     const { cb } = parsePayload(payload, callback);
+    if (!checkSocketEventRateLimit()) {
+      if (typeof cb === 'function') cb({ error: RATE_LIMITED_ERROR });
+      return;
+    }
     try {
       const roomCode = roomManager.socketToRoom.get(socket.id);
       if (!roomCode) {
@@ -343,6 +537,10 @@ function registerSocketHandlers(io, socket) {
   // 8. Submit Vote (Supports 1 to 4 suspect IDs)
   socket.on('submit_vote', (payload, callback) => {
     const { data, cb } = parsePayload(payload, callback);
+    if (!checkSocketEventRateLimit()) {
+      if (typeof cb === 'function') cb({ error: RATE_LIMITED_ERROR });
+      return;
+    }
     try {
       const roomCode = roomManager.socketToRoom.get(socket.id);
       if (!roomCode) {
@@ -366,6 +564,10 @@ function registerSocketHandlers(io, socket) {
   // 9. Imposter Word Guess
   socket.on('submit_imposter_guess', (payload, callback) => {
     const { data, cb } = parsePayload(payload, callback);
+    if (!checkSocketEventRateLimit()) {
+      if (typeof cb === 'function') cb({ error: RATE_LIMITED_ERROR });
+      return;
+    }
     try {
       const roomCode = roomManager.socketToRoom.get(socket.id);
       if (!roomCode) {
@@ -389,6 +591,10 @@ function registerSocketHandlers(io, socket) {
   // 9b. Skip Imposter Guess (Host only — works for disconnected or AFK imposter)
   socket.on('skip_imposter_guess', (payload, callback) => {
     const { cb } = parsePayload(payload, callback);
+    if (!checkSocketEventRateLimit()) {
+      if (typeof cb === 'function') cb({ error: RATE_LIMITED_ERROR });
+      return;
+    }
     try {
       const roomCode = roomManager.socketToRoom.get(socket.id);
       if (!roomCode) {
@@ -412,6 +618,10 @@ function registerSocketHandlers(io, socket) {
   // 9c. Kick Player (Host only — works in lobby and mid-game)
   socket.on('kick_player', (payload, callback) => {
     const { data, cb } = parsePayload(payload, callback);
+    if (!checkSocketEventRateLimit()) {
+      if (typeof cb === 'function') cb({ error: RATE_LIMITED_ERROR });
+      return;
+    }
     try {
       const roomCode = roomManager.socketToRoom.get(socket.id);
       if (!roomCode) {
@@ -458,6 +668,10 @@ function registerSocketHandlers(io, socket) {
   // 9d. Force Advance Phase (Host only — unstick role_reveal, question_answering, voting)
   socket.on('force_advance', (payload, callback) => {
     const { cb } = parsePayload(payload, callback);
+    if (!checkSocketEventRateLimit()) {
+      if (typeof cb === 'function') cb({ error: RATE_LIMITED_ERROR });
+      return;
+    }
     try {
       const roomCode = roomManager.socketToRoom.get(socket.id);
       if (!roomCode) {
@@ -481,6 +695,10 @@ function registerSocketHandlers(io, socket) {
   // 10. Play Again (Host only)
   socket.on('play_again', (payload, callback) => {
     const { cb } = parsePayload(payload, callback);
+    if (!checkSocketEventRateLimit()) {
+      if (typeof cb === 'function') cb({ error: RATE_LIMITED_ERROR });
+      return;
+    }
     try {
       const roomCode = roomManager.socketToRoom.get(socket.id);
       if (!roomCode) {
@@ -532,4 +750,9 @@ function registerSocketHandlers(io, socket) {
   });
 }
 
-module.exports = { registerSocketHandlers, broadcastRoomState };
+module.exports = {
+  registerSocketHandlers,
+  broadcastRoomState,
+  getClientIp,
+  createBoundedRateLimiter
+};
