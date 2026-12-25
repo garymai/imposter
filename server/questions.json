@@ -95,7 +95,7 @@
     "category": "Travel",
     "icon": "🚗",
     "normalQuestion": "What is something that always makes a long road trip much better?",
-    "imposterQuestion": "What is something that always makes a long international flight much better?"
+    "imposterQuestion": "What is something that makes a long road trip absolutely miserable when it goes wrong?"
   },
   {
     "id": "cool_vehicle",
@@ -179,7 +179,7 @@
     "category": "Survival",
     "icon": "🏝️",
     "normalQuestion": "What single non-electronic item would you want if stranded on a deserted island?",
-    "imposterQuestion": "What is an essential item you always pack when going on a weekend camping trip?"
+    "imposterQuestion": "What single practical tool would be the most useful to build a shelter in the middle of a forest?"
   },
   {
     "id": "scary_movie_villain",
@@ -270,7 +270,7 @@
     "category": "Fun & Leisure",
     "icon": "☀️",
     "normalQuestion": "What is your favorite relaxing activity to do outside on a warm, sunny Saturday?",
-    "imposterQuestion": "What outdoor activity would be completely ruined if it started raining cats and dogs?"
+    "imposterQuestion": "What is the most exhausting high-energy outdoor activity or workout that leaves you wiped out?"
   },
   {
     "id": "pizza_topping",
@@ -437,8 +437,8 @@
     "id": "morning_after_regret",
     "category": "After Dark (18+)",
     "icon": "🤦",
-    "normalQuestion": "What is something that feels thrilling at 2:00 AM but leads to overwhelming regret the next morning?",
-    "imposterQuestion": "What is an impulse purchase that looks tempting at 2:00 AM online but leads to immediate buyer's remorse?"
+    "normalQuestion": "What is a wild decision that feels thrilling at 2:00 AM but leads to overwhelming regret the next morning?",
+    "imposterQuestion": "What is a bold decision you make on a first date that instantly backfires before the night ends?"
   },
   {
     "id": "search_history",
@@ -463,7 +463,7 @@
   },
   {
     "id": "wash_before_using",
-    "category": "After Dark (18+)",
+    "category": "Daily Life",
     "icon": "🧼",
     "normalQuestion": "What is an item you would definitely want to sanitize and disinfect thoroughly before ever using it?",
     "imposterQuestion": "What is an item you should inspect with extreme scrutiny before buying second-hand on Craigslist?"
@@ -501,14 +501,14 @@
     "category": "Careers",
     "icon": "💼",
     "normalQuestion": "What corporate buzzword or phrase do people overuse in work meetings?",
-    "imposterQuestion": "What excuse do students overuse when asking for a homework extension?"
+    "imposterQuestion": "What polite phrase do coworkers actually use when they secretly disagree with an idea?"
   },
   {
     "id": "cozy_comfort_show",
     "category": "Cozy Life",
     "icon": "🌧️",
     "normalQuestion": "What is the ultimate comfort TV show or movie to put on while curled up under a blanket?",
-    "imposterQuestion": "What is the best background movie or show to keep on while folding laundry?"
+    "imposterQuestion": "What is a stressful thriller or intense drama TV show or movie that keeps you on the edge of your seat?"
   },
   {
     "id": "cozy_warm_scent",
@@ -585,7 +585,7 @@
     "category": "Holidays",
     "icon": "🎁",
     "normalQuestion": "What holiday decoration do neighbors leave up for way too long after the season ends?",
-    "imposterQuestion": "What festive song gets stuck in your head the moment December starts?"
+    "imposterQuestion": "What holiday decoration makes a house look the most festive and over-the-top?"
   },
   {
     "id": "life_skills_cooking",
@@ -662,7 +662,7 @@
     "category": "Nostalgia",
     "icon": "🧸",
     "normalQuestion": "What Saturday morning cartoon or kids' TV show still holds up today?",
-    "imposterQuestion": "What retro video game console or game brings back the strongest childhood memories?"
+    "imposterQuestion": "What dramatic teen show or sitcom from the past would you never admit you watched?"
   },
   {
     "id": "nostalgia_candy",
@@ -704,7 +704,7 @@
     "category": "Pop Culture",
     "icon": "⭐",
     "normalQuestion": "What famous movie franchise or TV universe has the most passionate fan base?",
-    "imposterQuestion": "What reality TV competition show gets people arguing the loudest online?"
+    "imposterQuestion": "What popular movie franchise or TV universe do you think has way too many sequels or spin-offs?"
   },
   {
     "id": "pop_culture_duo",
@@ -725,7 +725,7 @@
     "category": "School Days",
     "icon": "🎒",
     "normalQuestion": "What was the single most exciting field trip destination back in elementary school?",
-    "imposterQuestion": "What classic rainy-day gym class game made the whole class lose their minds?"
+    "imposterQuestion": "What was the most chaotic or loud place in your school during lunch or recess?"
   },
   {
     "id": "sports_spectator",
@@ -766,15 +766,15 @@
     "id": "survival_lost_woods",
     "category": "Survival",
     "icon": "🏝️",
-    "normalQuestion": "What natural clue or landmark would help you navigate if you got lost hiking?",
-    "imposterQuestion": "What gear would you double-check in your pack before setting off on a steep mountain trail?"
+    "normalQuestion": "What piece of gear is the most essential to carry if you ever get lost hiking?",
+    "imposterQuestion": "What piece of gear makes the biggest difference for staying comfortable on a long hike?"
   },
   {
     "id": "technology_feature",
     "category": "Technology",
     "icon": "📲",
     "normalQuestion": "What modern smartphone feature could you genuinely not live without for a single week?",
-    "imposterQuestion": "What smartphone notification or pop-up irritates you every single time it appears?"
+    "imposterQuestion": "What smartphone feature or setting do you turn off the very first day you get a new phone?"
   },
   {
     "id": "technology_retro",
@@ -801,8 +801,8 @@
     "id": "games_fun_coop",
     "category": "Games & Fun",
     "icon": "🎲",
-    "normalQuestion": "What classic parlor or trivia game is best to play with a big mixed-age group?",
-    "imposterQuestion": "What video game genre is easiest to get totally addicted to for hours?"
+    "normalQuestion": "What classic party or trivia game is best to play with a big mixed-age group?",
+    "imposterQuestion": "What classic tabletop or card game takes the longest time to finish?"
   },
   {
     "id": "home_life_upgrade",
@@ -823,7 +823,7 @@
     "category": "Shopping",
     "icon": "🛍️",
     "normalQuestion": "What item do you almost always toss into your cart even though it was not on your list?",
-    "imposterQuestion": "What store or website makes it dangerously easy to browse for an hour and spend too much?"
+    "imposterQuestion": "What item right next to the checkout register is the most overpriced or pointless?"
   },
   {
     "id": "snacks_treats_salty",
