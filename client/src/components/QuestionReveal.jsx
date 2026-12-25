@@ -112,17 +112,17 @@ export default function QuestionReveal() {
                       : 'bg-slate-900/90 border-slate-800'
                   }`}
                 >
-                  <div className="flex items-center justify-between mb-1.5">
-                    <div className="flex items-center gap-2">
-                      <span className="text-xl">{item.avatar}</span>
-                      <span className="font-bold text-sm text-white">{item.name}</span>
+                  <div className="flex items-center justify-between gap-2 mb-1.5 min-w-0">
+                    <div className="flex items-center gap-2 min-w-0 flex-1">
+                      <span className="text-xl flex-shrink-0">{item.avatar}</span>
+                      <span className="font-bold text-sm text-white truncate min-w-0">{item.name}</span>
                       {isMe && (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 flex-shrink-0">
                           You
                         </span>
                       )}
                       {isOffline && (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 flex-shrink-0">
                           Offline
                         </span>
                       )}

@@ -36,16 +36,16 @@ export default function RoleCard() {
   };
 
   return (
-    <div className="max-w-lg mx-auto w-full p-4 flex-1 flex flex-col justify-between select-none">
+    <div className="max-w-lg mx-auto w-full px-4 pt-2 pb-0 sm:p-4 flex-1 flex flex-col justify-between select-none">
       {/* Header */}
-      <div className="text-center pt-2">
+      <div className="text-center pt-0 sm:pt-2">
         <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 bg-slate-900 border border-slate-800 px-3 py-1 rounded-full inline-block">
           Phase 1: Secret Roles
         </span>
-        <h2 className="text-xl sm:text-2xl font-black text-white mt-1.5">
+        <h2 className="text-lg min-[360px]:text-xl sm:text-2xl font-black text-white mt-1 sm:mt-1.5">
           Your Secret Assignment
         </h2>
-        <p className="text-xs text-slate-400 mt-0.5">
+        <p className="text-[11px] sm:text-xs text-slate-400 mt-0.5">
           {isRevealed
             ? 'Keep your screen hidden from other players!'
             : 'Make sure no one is looking, then tap to reveal.'}
@@ -53,10 +53,10 @@ export default function RoleCard() {
       </div>
 
       {/* Secret Card (Interactive Tap to Reveal / Hide) */}
-      <div className="my-auto py-2">
+      <div className="my-auto py-1.5 sm:py-2">
         <div
           onClick={toggleReveal}
-          className={`cursor-pointer rounded-3xl p-5 sm:p-6 transition-all duration-300 border shadow-2xl relative overflow-hidden min-h-[250px] flex flex-col justify-between ${
+          className={`cursor-pointer rounded-3xl p-4 sm:p-6 transition-all duration-300 border shadow-2xl relative overflow-hidden min-h-[220px] sm:min-h-[250px] flex flex-col justify-between ${
             isRevealed
               ? isImposter
                 ? 'bg-gradient-to-b from-rose-950/90 via-slate-900 to-slate-950 border-rose-500/60 shadow-rose-950/60 ring-2 ring-rose-500/30'
@@ -65,11 +65,11 @@ export default function RoleCard() {
           }`}
         >
           {isRevealed ? (
-            <div className="flex-1 flex flex-col justify-between text-center space-y-4 animate-in fade-in zoom-in-95 duration-200">
+            <div className="flex-1 flex flex-col justify-between text-center space-y-2.5 sm:space-y-4 animate-in fade-in zoom-in-95 duration-200">
               {/* Role Header Badge */}
               <div>
                 <div
-                  className={`inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-xs sm:text-sm font-black tracking-wide uppercase border shadow-md ${
+                  className={`inline-flex items-center gap-2 px-3.5 sm:px-4 py-1 sm:py-1.5 rounded-full text-xs sm:text-sm font-black tracking-wide uppercase border shadow-md ${
                     isImposter
                       ? 'bg-rose-500/20 text-rose-300 border-rose-500/40'
                       : 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
@@ -89,35 +89,35 @@ export default function RoleCard() {
                 </div>
 
                 {/* Category */}
-                <div className="mt-3">
-                  <span className="text-[11px] font-bold text-slate-400 uppercase tracking-widest block mb-0.5">
+                <div className="mt-2 sm:mt-3">
+                  <span className="text-[10px] sm:text-[11px] font-bold text-slate-400 uppercase tracking-widest block mb-0.5">
                     Category
                   </span>
-                  <div className="text-base sm:text-lg font-bold text-slate-200 flex items-center justify-center gap-2">
-                    <span className="text-xl">{roleInfo?.category?.icon}</span>
+                  <div className="text-sm sm:text-lg font-bold text-slate-200 flex items-center justify-center gap-2">
+                    <span className="text-lg sm:text-xl">{roleInfo?.category?.icon}</span>
                     <span>{roleInfo?.category?.name}</span>
                   </div>
                 </div>
               </div>
 
               {/* Secret Word Display Box */}
-              <div className="py-5 px-4 rounded-2xl bg-slate-950/90 border border-slate-800 shadow-inner my-auto">
-                <span className="text-[11px] font-bold text-slate-500 uppercase tracking-widest block mb-1">
+              <div className="py-3 sm:py-5 px-3 sm:px-4 rounded-2xl bg-slate-950/90 border border-slate-800 shadow-inner my-auto">
+                <span className="text-[10px] sm:text-[11px] font-bold text-slate-500 uppercase tracking-widest block mb-1">
                   {isImposter ? 'Secret Word' : 'The Secret Word Is'}
                 </span>
                 {isImposter ? (
-                  <div className="text-2xl sm:text-3xl font-black text-rose-400 tracking-wider">
+                  <div className="text-xl min-[360px]:text-2xl sm:text-3xl font-black text-rose-400 tracking-wider break-words">
                     ??? HIDDEN ???
                   </div>
                 ) : (
-                  <div className="text-3xl sm:text-4xl font-black text-emerald-300 tracking-wider">
+                  <div className="text-2xl min-[360px]:text-3xl sm:text-4xl font-black text-emerald-300 tracking-wider break-words">
                     {roleInfo?.word}
                   </div>
                 )}
               </div>
 
               {/* Strategy / Bluff Tips */}
-              <div className="p-3 bg-slate-900/90 border border-slate-800 rounded-2xl text-xs text-left text-slate-300">
+              <div className="p-2.5 sm:p-3 bg-slate-900/90 border border-slate-800 rounded-2xl text-[11px] sm:text-xs text-left text-slate-300 leading-snug">
                 {isImposter ? (
                   <div>
                     <strong className="text-rose-400 block mb-0.5">Bluff Strategy:</strong>
@@ -170,12 +170,12 @@ export default function RoleCard() {
       </div>
 
       {/* Action Footer (Sticky at bottom so always visible) */}
-      <div className="sticky bottom-0 z-20 bg-slate-950/95 backdrop-blur-md pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] border-t border-slate-800/80 -mx-4 px-4 space-y-2 shadow-[0_-10px_25px_rgba(0,0,0,0.6)]">
+      <div className="sticky bottom-0 z-20 bg-slate-950/95 backdrop-blur-md pt-2 sm:pt-3 pb-[calc(0.5rem+env(safe-area-inset-bottom))] sm:pb-[calc(1rem+env(safe-area-inset-bottom))] border-t border-slate-800/80 -mx-4 px-4 space-y-1.5 sm:space-y-2 shadow-[0_-10px_25px_rgba(0,0,0,0.6)]">
         {/* Toggle Button */}
         <button
           type="button"
           onClick={toggleReveal}
-          className={`w-full py-3 rounded-2xl font-bold text-sm flex items-center justify-center gap-2 border transition active:scale-[0.99] ${
+          className={`w-full py-2 sm:py-3 rounded-xl sm:rounded-2xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2 border transition active:scale-[0.99] ${
             isRevealed
               ? 'bg-slate-900 border-slate-800 text-slate-300 hover:text-white'
               : 'bg-rose-500 hover:bg-rose-600 border-rose-400 text-white shadow-lg shadow-rose-500/20'
@@ -204,7 +204,7 @@ export default function RoleCard() {
         <button
           onClick={handleConfirmReady}
           disabled={hasConfirmed || isPending || !isConnected}
-          className={`w-full py-3.5 rounded-2xl font-bold text-base flex items-center justify-center gap-2 transition ${
+          className={`w-full py-2.5 sm:py-3.5 rounded-xl sm:rounded-2xl font-bold text-sm sm:text-base flex items-center justify-center gap-2 transition ${
             hasConfirmed
               ? 'bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 cursor-not-allowed'
               : isPending || !isConnected

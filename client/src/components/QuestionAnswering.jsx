@@ -132,24 +132,24 @@ export default function QuestionAnswering() {
           ) : (
             <form noValidate onSubmit={handleSubmit} className="space-y-3">
               <div>
-                <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5 px-1">
-                  Your Answer
-                </label>
-                <div className="relative">
-                  <input
-                    type="text"
-                    required
-                    maxLength={100}
-                    placeholder="Type a word or short phrase..."
-                    value={answerInput}
-                    disabled={isSubmitting || !isConnected}
-                    onChange={(e) => setAnswerInput(e.target.value)}
-                    className="w-full pl-4 pr-20 py-3.5 bg-slate-900 border border-slate-800 rounded-2xl text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition text-base"
-                  />
-                  <span className="absolute right-3.5 top-3.5 text-xs text-slate-500 font-mono pointer-events-none">
+                <div className="flex items-center justify-between mb-1.5 px-1">
+                  <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider">
+                    Your Answer
+                  </label>
+                  <span className="text-xs text-slate-500 font-mono">
                     {answerInput.length}/100
                   </span>
                 </div>
+                <input
+                  type="text"
+                  required
+                  maxLength={100}
+                  placeholder="Type a short answer..."
+                  value={answerInput}
+                  disabled={isSubmitting || !isConnected}
+                  onChange={(e) => setAnswerInput(e.target.value)}
+                  className="w-full px-4 py-3.5 bg-slate-900 border border-slate-800 rounded-2xl text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition text-base"
+                />
               </div>
 
               <button
@@ -202,7 +202,7 @@ export default function QuestionAnswering() {
                   }`}
                 >
                   <span>{p.avatar}</span>
-                  <span className="truncate max-w-[70px]">{p.name}</span>
+                  <span className="truncate max-w-[140px] sm:max-w-[160px]">{p.name}</span>
                   {isOffline && <span className="text-[10px] text-slate-500">(Offline)</span>}
                   {p.hasAnswered && <CheckCircle2 className="w-3 h-3 text-emerald-400" />}
                 </div>

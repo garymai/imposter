@@ -18,6 +18,7 @@ export default function ClueRound() {
   const isLastSpeaker = !hasRemainingConnectedSpeaker;
 
   const currentSpeaker = gameState?.players.find((p) => p.id === currentSpeakerId);
+  const currentSpeakerName = currentSpeaker?.name || 'Player';
   const roleInfo = gameState?.roleInfo;
 
   useEffect(() => {
@@ -88,14 +89,14 @@ export default function ClueRound() {
             {isMyTurn ? '🚨 Your Turn to Speak!' : 'Currently Speaking'}
           </div>
 
-          <h2 className="text-3xl font-black text-white tracking-tight">
-            {isMyTurn ? 'Say Your Clue!' : `${currentSpeaker?.name}'s Turn`}
+          <h2 className="text-3xl font-black text-white tracking-tight break-words">
+            {isMyTurn ? 'Say Your Clue!' : `${currentSpeakerName}'s Turn`}
           </h2>
 
-          <p className="text-xs text-slate-400 mt-2 max-w-xs mx-auto">
+          <p className="text-xs text-slate-400 mt-2 max-w-xs mx-auto break-words">
             {isMyTurn
               ? 'Give a 1-word or short clue out loud to the group!'
-              : `Listen carefully to ${currentSpeaker?.name}'s clue to spot any suspicion.`}
+              : `Listen carefully to ${currentSpeakerName}'s clue to spot any suspicion.`}
           </p>
         </div>
 
@@ -114,7 +115,7 @@ export default function ClueRound() {
               return (
                 <div
                   key={pid}
-                  className={`flex items-center justify-between p-2.5 rounded-xl border text-sm transition ${
+                  className={`flex items-center justify-between gap-2 p-2.5 rounded-xl border text-sm transition ${
                     isOffline
                       ? 'bg-slate-950/30 border-slate-800/40 text-slate-600 opacity-60'
                       : isCurrent
@@ -124,20 +125,20 @@ export default function ClueRound() {
                       : 'bg-slate-900/40 border-slate-800/60 text-slate-400'
                   }`}
                 >
-                  <div className="flex items-center gap-2.5">
-                    <span className="w-5 text-center text-xs font-mono text-slate-500">
+                  <div className="flex items-center gap-2 min-w-0 flex-1">
+                    <span className="w-5 text-center text-xs font-mono text-slate-500 flex-shrink-0">
                       {idx + 1}.
                     </span>
-                    <span className="text-base">{player?.avatar}</span>
-                    <span>{player?.name}</span>
+                    <span className="text-base flex-shrink-0">{player?.avatar}</span>
+                    <span className="truncate min-w-0">{player?.name || 'Player'}</span>
                     {player?.id === gameState.myPlayerId && (
-                      <span className="text-xs px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">
+                      <span className="text-xs px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 flex-shrink-0">
                         You
                       </span>
                     )}
                   </div>
 
-                  <div>
+                  <div className="flex-shrink-0">
                     {isOffline ? (
                       <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">
                         Offline

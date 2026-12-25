@@ -110,7 +110,7 @@ export default function Results() {
               <span className="text-xs uppercase tracking-widest font-semibold text-slate-500 block mb-1">
                 The Secret Word Was
               </span>
-              <span className="text-2xl sm:text-3xl font-black text-white tracking-wider">
+              <span className="text-2xl sm:text-3xl font-black text-white tracking-wider break-words">
                 {secretWord}
               </span>
             </div>
@@ -136,7 +136,7 @@ export default function Results() {
               return (
                 <div
                   key={player.id}
-                  className={`p-3.5 rounded-2xl border flex items-center justify-between transition ${
+                  className={`p-3.5 rounded-2xl border flex flex-col gap-2 transition ${
                     isOffline ? 'opacity-70 ' : ''
                   }${
                     isImp
@@ -144,61 +144,63 @@ export default function Results() {
                       : 'bg-slate-900 border-slate-800'
                   }`}
                 >
-                  <div className="flex items-center gap-3 flex-1 overflow-hidden pr-2">
-                    <span className="text-2xl flex-shrink-0">{player.avatar}</span>
-                    <div className="flex-1 overflow-hidden">
-                      <div className="flex items-center gap-1.5">
-                        <h5 className="font-bold text-white text-sm truncate">
-                          {player.name}
-                        </h5>
-                        {player.id === gameState.myPlayerId && (
-                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 flex-shrink-0">
-                            You
-                          </span>
-                        )}
-                        {isOffline && (
-                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 flex-shrink-0">
-                            Offline
-                          </span>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-1.5 mt-0.5">
-                        {isImp ? (
-                          <span className="text-xs font-bold text-rose-400 flex items-center gap-1">
-                            <Skull className="w-3 h-3" /> Imposter
-                          </span>
-                        ) : (
-                          <span className="text-xs font-bold text-emerald-400 flex items-center gap-1">
-                            <ShieldCheck className="w-3 h-3" /> Innocent
-                          </span>
-                        )}
-                        {isAccused && (
-                          <span className="text-[10px] font-semibold text-amber-300 bg-amber-500/10 border border-amber-500/20 px-1.5 rounded">
-                            Accused
-                          </span>
-                        )}
-                        {isTied && (
-                          <span className="text-[10px] font-semibold text-sky-300 bg-sky-500/10 border border-sky-500/20 px-1.5 rounded">
-                            Tied
-                          </span>
-                        )}
-                      </div>
-
-                      {/* Display answer if in question mode */}
-                      {player.answer && (
-                        <div className="mt-1.5 px-2.5 py-1 bg-slate-950/80 rounded-lg border border-slate-800/80 text-xs text-slate-200 break-words">
-                          <span className="text-slate-400 font-semibold text-[10px] block">Answer:</span>
-                          <span className="font-bold">"{player.answer}"</span>
+                  <div className="flex items-center justify-between gap-2 min-w-0">
+                    <div className="flex items-center gap-3 flex-1 min-w-0">
+                      <span className="text-2xl flex-shrink-0">{player.avatar}</span>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <h5 className="font-bold text-white text-sm truncate">
+                            {player.name}
+                          </h5>
+                          {player.id === gameState.myPlayerId && (
+                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 flex-shrink-0">
+                              You
+                            </span>
+                          )}
+                          {isOffline && (
+                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 flex-shrink-0">
+                              Offline
+                            </span>
+                          )}
                         </div>
-                      )}
+                        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 mt-0.5">
+                          {isImp ? (
+                            <span className="text-xs font-bold text-rose-400 flex items-center gap-1">
+                              <Skull className="w-3 h-3 flex-shrink-0" /> Imposter
+                            </span>
+                          ) : (
+                            <span className="text-xs font-bold text-emerald-400 flex items-center gap-1">
+                              <ShieldCheck className="w-3 h-3 flex-shrink-0" /> Innocent
+                            </span>
+                          )}
+                          {isAccused && (
+                            <span className="text-[10px] font-semibold text-amber-300 bg-amber-500/10 border border-amber-500/20 px-1.5 rounded">
+                              Accused
+                            </span>
+                          )}
+                          {isTied && (
+                            <span className="text-[10px] font-semibold text-sky-300 bg-sky-500/10 border border-sky-500/20 px-1.5 rounded">
+                              Tied
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Vote Count Badge */}
+                    <div className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-xl bg-slate-950 border border-slate-800 text-xs font-bold flex-shrink-0">
+                      <Vote className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
+                      <span className="text-slate-200 whitespace-nowrap">{votesReceived} vote{votesReceived !== 1 ? 's' : ''}</span>
                     </div>
                   </div>
 
-                  {/* Vote Count Badge */}
-                  <div className="flex items-center gap-1.5 px-3 py-1 rounded-xl bg-slate-950 border border-slate-800 text-xs font-bold flex-shrink-0">
-                    <Vote className="w-3.5 h-3.5 text-slate-400" />
-                    <span className="text-slate-200">{votesReceived} vote{votesReceived !== 1 ? 's' : ''}</span>
-                  </div>
+                  {/* Display answer full width below header row */}
+                  {player.answer && (
+                    <div className="w-full px-2.5 py-1.5 bg-slate-950/80 rounded-lg border border-slate-800/80 text-xs text-slate-200 break-words">
+                      <span className="text-slate-400 font-semibold text-[10px] block">Answer:</span>
+                      <span className="font-bold">"{player.answer}"</span>
+                    </div>
+                  )}
                 </div>
               );
             })}

@@ -547,7 +547,7 @@ export default function Lobby() {
             Joined Players ({connectedPlayers.length}
             {offlineCount > 0 ? ` online · ${offlineCount} offline` : ''})
           </h4>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 min-[360px]:grid-cols-2 sm:grid-cols-3 gap-3">
             {gameState.players.map((player) => (
               <div
                 key={player.id}
@@ -559,8 +559,8 @@ export default function Lobby() {
                     : 'bg-slate-900 border-slate-800'
                 }`}
               >
-                <div className="text-2xl">{player.avatar}</div>
-                <div className="overflow-hidden flex-1">
+                <div className="text-2xl flex-shrink-0">{player.avatar}</div>
+                <div className="overflow-hidden flex-1 min-w-0">
                   <div className="flex items-center gap-1.5">
                     <span className="font-bold text-sm text-white truncate">
                       {player.name}

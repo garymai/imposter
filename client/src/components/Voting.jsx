@@ -239,7 +239,7 @@ export default function Voting() {
                   }`}
                 >
                   <span>{p.avatar}</span>
-                  <span className="truncate max-w-[80px]">{p.name}</span>
+                  <span className="truncate max-w-[140px] sm:max-w-[160px]">{p.name}</span>
                   {isOffline && <span className="text-[10px] text-slate-500">(Offline)</span>}
                   {p.hasVoted && <CheckCircle className="w-3 h-3 text-emerald-400" />}
                 </div>
