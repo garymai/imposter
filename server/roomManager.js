@@ -23,6 +23,49 @@ const MIN_PLAYERS_BY_IMPOSTERS = { 1: 3, 2: 5, 3: 9, 4: 12 };
 let persistQueue = Promise.resolve();
 let latestPendingQuestionsJson = null;
 
+async function writeFileAtomic(filePath, content) {
+  const tmpPath = `${filePath}.${process.pid}.${crypto.randomBytes(6).toString('hex')}.tmp`;
+  try {
+    await fs.promises.writeFile(tmpPath, content, 'utf-8');
+    await fs.promises.rename(tmpPath, filePath);
+  } catch (err) {
+    try {
+      await fs.promises.unlink(tmpPath);
+    } catch {
+      // Ignore cleanup failure for temp file
+    }
+    throw err;
+  }
+}
+
+function writeFileAtomicSync(filePath, content) {
+  const tmpPath = `${filePath}.${process.pid}.${crypto.randomBytes(6).toString('hex')}.tmp`;
+  try {
+    fs.writeFileSync(tmpPath, content, 'utf-8');
+    fs.renameSync(tmpPath, filePath);
+  } catch (err) {
+    try {
+      fs.unlinkSync(tmpPath);
+    } catch {
+      // Ignore cleanup failure for temp file
+    }
+    throw err;
+  }
+}
+
+async function runPersistAttempt() {
+  if (latestPendingQuestionsJson === null) return;
+  const payload = latestPendingQuestionsJson;
+  try {
+    await writeFileAtomic(CUSTOM_QUESTIONS_PATH, payload);
+    if (latestPendingQuestionsJson === payload) {
+      latestPendingQuestionsJson = null;
+    }
+  } catch (err) {
+    console.error('Could not save custom_questions.json:', err.message);
+  }
+}
+
 function saveCustomQuestions(questions) {
   let serialized;
   try {
@@ -32,29 +75,25 @@ function saveCustomQuestions(questions) {
     return persistQueue;
   }
   latestPendingQuestionsJson = serialized;
-  persistQueue = persistQueue.then(async () => {
-    if (latestPendingQuestionsJson === null) return;
-    const payload = latestPendingQuestionsJson;
-    latestPendingQuestionsJson = null;
-    try {
-      await fs.promises.writeFile(CUSTOM_QUESTIONS_PATH, payload, 'utf-8');
-    } catch (err) {
-      console.error('Could not save custom_questions.json:', err.message);
-    }
-  });
+  persistQueue = persistQueue.then(runPersistAttempt);
   return persistQueue;
 }
 
 function flushCustomQuestions() {
+  if (latestPendingQuestionsJson !== null) {
+    persistQueue = persistQueue.then(runPersistAttempt);
+  }
   return persistQueue;
 }
 
 function flushCustomQuestionsSync() {
   if (latestPendingQuestionsJson === null) return;
   const payload = latestPendingQuestionsJson;
-  latestPendingQuestionsJson = null;
   try {
-    fs.writeFileSync(CUSTOM_QUESTIONS_PATH, payload, 'utf-8');
+    writeFileAtomicSync(CUSTOM_QUESTIONS_PATH, payload);
+    if (latestPendingQuestionsJson === payload) {
+      latestPendingQuestionsJson = null;
+    }
   } catch (err) {
     console.error('Could not flush custom_questions.json:', err.message);
   }
@@ -94,6 +133,7 @@ function loadCustomQuestions() {
       const content = fs.readFileSync(CUSTOM_QUESTIONS_PATH, 'utf-8');
       const data = JSON.parse(content);
       if (Array.isArray(data)) {
+        const seenIds = new Set();
         return data
           .filter(
             q =>
@@ -112,8 +152,13 @@ function loadCustomQuestions() {
             ) {
               return null;
             }
+            const id = cleanString(q.id, 100) || `custom_loaded_${Date.now()}_${idx}`;
+            if (seenIds.has(id)) {
+              return null;
+            }
+            seenIds.add(id);
             return {
-              id: cleanString(q.id, 100) || `custom_loaded_${Date.now()}_${idx}`,
+              id,
               authorId: null,
               authorTokenHash: typeof q.authorTokenHash === 'string' ? q.authorTokenHash : null,
               originRoomCode: typeof q.originRoomCode === 'string' ? q.originRoomCode : null,
@@ -718,9 +763,41 @@ class RoomManager {
     throw new Error('Unable to allocate a unique room code. Please try again later.');
   }
 
+  evictRoom(code) {
+    const room = this.rooms.get(code);
+    this.cancelRoomCleanup(code);
+    this.clearRoomLobbyTimers(code);
+    this.clearClueDisconnectTimer(code);
+    if (room) {
+      room.players.forEach(p => {
+        if (this.socketToRoom.get(p.id) === code) {
+          this.socketToRoom.delete(p.id);
+        }
+      });
+    }
+    for (const [sid, rCode] of this.socketToRoom.entries()) {
+      if (rCode === code) {
+        this.socketToRoom.delete(sid);
+      }
+    }
+    this.rooms.delete(code);
+  }
+
   createRoom(hostSocketId, playerName, avatar = '🦊') {
     if (this.rooms.size >= this.maxRooms) {
-      throw new Error('Server room limit reached. Please try again later.');
+      // Evict the oldest 0-connected room (Map preserves insertion order) before rejecting
+      let evictedCode = null;
+      for (const [existingCode, existingRoom] of this.rooms.entries()) {
+        if (!existingRoom.players.some(p => p.isConnected)) {
+          evictedCode = existingCode;
+          break;
+        }
+      }
+      if (evictedCode) {
+        this.evictRoom(evictedCode);
+      } else {
+        throw new Error('Server room limit reached. Please try again later.');
+      }
     }
 
     const roomCode = this.generateRoomCode();
@@ -1351,6 +1428,9 @@ class RoomManager {
     }
 
     room.customQuestions.splice(index, 1);
+    if (room.usedQuestions) {
+      room.usedQuestions.delete(cleanId);
+    }
 
     if (
       room.customQuestions.length === 0 &&
@@ -1384,6 +1464,11 @@ class RoomManager {
     if (room.hostId !== requesterId) return { error: 'Only the host can clear custom questions' };
     if (room.phase !== 'lobby') return { error: 'Custom questions can only be cleared in the lobby' };
 
+    if (room.usedQuestions && Array.isArray(room.customQuestions)) {
+      room.customQuestions.forEach(q => {
+        if (q && q.id) room.usedQuestions.delete(q.id);
+      });
+    }
     room.customQuestions = [];
     if (room.settings.questionCategoryId === 'Custom Questions') {
       room.settings.questionCategoryId = 'all';

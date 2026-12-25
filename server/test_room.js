@@ -1588,17 +1588,27 @@ const wrapQ = roomManager.startGame(arRoom.code, 'ar_0');
 assert.ifError(wrapQ.error);
 assert.ok(wrapQ.room.currentQuestionPair);
 
-// MAX_ROOMS cap & bounded generateRoomCode retries
-const origMaxRooms = roomManager.maxRooms;
-roomManager.maxRooms = roomManager.rooms.size + 1;
-const capOk = roomManager.createRoom('cap_limit_ok', 'CapOk', '👑');
-assert.ok(capOk.code);
-assert.throws(
-  () => roomManager.createRoom('cap_limit_over', 'CapOver', '🐶'),
-  /room limit/i,
-  'createRoom must reject when MAX_ROOMS is reached'
-);
-roomManager.maxRooms = origMaxRooms;
+// MAX_ROOMS cap & bounded generateRoomCode retries (when all rooms have connected players)
+{
+  const savedRoomsCap = new Map(roomManager.rooms);
+  const origMaxRooms = roomManager.maxRooms;
+  try {
+    roomManager.rooms.clear();
+    roomManager.maxRooms = 1;
+    const capOk = roomManager.createRoom('cap_limit_ok', 'CapOk', '👑');
+    assert.ok(capOk.code);
+    assert.throws(
+      () => roomManager.createRoom('cap_limit_over', 'CapOver', '🐶'),
+      /room limit/i,
+      'createRoom must reject when MAX_ROOMS is reached and no 0-connected room exists'
+    );
+    roomManager.evictRoom(capOk.code);
+  } finally {
+    roomManager.maxRooms = origMaxRooms;
+    roomManager.rooms.clear();
+    for (const [k, v] of savedRoomsCap.entries()) roomManager.rooms.set(k, v);
+  }
+}
 
 // Departed voters' ballots are excluded from tallyVotes while transiently disconnected voters' ballots are preserved (BUG-03)
 for (const departMode of ['kick', 'leave', 'transient']) {
@@ -1658,18 +1668,26 @@ for (const gm of ['classic', 'questions']) {
 
 // createRoom rejects MAX_ROOMS overflow WITHOUT evicting caller from previous room (BUG-04)
 {
+  const savedRoomsKeep = new Map(roomManager.rooms);
   const prevMaxRooms = roomManager.maxRooms;
-  const rKeep = roomManager.createRoom('keep_h', 'KeepH', '👑');
-  roomManager.joinRoom(rKeep.code, 'keep_p1', 'KeepP1', '🐶');
-  roomManager.maxRooms = roomManager.rooms.size;
-  assert.throws(
-    () => roomManager.createRoom('keep_p1', 'KeepP1New', '🐱'),
-    /room limit/i,
-    'createRoom throws when MAX_ROOMS reached'
-  );
-  assert.strictEqual(roomManager.socketToRoom.get('keep_p1'), rKeep.code, 'Caller stays mapped to previous room');
-  assert.strictEqual(rKeep.players.some(p => p.id === 'keep_p1'), true, 'Caller stays in previous lobby');
-  roomManager.maxRooms = prevMaxRooms;
+  try {
+    roomManager.rooms.clear();
+    roomManager.maxRooms = 1;
+    const rKeep = roomManager.createRoom('keep_h', 'KeepH', '👑');
+    roomManager.joinRoom(rKeep.code, 'keep_p1', 'KeepP1', '🐶');
+    assert.throws(
+      () => roomManager.createRoom('keep_p1', 'KeepP1New', '🐱'),
+      /room limit/i,
+      'createRoom throws when MAX_ROOMS reached and no 0-connected room exists'
+    );
+    assert.strictEqual(roomManager.socketToRoom.get('keep_p1'), rKeep.code, 'Caller stays mapped to previous room');
+    assert.strictEqual(rKeep.players.some(p => p.id === 'keep_p1'), true, 'Caller stays in previous lobby');
+    roomManager.evictRoom(rKeep.code);
+  } finally {
+    roomManager.maxRooms = prevMaxRooms;
+    roomManager.rooms.clear();
+    for (const [k, v] of savedRoomsKeep.entries()) roomManager.rooms.set(k, v);
+  }
 }
 
 // clueDisconnectTimers not reset by unrelated player churn (BUG-06)
@@ -2686,6 +2704,137 @@ console.log('✅ Round 5 R5-B1 NFC-before-mark-capping canonical equivalence ver
   roomManager.persistentCustomQuestions = [];
 }
 console.log('✅ Round 6 R6-B1 whitespace re-collapse after stripping orphan Unicode marks verified');
+
+// Round 9 Commit 1: atomic persistence retry retention, duplicate ID dedup, MAX_ROOMS 0-connected eviction, usedQuestions cleanup, graceful shutdown listeners
+{
+  const { execFileSync } = require('child_process');
+  const tmpR9Dir = fs.mkdtempSync(path.join(os.tmpdir(), 'r9_c1_test_'));
+  try {
+    // 1. Atomic persistence + retry retention on ENOENT
+    const missingDir = path.join(tmpR9Dir, 'not_yet_created');
+    const retryFile = path.join(missingDir, 'custom_questions.json');
+    const persistOut = execFileSync(process.execPath, ['-e', `
+      const fs = require('fs');
+      const path = require('path');
+      const assert = require('assert');
+      process.env.CUSTOM_QUESTIONS_PATH = ${JSON.stringify(retryFile)};
+      const rm = require('./server/roomManager');
+      (async () => {
+        const r = rm.createRoom('r9p_h', 'R9Host', '👑');
+        rm.addCustomQuestion(r.code, 'r9p_h', {
+          normalQuestion: 'Favorite mountain hike?',
+          imposterQuestion: 'Favorite coastal walk?'
+        });
+        await rm.flushCustomQuestions();
+        assert.strictEqual(fs.existsSync(${JSON.stringify(retryFile)}), false, 'File does not exist while parent dir missing');
+        fs.mkdirSync(${JSON.stringify(missingDir)}, { recursive: true });
+        await rm.flushCustomQuestions();
+        assert.strictEqual(fs.existsSync(${JSON.stringify(retryFile)}), true, 'Retry flush writes retained dirty snapshot');
+        const parsed = JSON.parse(fs.readFileSync(${JSON.stringify(retryFile)}, 'utf-8'));
+        assert.strictEqual(parsed.length, 1);
+        assert.strictEqual(parsed[0].normalQuestion, 'Favorite mountain hike?');
+        const leftovers = fs.readdirSync(${JSON.stringify(missingDir)}).filter(f => f.endsWith('.tmp'));
+        assert.strictEqual(leftovers.length, 0, 'No leftover .tmp files after atomic rename');
+        console.log('OK_PERSIST');
+      })().catch(e => { console.error(e); process.exit(1); });
+    `], { cwd: path.join(__dirname, '..'), encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'] });
+    assert.ok(persistOut.includes('OK_PERSIST'), 'Atomic persistence retry test passed');
+
+    // 2. loadCustomQuestions deduplicates duplicate IDs
+    const dupFile = path.join(tmpR9Dir, 'dup_custom.json');
+    fs.writeFileSync(dupFile, JSON.stringify([
+      { id: 'dup', normalQuestion: 'Q1 normal?', imposterQuestion: 'Q1 imposter?' },
+      { id: 'dup', normalQuestion: 'Q2 normal?', imposterQuestion: 'Q2 imposter?' },
+      { id: 'unique', normalQuestion: 'Q3 normal?', imposterQuestion: 'Q3 imposter?' }
+    ]), 'utf-8');
+    const dupOut = execFileSync(process.execPath, ['-e', `
+      const assert = require('assert');
+      process.env.CUSTOM_QUESTIONS_PATH = ${JSON.stringify(dupFile)};
+      const rm = require('./server/roomManager');
+      assert.strictEqual(rm.persistentCustomQuestions.length, 2, 'Duplicate ID must be skipped on load');
+      assert.deepStrictEqual(rm.persistentCustomQuestions.map(q => q.id), ['dup', 'unique']);
+      assert.strictEqual(rm.persistentCustomQuestions[0].normalQuestion, 'Q1 normal?');
+      console.log('OK_DEDUP');
+    `], { cwd: path.join(__dirname, '..'), encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'] });
+    assert.ok(dupOut.includes('OK_DEDUP'), 'loadCustomQuestions duplicate ID test passed');
+
+    // 3. Evict oldest 0-connected room on MAX_ROOMS capacity
+    const savedRooms = new Map(roomManager.rooms);
+    const savedMax = roomManager.maxRooms;
+    try {
+      roomManager.rooms.clear();
+      roomManager.maxRooms = 2;
+      const evOld = roomManager.createRoom('ev_old_0', 'EvOld0', '👑');
+      roomManager.joinRoom(evOld.code, 'ev_old_1', 'EvOld1', '🐶');
+      roomManager.joinRoom(evOld.code, 'ev_old_2', 'EvOld2', '🐱');
+      roomManager.startGame(evOld.code, 'ev_old_0');
+      // Disconnect all players in evOld so it holds a 0-connected slot
+      roomManager.leaveRoom('ev_old_0');
+      roomManager.leaveRoom('ev_old_1');
+      roomManager.leaveRoom('ev_old_2');
+      assert.strictEqual(roomManager.rooms.has(evOld.code), true, '0-connected in-game room remains temporarily');
+
+      const evKeep = roomManager.createRoom('ev_keep_0', 'EvKeep', '🦊');
+      const evNew = roomManager.createRoom('ev_new_0', 'EvNew', '🐼');
+      assert.strictEqual(roomManager.rooms.has(evOld.code), false, 'Oldest 0-connected room evicted to reclaim MAX_ROOMS slot');
+      assert.strictEqual(roomManager.roomCleanupTimers.has(evOld.code), false, 'Evicted room cleanup timer cleared');
+      assert.strictEqual(roomManager.rooms.has(evKeep.code), true, 'Active connected room preserved');
+      assert.strictEqual(roomManager.rooms.has(evNew.code), true, 'New room created in reclaimed slot');
+      assert.throws(() => roomManager.createRoom('ev_fail', 'EvFail', '🐱'), /room limit/i, 'Still throws when all rooms have connected players');
+      roomManager.evictRoom(evKeep.code);
+      roomManager.evictRoom(evNew.code);
+    } finally {
+      roomManager.maxRooms = savedMax;
+      roomManager.rooms.clear();
+      for (const [k, v] of savedRooms.entries()) roomManager.rooms.set(k, v);
+    }
+
+    // 4. usedQuestions cleaned on removeCustomQuestion and clearCustomQuestions
+    const uqRoom = roomManager.createRoom('uq_0', 'UQ0', '👑');
+    roomManager.joinRoom(uqRoom.code, 'uq_1', 'UQ1', '🐶');
+    roomManager.joinRoom(uqRoom.code, 'uq_2', 'UQ2', '🐱');
+    const uq1 = roomManager.addCustomQuestion(uqRoom.code, 'uq_0', {
+      normalQuestion: 'UQ normal one?',
+      imposterQuestion: 'UQ imposter one?'
+    });
+    const uq2 = roomManager.addCustomQuestion(uqRoom.code, 'uq_0', {
+      normalQuestion: 'UQ normal two?',
+      imposterQuestion: 'UQ imposter two?'
+    });
+    assert.ifError(uq1.error);
+    assert.ifError(uq2.error);
+    uqRoom.usedQuestions.add(uq1.customPair.id);
+    uqRoom.usedQuestions.add(uq2.customPair.id);
+    assert.ifError(roomManager.removeCustomQuestion(uqRoom.code, 'uq_0', uq1.customPair.id).error);
+    assert.strictEqual(uqRoom.usedQuestions.has(uq1.customPair.id), false, 'removeCustomQuestion removes ID from usedQuestions');
+    assert.strictEqual(uqRoom.usedQuestions.has(uq2.customPair.id), true, 'Other ID still in usedQuestions');
+    assert.ifError(roomManager.clearCustomQuestions(uqRoom.code, 'uq_0').error);
+    assert.strictEqual(uqRoom.usedQuestions.has(uq2.customPair.id), false, 'clearCustomQuestions removes IDs from usedQuestions');
+    roomManager.persistentCustomQuestions = [];
+
+    // 5. server/index.js registers SIGTERM and SIGINT listeners
+    const sigFile = path.join(tmpR9Dir, 'sig_custom.json');
+    fs.writeFileSync(sigFile, '[]', 'utf-8');
+    const sigOut = execFileSync(process.execPath, ['-e', `
+      process.env.PORT = '0';
+      process.env.CUSTOM_QUESTIONS_PATH = ${JSON.stringify(sigFile)};
+      require('./server/index.js');
+      setTimeout(() => {
+        console.log(JSON.stringify({
+          SIGTERM: process.listenerCount('SIGTERM'),
+          SIGINT: process.listenerCount('SIGINT')
+        }));
+        process.exit(0);
+      }, 150);
+    `], { cwd: path.join(__dirname, '..'), encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'] });
+    const sigCounts = JSON.parse(sigOut.trim().split('\n').pop());
+    assert.ok(sigCounts.SIGTERM >= 1, 'SIGTERM listener must be registered');
+    assert.ok(sigCounts.SIGINT >= 1, 'SIGINT listener must be registered');
+  } finally {
+    fs.rmSync(tmpR9Dir, { recursive: true, force: true });
+  }
+}
+console.log('✅ Round 9 Commit 1 persistence, dedup, eviction, usedQuestions & shutdown tests verified');
 
 console.log('\n🎉 ALL ROOM MANAGER, MULTI-IMPOSTER, QUESTION MODE & CUSTOM QUESTION TESTS PASSED!\n');
 } finally {

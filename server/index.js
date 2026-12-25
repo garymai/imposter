@@ -5,6 +5,7 @@ const { Server } = require('socket.io');
 const path = require('path');
 const cors = require('cors');
 const { registerSocketHandlers } = require('./socketHandlers');
+const roomManager = require('./roomManager');
 const { getLocalIpAddress } = require('./networkUtils');
 
 function isPrivateOrLocalHostname(hostname) {
@@ -146,3 +147,51 @@ server.listen(PORT, '0.0.0.0', () => {
     console.log(`   - Network: http://${localIp}:${boundPort}`);
   }
 });
+
+let isShuttingDown = false;
+async function gracefulShutdown(signal) {
+  if (isShuttingDown) return;
+  isShuttingDown = true;
+  const safetyTimer = setTimeout(() => {
+    console.error(`Forced exit after shutdown timeout on ${signal}`);
+    process.exit(1);
+  }, 5000);
+  if (safetyTimer.unref) safetyTimer.unref();
+
+  try {
+    await new Promise((resolve) => {
+      if (typeof server.closeIdleConnections === 'function') {
+        server.closeIdleConnections();
+      }
+      const forceConnTimer = setTimeout(() => {
+        if (typeof server.closeAllConnections === 'function') {
+          server.closeAllConnections();
+        }
+      }, 1000);
+      if (forceConnTimer.unref) forceConnTimer.unref();
+
+      io.close(() => {
+        clearTimeout(forceConnTimer);
+        if (server.listening) {
+          server.close(() => resolve());
+        } else {
+          resolve();
+        }
+      });
+    });
+  } catch (err) {
+    console.error(`Error closing server on ${signal}:`, err.message);
+  }
+
+  try {
+    await roomManager.flushCustomQuestions();
+  } catch (err) {
+    console.error(`Error flushing custom questions on ${signal}:`, err.message);
+  }
+
+  clearTimeout(safetyTimer);
+  process.exit(0);
+}
+
+process.once('SIGTERM', () => gracefulShutdown('SIGTERM'));
+process.once('SIGINT', () => gracefulShutdown('SIGINT'));
