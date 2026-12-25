@@ -31,12 +31,20 @@ export default function Results() {
   };
 
   useEffect(() => {
+    // Respect user reduced-motion preference before firing confetti
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReducedMotion) return;
+
     // Trigger celebratory confetti on victory
     try {
       confetti({
         particleCount: 80,
         spread: 70,
-        origin: { y: 0.6 }
+        origin: { y: 0.6 },
+        disableForReducedMotion: true
       });
     } catch (e) {
       console.log('Confetti effect ignored:', e);
@@ -114,7 +122,7 @@ export default function Results() {
             </div>
           ) : (
             <div className="mt-5 p-3.5 bg-slate-950/80 border border-slate-800 rounded-2xl inline-block w-full">
-              <span className="text-xs uppercase tracking-widest font-semibold text-slate-500 block mb-1">
+              <span className="text-xs uppercase tracking-widest font-semibold text-slate-400 block mb-1">
                 The Secret Word Was
               </span>
               <span className="text-2xl sm:text-3xl font-black text-white tracking-wider break-words">
@@ -145,9 +153,9 @@ export default function Results() {
                 <div
                   key={player.id}
                   className={`p-3.5 rounded-2xl border flex flex-col gap-2 transition ${
-                    hasLeft || isOffline ? 'opacity-70 ' : ''
-                  }${
-                    isImp
+                    hasLeft || isOffline
+                      ? 'bg-slate-950/80 border-slate-800/80'
+                      : isImp
                       ? 'bg-rose-950/20 border-rose-500/40'
                       : 'bg-slate-900 border-slate-800'
                   }`}
@@ -161,16 +169,16 @@ export default function Results() {
                             {player.name}
                           </h5>
                           {player.id === gameState.myPlayerId && (
-                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 flex-shrink-0">
+                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-200 flex-shrink-0">
                               You
                             </span>
                           )}
                           {hasLeft ? (
-                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 flex-shrink-0">
+                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-200 flex-shrink-0">
                               Left
                             </span>
                           ) : isOffline ? (
-                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 flex-shrink-0">
+                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-200 flex-shrink-0">
                               Offline
                             </span>
                           ) : null}
@@ -232,7 +240,7 @@ export default function Results() {
           <button
             disabled={!isConnected || isResetting}
             onClick={handlePlayAgain}
-            className="w-full py-3.5 sm:py-4 rounded-2xl font-bold text-base bg-gradient-to-r from-rose-500 to-pink-500 hover:from-rose-600 hover:to-pink-600 disabled:from-slate-800 disabled:to-slate-800 disabled:text-slate-500 text-white shadow-xl shadow-rose-500/25 flex items-center justify-center gap-2 active:scale-[0.99] transition"
+            className="w-full py-3.5 sm:py-4 rounded-2xl font-bold text-base bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-700 hover:to-pink-700 disabled:from-slate-800 disabled:to-slate-800 disabled:text-slate-400 text-white shadow-xl shadow-rose-500/25 flex items-center justify-center gap-2 active:scale-[0.99] transition"
           >
             <RotateCcw className="w-5 h-5" />
             <span>{isResetting ? 'Returning to Lobby...' : 'Play Again (Same Room)'}</span>

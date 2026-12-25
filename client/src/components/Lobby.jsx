@@ -248,8 +248,8 @@ export default function Lobby() {
               onClick={() => handleTabSwitch('join')}
               className={`py-2.5 font-bold text-sm rounded-xl transition ${
                 tab === 'join'
-                  ? 'bg-rose-500 text-white shadow-lg shadow-rose-500/25'
-                  : 'text-slate-400 hover:text-white'
+                  ? 'bg-rose-600 text-white shadow-lg shadow-rose-500/25'
+                  : 'text-slate-300 hover:text-white'
               }`}
             >
               Join Game
@@ -261,8 +261,8 @@ export default function Lobby() {
               onClick={() => handleTabSwitch('create')}
               className={`py-2.5 font-bold text-sm rounded-xl transition ${
                 tab === 'create'
-                  ? 'bg-rose-500 text-white shadow-lg shadow-rose-500/25'
-                  : 'text-slate-400 hover:text-white'
+                  ? 'bg-rose-600 text-white shadow-lg shadow-rose-500/25'
+                  : 'text-slate-300 hover:text-white'
               }`}
             >
               Host Game
@@ -284,7 +284,7 @@ export default function Lobby() {
                 placeholder="Enter your name"
                 value={playerName}
                 onChange={(e) => setPlayerName(e.target.value)}
-                className="w-full px-4 py-3.5 bg-slate-950/80 border border-slate-800 rounded-2xl text-white placeholder-slate-500 focus:outline-none focus:border-rose-500 focus:ring-1 focus:ring-rose-500 transition text-base"
+                className="w-full px-4 py-3.5 bg-slate-950/80 border border-slate-800 rounded-2xl text-white placeholder-slate-400 focus:outline-none focus:border-rose-400 focus:ring-2 focus:ring-indigo-400 transition text-base"
               />
             </div>
 
@@ -302,7 +302,7 @@ export default function Lobby() {
                   placeholder="e.g. GAME"
                   value={roomCode}
                   onChange={(e) => setRoomCode(e.target.value.toUpperCase())}
-                  className="w-full px-4 py-3.5 bg-slate-950/80 border border-slate-800 rounded-2xl text-white text-center font-mono font-bold tracking-widest text-2xl placeholder-slate-600 focus:outline-none focus:border-rose-500 focus:ring-1 focus:ring-rose-500 transition uppercase"
+                  className="w-full px-4 py-3.5 bg-slate-950/80 border border-slate-800 rounded-2xl text-white text-center font-mono font-bold tracking-widest text-2xl placeholder-slate-400 focus:outline-none focus:border-rose-400 focus:ring-2 focus:ring-indigo-400 transition uppercase"
                 />
               </div>
             )}
@@ -350,8 +350,8 @@ export default function Lobby() {
               disabled={!isConnected || isSubmitting}
               className={`w-full py-4 rounded-2xl font-bold text-base shadow-lg transition flex items-center justify-center gap-2 ${
                 !isConnected || isSubmitting
-                  ? 'bg-slate-800 text-slate-500 cursor-not-allowed border border-slate-700/50 shadow-none'
-                  : 'bg-gradient-to-r from-rose-500 to-pink-500 hover:from-rose-600 hover:to-pink-600 text-white shadow-rose-500/25 active:scale-[0.99]'
+                  ? 'bg-slate-800 text-slate-400 cursor-not-allowed border border-slate-700/50 shadow-none'
+                  : 'bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-700 hover:to-pink-700 text-white shadow-rose-500/25 active:scale-[0.99]'
               }`}
             >
               <Sparkles className="w-5 h-5" />
@@ -480,8 +480,8 @@ export default function Lobby() {
                   onClick={() => updateSettings({ gameMode: 'classic' })}
                   className={`py-2.5 px-3 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition disabled:opacity-50 disabled:cursor-not-allowed ${
                     (gameState.settings.gameMode || 'classic') === 'classic'
-                      ? 'bg-rose-500 text-white shadow-md shadow-rose-500/25'
-                      : 'text-slate-400 hover:text-white'
+                      ? 'bg-rose-600 text-white shadow-md shadow-rose-500/25'
+                      : 'text-slate-300 hover:text-white'
                   }`}
                 >
                   <span>🕵️</span>
@@ -523,8 +523,8 @@ export default function Lobby() {
                     onClick={() => updateSettings({ imposterCount: 1 })}
                     className={`py-2 rounded-xl font-bold text-sm transition disabled:opacity-50 disabled:cursor-not-allowed ${
                       gameState.settings.imposterCount === 1
-                        ? gameState.settings.gameMode === 'questions' ? 'bg-indigo-600 text-white shadow-md' : 'bg-rose-500 text-white shadow-md'
-                        : 'text-slate-400 hover:text-white'
+                        ? gameState.settings.gameMode === 'questions' ? 'bg-indigo-600 text-white shadow-md' : 'bg-rose-600 text-white shadow-md'
+                        : 'text-slate-300 hover:text-white'
                     }`}
                   >
                     1 Imposter
@@ -536,8 +536,8 @@ export default function Lobby() {
                     onClick={() => updateSettings({ imposterCount: 2 })}
                     className={`py-2 rounded-xl font-bold text-sm transition disabled:opacity-50 disabled:cursor-not-allowed ${
                       gameState.settings.imposterCount === 2
-                        ? gameState.settings.gameMode === 'questions' ? 'bg-indigo-600 text-white shadow-md' : 'bg-rose-500 text-white shadow-md'
-                        : 'text-slate-400 hover:text-white'
+                        ? gameState.settings.gameMode === 'questions' ? 'bg-indigo-600 text-white shadow-md' : 'bg-rose-600 text-white shadow-md'
+                        : 'text-slate-300 hover:text-white'
                     }`}
                   >
                     2 Imposters
@@ -564,7 +564,7 @@ export default function Lobby() {
                     disabled={!isConnected}
                     value={gameState.settings.questionCategoryId || 'all'}
                     onChange={(e) => updateSettings({ questionCategoryId: e.target.value })}
-                    className="w-full px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-2xl text-white text-base sm:text-sm font-semibold focus:outline-none focus:border-indigo-500 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="w-full px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-2xl text-white text-base sm:text-sm font-semibold focus:outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-400 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     <option value="all">🎲 Random / All Topics</option>
                     {gameState.questionCategories?.map((catName) => (
@@ -579,7 +579,7 @@ export default function Lobby() {
                     disabled={!isConnected}
                     value={gameState.settings.categoryId}
                     onChange={(e) => updateSettings({ categoryId: e.target.value })}
-                    className="w-full px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-2xl text-white text-base sm:text-sm font-semibold focus:outline-none focus:border-rose-500 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="w-full px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-2xl text-white text-base sm:text-sm font-semibold focus:outline-none focus:border-rose-400 focus:ring-2 focus:ring-indigo-400 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     <option value="all">🎲 Random / All Categories</option>
                     {gameState.categories?.map((c) => (
@@ -688,7 +688,7 @@ export default function Lobby() {
                 key={player.id}
                 className={`p-3.5 rounded-2xl border flex items-center gap-3 transition ${
                   player.isConnected === false
-                    ? 'bg-slate-950/60 border-slate-800/60 opacity-50'
+                    ? 'bg-slate-950/80 border-slate-800/80'
                     : player.id === gameState.myPlayerId
                     ? 'bg-rose-500/10 border-rose-500/40 shadow-sm'
                     : 'bg-slate-900 border-slate-800'
@@ -704,7 +704,7 @@ export default function Lobby() {
                       <Crown className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
                     )}
                   </div>
-                  <span className="text-xs text-slate-400 block">
+                  <span className="text-xs text-slate-300 block">
                     {player.hasLeft
                       ? 'Left'
                       : player.isConnected === false
@@ -723,8 +723,8 @@ export default function Lobby() {
                     aria-label={confirmKickId === player.id ? `Confirm kick ${player.name}` : `Kick ${player.name}`}
                     className={`p-1.5 rounded-lg border text-[11px] font-bold flex items-center gap-1 flex-shrink-0 transition disabled:opacity-40 disabled:cursor-not-allowed ${
                       confirmKickId === player.id
-                        ? 'bg-rose-500 text-white border-rose-400 px-2'
-                        : 'bg-slate-950/60 hover:bg-rose-500/15 text-slate-500 hover:text-rose-400 border-slate-800 hover:border-rose-500/30'
+                        ? 'bg-rose-600 hover:bg-rose-700 text-white border-rose-400 px-2'
+                        : 'bg-slate-950/60 hover:bg-rose-500/15 text-slate-400 hover:text-rose-300 border-slate-700 hover:border-rose-500/40'
                     }`}
                   >
                     <UserX className="w-3.5 h-3.5 flex-shrink-0" />
@@ -754,8 +754,8 @@ export default function Lobby() {
               disabled={!canStart || !isConnected || isStarting}
               className={`w-full py-3.5 sm:py-4 rounded-2xl font-bold text-base sm:text-lg flex items-center justify-center gap-3 transition shadow-xl ${
                 canStart && isConnected && !isStarting
-                  ? 'bg-gradient-to-r from-rose-500 to-pink-500 hover:from-rose-600 hover:to-pink-600 text-white shadow-rose-500/25 active:scale-[0.99]'
-                  : 'bg-slate-800 text-slate-500 cursor-not-allowed border border-slate-700/50'
+                  ? 'bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-700 hover:to-pink-700 text-white shadow-rose-500/25 active:scale-[0.99]'
+                  : 'bg-slate-800 text-slate-400 cursor-not-allowed border border-slate-700/50'
               }`}
             >
               <Play className="w-5 h-5 fill-current" />

@@ -101,7 +101,7 @@ export default function QuestionReveal() {
         <div>
           <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2.5 px-1 flex items-center justify-between">
             <span>Submitted Answers ({answers.length})</span>
-            <span className="text-[11px] text-slate-500 font-normal">Cross-examine each other!</span>
+            <span className="text-[11px] text-slate-400 font-normal">Cross-examine each other!</span>
           </h4>
 
           <div className="space-y-2.5">
@@ -116,7 +116,7 @@ export default function QuestionReveal() {
                   key={item.playerId}
                   className={`p-4 rounded-2xl border transition-all ${
                     hasLeft || isOffline
-                      ? 'bg-slate-950/60 border-slate-800/60 opacity-75'
+                      ? 'bg-slate-950/80 border-slate-800/80'
                       : isMe
                       ? 'bg-indigo-950/20 border-indigo-500/40 shadow-sm'
                       : 'bg-slate-900/90 border-slate-800'
@@ -127,16 +127,16 @@ export default function QuestionReveal() {
                       <span className="text-xl flex-shrink-0">{item.avatar}</span>
                       <span className="font-bold text-sm text-white truncate min-w-0">{item.name}</span>
                       {isMe && (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 flex-shrink-0">
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-200 flex-shrink-0">
                           You
                         </span>
                       )}
                       {hasLeft ? (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 flex-shrink-0">
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-200 flex-shrink-0">
                           Left
                         </span>
                       ) : isOffline ? (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 flex-shrink-0">
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-200 flex-shrink-0">
                           Offline
                         </span>
                       ) : null}
@@ -185,7 +185,7 @@ export default function QuestionReveal() {
           <button
             disabled={!isConnected || isPending}
             onClick={handleStartVoting}
-            className="w-full py-3.5 sm:py-4 rounded-2xl font-bold text-base bg-gradient-to-r from-rose-500 to-pink-500 hover:from-rose-600 hover:to-pink-600 disabled:from-slate-800 disabled:to-slate-800 disabled:text-slate-500 text-white shadow-lg shadow-rose-500/25 flex items-center justify-center gap-2 active:scale-[0.99] transition"
+            className="w-full py-3.5 sm:py-4 rounded-2xl font-bold text-base bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-700 hover:to-pink-700 disabled:from-slate-800 disabled:to-slate-800 disabled:text-slate-400 text-white shadow-lg shadow-rose-500/25 flex items-center justify-center gap-2 active:scale-[0.99] transition"
           >
             <Vote className="w-5 h-5" />
             <span>{isPending ? 'Starting Voting...' : 'Start Imposter Voting'}</span>

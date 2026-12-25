@@ -145,22 +145,22 @@ export default function ClueRound() {
                   key={pid}
                   className={`flex items-center justify-between gap-2 p-2.5 rounded-xl border text-sm transition ${
                     hasLeft || isOffline
-                      ? 'bg-slate-950/30 border-slate-800/40 text-slate-600 opacity-60'
+                      ? 'bg-slate-950/70 border-slate-800/70 text-slate-300'
                       : isCurrent
                       ? 'bg-rose-500/10 border-rose-500/50 text-white font-bold'
                       : isPast
-                      ? 'bg-slate-950/40 border-slate-800/40 text-slate-500'
-                      : 'bg-slate-900/40 border-slate-800/60 text-slate-400'
+                      ? 'bg-slate-950/60 border-slate-800/50 text-slate-400'
+                      : 'bg-slate-900/40 border-slate-800/60 text-slate-300'
                   }`}
                 >
                   <div className="flex items-center gap-2 min-w-0 flex-1">
-                    <span className="w-5 text-center text-xs font-mono text-slate-500 flex-shrink-0">
+                    <span className="w-5 text-center text-xs font-mono text-slate-300 flex-shrink-0">
                       {idx + 1}.
                     </span>
                     <span className="text-base flex-shrink-0">{player?.avatar}</span>
                     <span className="truncate min-w-0">{player?.name || 'Player'}</span>
                     {player?.id === gameState.myPlayerId && (
-                      <span className="text-xs px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 flex-shrink-0">
+                      <span className="text-xs px-1.5 py-0.5 rounded bg-slate-800 text-slate-200 flex-shrink-0">
                         You
                       </span>
                     )}
@@ -218,7 +218,7 @@ export default function ClueRound() {
               <button
                 disabled={!isConnected || isPending}
                 onClick={handleNextClue}
-                className="w-full py-3.5 rounded-2xl font-bold text-base bg-gradient-to-r from-rose-500 to-pink-500 hover:from-rose-600 hover:to-pink-600 disabled:from-slate-800 disabled:to-slate-800 disabled:text-slate-500 text-white shadow-lg shadow-rose-500/25 flex items-center justify-center gap-2 active:scale-[0.99] transition"
+                className="w-full py-3.5 rounded-2xl font-bold text-base bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-700 hover:to-pink-700 disabled:from-slate-800 disabled:to-slate-800 disabled:text-slate-400 text-white shadow-lg shadow-rose-500/25 flex items-center justify-center gap-2 active:scale-[0.99] transition"
               >
                 {isLastSpeaker ? (
                   <>

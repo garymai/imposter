@@ -191,7 +191,7 @@ export default function QuestionAnswering() {
                   <label htmlFor="qa-answer-input" className="block text-xs font-semibold text-slate-400 uppercase tracking-wider">
                     Your Answer
                   </label>
-                  <span className="text-xs text-slate-500 font-mono">
+                  <span className="text-xs text-slate-300 font-mono">
                     {answerInput.length}/100
                   </span>
                 </div>
@@ -204,7 +204,7 @@ export default function QuestionAnswering() {
                   value={answerInput}
                   disabled={isSubmitting || !isConnected}
                   onChange={(e) => setAnswerInput(e.target.value)}
-                  className="w-full px-4 py-3.5 bg-slate-900 border border-slate-800 rounded-2xl text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition text-base"
+                  className="w-full px-4 py-3.5 bg-slate-900 border border-slate-800 rounded-2xl text-white placeholder-slate-400 focus:outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-400 transition text-base"
                 />
               </div>
 
@@ -252,10 +252,10 @@ export default function QuestionAnswering() {
                   key={p.id}
                   className={`text-xs px-2 py-1 rounded-lg flex items-center gap-1 border transition ${
                     hasLeft || isOffline
-                      ? 'bg-slate-950/60 border-slate-800/60 text-slate-500 opacity-60'
+                      ? 'bg-slate-950/80 border-slate-800/80 text-slate-300'
                       : p.hasAnswered
                       ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
-                      : 'bg-slate-950 border-slate-800 text-slate-500'
+                      : 'bg-slate-950 border-slate-800 text-slate-300'
                   }`}
                 >
                   <span>{p.avatar}</span>
@@ -294,7 +294,7 @@ export default function QuestionAnswering() {
       </div>
 
       {/* Footer info */}
-      <div className="text-center text-[11px] text-slate-500 py-1">
+      <div className="text-center text-[11px] text-slate-400 py-1">
         Once everyone answers, the question and answers will be revealed for group debate!
       </div>
     </div>

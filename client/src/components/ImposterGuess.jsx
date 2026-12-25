@@ -119,10 +119,10 @@ export default function ImposterGuess() {
             onClick={handleSkipGuess}
             className={`mt-4 px-5 py-2.5 rounded-2xl font-bold text-xs sm:text-sm border transition disabled:opacity-40 disabled:cursor-not-allowed ${
               confirmSkipGuess
-                ? 'bg-rose-500 text-white border-rose-400 shadow-lg shadow-rose-500/25'
+                ? 'bg-rose-600 hover:bg-rose-700 text-white border-rose-400 shadow-lg shadow-rose-500/25'
                 : gameState?.imposterDisconnected
-                ? 'bg-rose-500/90 hover:bg-rose-500 text-white border-rose-400 shadow-lg shadow-rose-500/20'
-                : 'bg-slate-900 hover:bg-slate-800 text-slate-300 border-slate-700'
+                ? 'bg-rose-600 hover:bg-rose-700 text-white border-rose-400 shadow-lg shadow-rose-500/20'
+                : 'bg-slate-900 hover:bg-slate-800 text-slate-200 border-slate-700'
             }`}
           >
             {confirmSkipGuess
@@ -216,13 +216,13 @@ export default function ImposterGuess() {
               value={customGuess}
               disabled={isSubmitting || !isConnected}
               onChange={(e) => setCustomGuess(e.target.value)}
-              className="flex-1 px-4 py-3 bg-slate-900 border border-slate-800 rounded-2xl text-white text-base sm:text-sm focus:outline-none focus:border-rose-500 disabled:opacity-60"
+              className="flex-1 px-4 py-3 bg-slate-900 border border-slate-800 rounded-2xl text-white placeholder-slate-400 text-base sm:text-sm focus:outline-none focus:border-rose-400 focus:ring-2 focus:ring-indigo-400 disabled:opacity-60"
             />
             <button
               type="submit"
               disabled={!customGuess.trim() || isSubmitting || !isConnected}
               aria-label="Submit guess"
-              className="px-5 py-3 rounded-2xl font-bold bg-rose-500 hover:bg-rose-600 disabled:bg-slate-800 disabled:text-slate-600 text-white transition flex items-center gap-1.5"
+              className="px-5 py-3 rounded-2xl font-bold bg-rose-600 hover:bg-rose-700 disabled:bg-slate-800 disabled:text-slate-400 text-white transition flex items-center gap-1.5"
             >
               <Send className="w-4 h-4" />
             </button>
@@ -237,7 +237,7 @@ export default function ImposterGuess() {
         )}
       </div>
 
-      <div className="pb-4 text-center text-xs text-slate-500">
+      <div className="pb-4 text-center text-xs text-slate-400">
         Carefully recall the clues given during the round!
       </div>
     </div>

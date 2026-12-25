@@ -157,7 +157,7 @@ export default function RoleCard() {
 
               {/* Secret Word Display Box */}
               <div className="py-3 sm:py-5 px-3 sm:px-4 rounded-2xl bg-slate-950/90 border border-slate-800 shadow-inner my-auto">
-                <span className="text-[10px] sm:text-[11px] font-bold text-slate-500 uppercase tracking-widest block mb-1">
+                <span className="text-[10px] sm:text-[11px] font-bold text-slate-400 uppercase tracking-widest block mb-1">
                   {isImposter ? 'Secret Word' : 'The Secret Word Is'}
                 </span>
                 {isImposter ? (
@@ -215,7 +215,7 @@ export default function RoleCard() {
               <p className="text-xs sm:text-sm text-slate-400 max-w-xs mx-auto mb-6">
                 Tap anywhere on this card to reveal your secret word and role.
               </p>
-              <div className="px-5 py-2.5 rounded-xl bg-rose-500 text-white font-bold text-xs flex items-center gap-2 shadow-lg shadow-rose-500/25">
+              <div className="px-5 py-2.5 rounded-xl bg-rose-600 text-white font-bold text-xs flex items-center gap-2 shadow-lg shadow-rose-500/25">
                 <Eye className="w-4 h-4" />
                 <span>Tap to Reveal</span>
               </div>
@@ -234,7 +234,7 @@ export default function RoleCard() {
           className={`w-full py-2 sm:py-3 rounded-xl sm:rounded-2xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2 border transition active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ${
             isRevealed
               ? 'bg-slate-900 border-slate-800 text-slate-300 hover:text-white'
-              : 'bg-rose-500 hover:bg-rose-600 border-rose-400 text-white shadow-lg shadow-rose-500/20'
+              : 'bg-rose-600 hover:bg-rose-700 border-rose-400 text-white shadow-lg shadow-rose-500/20'
           }`}
         >
           {isRevealed ? (
@@ -293,7 +293,7 @@ export default function RoleCard() {
               className={`px-2 py-0.5 rounded-lg text-[10px] font-bold border transition disabled:opacity-40 disabled:cursor-not-allowed ${
                 confirmForceAdvance
                   ? 'bg-amber-500 text-slate-950 border-amber-400'
-                  : 'bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-amber-300 border-slate-800'
+                  : 'bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-amber-300 border-slate-700'
               }`}
             >
               {confirmForceAdvance ? 'Tap Again to Skip Wait' : 'Force Advance'}

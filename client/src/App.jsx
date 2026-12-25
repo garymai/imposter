@@ -111,7 +111,7 @@ function GameContainer() {
           role="status"
           className={`px-4 py-2 text-xs font-bold flex items-center justify-center gap-2 sticky top-0 z-[60] ${
             rejoinStatus === 'failed'
-              ? 'bg-rose-500/95 text-white'
+              ? 'bg-rose-600 text-white'
               : 'bg-amber-500/90 text-slate-950'
           }`}
         >
@@ -150,7 +150,7 @@ function GameContainer() {
                 {gameState.code}
               </strong>
               {myPlayer && (
-                <span className="text-slate-500">
+                <span className="text-slate-400">
                   {' · '}
                   <span className="text-slate-300 font-medium">
                     {myPlayer.avatar} {myPlayer.name}
@@ -179,8 +179,8 @@ function GameContainer() {
                 onClick={handleLeaveClick}
                 className={`px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1 border transition ${
                   confirmLeave
-                    ? 'bg-rose-500 text-white border-rose-400'
-                    : 'bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-rose-400 border-slate-800'
+                    ? 'bg-rose-600 text-white border-rose-400'
+                    : 'bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-rose-300 border-slate-800'
                 }`}
               >
                 <LogOut className="w-3 h-3" />

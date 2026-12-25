@@ -283,7 +283,7 @@ export default function QRCodeModal({ isOpen, onClose, roomCode, serverIp }) {
                 placeholder={detectedIp || 'e.g. 192.168.1.50'}
                 value={customHost}
                 onChange={(e) => setCustomHost(e.target.value)}
-                className="w-full px-2 py-1.5 bg-slate-900 border border-slate-700 rounded text-base sm:text-xs text-white focus:outline-none focus:border-rose-500 font-mono"
+                className="w-full px-2 py-1.5 bg-slate-900 border border-slate-700 rounded text-base sm:text-xs text-white placeholder-slate-400 focus:outline-none focus:border-rose-400 focus:ring-2 focus:ring-indigo-400 font-mono"
               />
               <p className="text-xs text-slate-300 mt-1">
                 Override host IP if you are using a different network adapter or tunnel.

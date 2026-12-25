@@ -348,7 +348,7 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
                   placeholder="e.g. What is Gary's most iconic catchphrase?"
                   value={normalQuestion}
                   onChange={(e) => setNormalQuestion(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-2xl text-white placeholder-slate-400 text-base sm:text-sm focus:outline-none focus:border-emerald-500 transition resize-none disabled:opacity-60"
+                  className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-2xl text-white placeholder-slate-400 text-base sm:text-sm focus:outline-none focus:border-emerald-400 focus:ring-2 focus:ring-indigo-400 transition resize-none disabled:opacity-60"
                 />
               </div>
 
@@ -369,7 +369,7 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
                   placeholder="e.g. What is a famous quote from a movie supervillain?"
                   value={imposterQuestion}
                   onChange={(e) => setImposterQuestion(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-2xl text-white placeholder-slate-400 text-base sm:text-sm focus:outline-none focus:border-rose-500 transition resize-none disabled:opacity-60"
+                  className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-2xl text-white placeholder-slate-400 text-base sm:text-sm focus:outline-none focus:border-rose-400 focus:ring-2 focus:ring-indigo-400 transition resize-none disabled:opacity-60"
                 />
               </div>
 
@@ -412,7 +412,7 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
                   onClick={handleClearAllRoomQuestions}
                   className={`w-full py-2.5 px-3 rounded-xl text-xs font-bold disabled:opacity-40 border flex items-center justify-center gap-1.5 transition ${
                     confirmClearAll
-                      ? 'bg-rose-500 text-white border-rose-400 shadow-md shadow-rose-500/20'
+                      ? 'bg-rose-600 hover:bg-rose-700 text-white border-rose-400 shadow-md shadow-rose-500/20'
                       : 'text-rose-300 bg-rose-500/10 hover:bg-rose-500/20 border-rose-500/30'
                   }`}
                 >
@@ -472,7 +472,7 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
                       onClick={() => handleRemoveQuestion(q.id)}
                       title="Remove from room"
                       aria-label="Remove question from room"
-                      className="absolute top-3 right-3 p-1.5 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 disabled:opacity-40 transition"
+                      className="absolute top-3 right-3 p-1.5 rounded-lg text-slate-400 hover:text-rose-300 hover:bg-rose-500/10 disabled:opacity-40 transition"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -517,7 +517,7 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
                         type="button"
                         onClick={() => handleDeleteTemplate(idx)}
                         aria-label="Delete saved question"
-                        className="p-1.5 rounded-lg text-slate-500 hover:text-rose-400 transition"
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-rose-300 transition"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>

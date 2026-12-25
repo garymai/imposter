@@ -259,7 +259,7 @@ export default function Voting() {
                 <div
                   className={`w-6 h-6 rounded-full flex items-center justify-center border flex-shrink-0 transition ${
                     isSelected
-                      ? 'bg-rose-500 border-rose-500 text-white'
+                      ? 'bg-rose-600 border-rose-500 text-white'
                       : 'border-slate-700 bg-slate-950'
                   }`}
                 >
@@ -288,10 +288,10 @@ export default function Voting() {
                   key={p.id}
                   className={`text-xs px-2.5 py-1 rounded-lg flex items-center gap-1.5 border ${
                     hasLeft || isOffline
-                      ? 'bg-slate-950/60 border-slate-800/60 text-slate-500 opacity-60'
+                      ? 'bg-slate-950/80 border-slate-800/80 text-slate-300'
                       : p.hasVoted
                       ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-                      : 'bg-slate-950 border-slate-800 text-slate-500'
+                      : 'bg-slate-950 border-slate-800 text-slate-300'
                   }`}
                 >
                   <span>{p.avatar}</span>
@@ -335,8 +335,8 @@ export default function Voting() {
             disabled={selectedIds.length !== requiredVotes || isSubmitting || !isConnected}
             className={`w-full py-3.5 rounded-2xl font-bold text-base flex items-center justify-center gap-2 transition shadow-xl ${
               selectedIds.length === requiredVotes && !isSubmitting && isConnected
-                ? 'bg-gradient-to-r from-rose-500 to-pink-500 hover:from-rose-600 hover:to-pink-600 text-white shadow-rose-500/25 active:scale-[0.99]'
-                : 'bg-slate-800 text-slate-500 cursor-not-allowed border border-slate-700/60'
+                ? 'bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-700 hover:to-pink-700 text-white shadow-rose-500/25 active:scale-[0.99]'
+                : 'bg-slate-800 text-slate-400 cursor-not-allowed border border-slate-700/60'
             }`}
           >
             <Vote className="w-5 h-5" />
