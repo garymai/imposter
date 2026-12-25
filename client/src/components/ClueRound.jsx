@@ -108,7 +108,8 @@ export default function ClueRound() {
           <div className="space-y-1.5">
             {clueOrder.map((pid, idx) => {
               const player = gameState?.players.find((p) => p.id === pid);
-              const isOffline = player?.isConnected === false;
+              const hasLeft = Boolean(player?.hasLeft);
+              const isOffline = !hasLeft && player?.isConnected === false;
               const isPast = idx < currentIndex;
               const isCurrent = idx === currentIndex;
 
@@ -116,7 +117,7 @@ export default function ClueRound() {
                 <div
                   key={pid}
                   className={`flex items-center justify-between gap-2 p-2.5 rounded-xl border text-sm transition ${
-                    isOffline
+                    hasLeft || isOffline
                       ? 'bg-slate-950/30 border-slate-800/40 text-slate-600 opacity-60'
                       : isCurrent
                       ? 'bg-rose-500/10 border-rose-500/50 text-white font-bold'
@@ -139,7 +140,11 @@ export default function ClueRound() {
                   </div>
 
                   <div className="flex-shrink-0">
-                    {isOffline ? (
+                    {hasLeft ? (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">
+                        Left
+                      </span>
+                    ) : isOffline ? (
                       <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">
                         Offline
                       </span>

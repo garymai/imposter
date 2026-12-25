@@ -5,22 +5,24 @@ import { Vote, CheckCircle, AlertCircle, Clock } from 'lucide-react';
 const EMPTY_PLAYERS = [];
 
 export default function Voting() {
-  const { gameState, submitVote, isConnected, error } = useSocket();
+  const { gameState, submitVote, forceAdvance, isConnected, error } = useSocket();
   const [selectedIds, setSelectedIds] = useState([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [confirmForceAdvance, setConfirmForceAdvance] = useState(false);
   const prevIdToNameRef = useRef(new Map());
+  const forceTimerRef = useRef(null);
 
   const requiredVotes = gameState?.settings?.imposterCount || 1;
   const isQuestionMode =
     gameState?.settings?.gameMode === 'questions' || Boolean(gameState?.revealedQuestion);
   const myPlayerId = gameState?.myPlayerId;
   const players = gameState?.players || EMPTY_PLAYERS;
-  const connectedPlayers = players.filter((p) => p.isConnected !== false);
+  const connectedPlayers = players.filter((p) => p.isConnected !== false && !p.hasLeft);
   const myPlayer = players.find((p) => p.id === myPlayerId);
   const submitted = Boolean(myPlayer?.hasVoted);
 
-  // Candidates to vote for (all round participants except yourself; offline players stay votable)
-  const candidates = players.filter((p) => p.id !== myPlayerId);
+  // Candidates to vote for (active round participants except yourself; departed players excluded)
+  const candidates = players.filter((p) => p.id !== myPlayerId && !p.hasLeft);
 
   useEffect(() => {
     const nextNameToCandidateId = new Map();
@@ -70,7 +72,42 @@ export default function Voting() {
     if (submitted || !isConnected || error) {
       setIsSubmitting(false);
     }
+    if (!isConnected || error) {
+      setConfirmForceAdvance(false);
+      if (forceTimerRef.current) {
+        clearTimeout(forceTimerRef.current);
+        forceTimerRef.current = null;
+      }
+    }
   }, [submitted, isConnected, error]);
+
+  useEffect(() => {
+    return () => {
+      if (forceTimerRef.current) clearTimeout(forceTimerRef.current);
+    };
+  }, []);
+
+  const handleForceAdvance = () => {
+    if (!isConnected || isSubmitting) return;
+    if (!confirmForceAdvance) {
+      setConfirmForceAdvance(true);
+      if (forceTimerRef.current) clearTimeout(forceTimerRef.current);
+      forceTimerRef.current = setTimeout(() => {
+        setConfirmForceAdvance(false);
+        forceTimerRef.current = null;
+      }, 3000);
+      return;
+    }
+    if (forceTimerRef.current) {
+      clearTimeout(forceTimerRef.current);
+      forceTimerRef.current = null;
+    }
+    setConfirmForceAdvance(false);
+    setIsSubmitting(true);
+    forceAdvance(() => {
+      setIsSubmitting(false);
+    });
+  };
 
   const handleToggleSelect = (targetId) => {
     if (submitted || isSubmitting) return;
@@ -226,12 +263,13 @@ export default function Voting() {
 
           <div className="flex flex-wrap gap-2">
             {players.map((p) => {
-              const isOffline = p.isConnected === false;
+              const hasLeft = Boolean(p.hasLeft);
+              const isOffline = !hasLeft && p.isConnected === false;
               return (
                 <div
                   key={p.id}
                   className={`text-xs px-2.5 py-1 rounded-lg flex items-center gap-1.5 border ${
-                    isOffline
+                    hasLeft || isOffline
                       ? 'bg-slate-950/60 border-slate-800/60 text-slate-500 opacity-60'
                       : p.hasVoted
                       ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
@@ -240,8 +278,9 @@ export default function Voting() {
                 >
                   <span>{p.avatar}</span>
                   <span className="truncate max-w-[140px] sm:max-w-[160px]">{p.name}</span>
+                  {hasLeft && <span className="text-[10px] text-slate-500">(Left)</span>}
                   {isOffline && <span className="text-[10px] text-slate-500">(Offline)</span>}
-                  {p.hasVoted && <CheckCircle className="w-3 h-3 text-emerald-400" />}
+                  {!hasLeft && p.hasVoted && <CheckCircle className="w-3 h-3 text-emerald-400" />}
                 </div>
               );
             })}
@@ -281,6 +320,20 @@ export default function Voting() {
                 ? `Confirm Vote for ${selectedIds.length} Suspect${selectedIds.length > 1 ? 's' : ''}`
                 : `Select ${requiredVotes - selectedIds.length} More Suspect${requiredVotes - selectedIds.length > 1 ? 's' : ''}`}
             </span>
+          </button>
+        )}
+        {gameState?.isHost && totalPlayers > 0 && votedCount < totalPlayers && (
+          <button
+            type="button"
+            disabled={!isConnected || isSubmitting}
+            onClick={handleForceAdvance}
+            className={`mt-2 w-full py-1.5 rounded-xl text-[11px] font-bold border transition disabled:opacity-40 disabled:cursor-not-allowed ${
+              confirmForceAdvance
+                ? 'bg-amber-500 text-slate-950 border-amber-400'
+                : 'bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-amber-300 border-slate-800'
+            }`}
+          >
+            {confirmForceAdvance ? 'Tap Again to Force Advance' : 'Host: Skip Waiting (Force Advance)'}
           </button>
         )}
       </div>

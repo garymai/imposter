@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useSocket } from '../context/SocketContext';
 import { Sparkles, Send, AlertTriangle, AlertCircle } from 'lucide-react';
 
@@ -6,6 +6,8 @@ export default function ImposterGuess() {
   const { gameState, submitImposterGuess, skipImposterGuess, isConnected, error } = useSocket();
   const [customGuess, setCustomGuess] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [confirmSkipGuess, setConfirmSkipGuess] = useState(false);
+  const skipTimerRef = useRef(null);
 
   const isImposter = gameState?.roleInfo?.role === 'imposter';
   const guessOptions = gameState?.guessOptions || [];
@@ -15,8 +17,19 @@ export default function ImposterGuess() {
   useEffect(() => {
     if (!isConnected || error) {
       setIsSubmitting(false);
+      setConfirmSkipGuess(false);
+      if (skipTimerRef.current) {
+        clearTimeout(skipTimerRef.current);
+        skipTimerRef.current = null;
+      }
     }
   }, [isConnected, error]);
+
+  useEffect(() => {
+    return () => {
+      if (skipTimerRef.current) clearTimeout(skipTimerRef.current);
+    };
+  }, []);
 
   const handleSelectOption = (word) => {
     if (!isConnected || isSubmitting) return;
@@ -37,6 +50,20 @@ export default function ImposterGuess() {
 
   const handleSkipGuess = () => {
     if (!isConnected || isSubmitting) return;
+    if (!confirmSkipGuess) {
+      setConfirmSkipGuess(true);
+      if (skipTimerRef.current) clearTimeout(skipTimerRef.current);
+      skipTimerRef.current = setTimeout(() => {
+        setConfirmSkipGuess(false);
+        skipTimerRef.current = null;
+      }, 3000);
+      return;
+    }
+    if (skipTimerRef.current) {
+      clearTimeout(skipTimerRef.current);
+      skipTimerRef.current = null;
+    }
+    setConfirmSkipGuess(false);
     setIsSubmitting(true);
     skipImposterGuess(() => {
       setIsSubmitting(false);
@@ -77,16 +104,28 @@ export default function ImposterGuess() {
           </span>
         </div>
 
-        {gameState?.isHost && gameState?.imposterDisconnected && (
+        {gameState?.isHost && (
           <button
             type="button"
             disabled={!isConnected || isSubmitting}
             onClick={handleSkipGuess}
-            className="mt-4 px-5 py-3 rounded-2xl font-bold text-sm bg-rose-500 hover:bg-rose-600 disabled:bg-slate-800 disabled:text-slate-500 text-white shadow-lg shadow-rose-500/25 transition"
+            className={`mt-4 px-5 py-2.5 rounded-2xl font-bold text-xs sm:text-sm border transition disabled:opacity-40 disabled:cursor-not-allowed ${
+              confirmSkipGuess
+                ? 'bg-rose-500 text-white border-rose-400 shadow-lg shadow-rose-500/25'
+                : gameState?.imposterDisconnected
+                ? 'bg-rose-500/90 hover:bg-rose-500 text-white border-rose-400 shadow-lg shadow-rose-500/20'
+                : 'bg-slate-900 hover:bg-slate-800 text-slate-300 border-slate-700'
+            }`}
           >
-            {isMultiImposter
-              ? "Skip Disconnected Imposters' Guess"
-              : "Skip Disconnected Imposter's Guess"}
+            {confirmSkipGuess
+              ? 'Tap Again to Confirm Skip'
+              : gameState?.imposterDisconnected
+              ? isMultiImposter
+                ? "Skip Disconnected Imposters' Guess"
+                : "Skip Disconnected Imposter's Guess"
+              : isMultiImposter
+              ? "Host: Skip Imposters' Guess (AFK)"
+              : "Host: Skip Imposter's Guess (AFK)"}
           </button>
         )}
 

@@ -1,17 +1,19 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useSocket } from '../context/SocketContext';
 import { Eye, EyeOff, ShieldCheck, Skull, CheckCircle2, Lock, AlertCircle } from 'lucide-react';
 
 export default function RoleCard() {
-  const { gameState, playerReady, isConnected, error } = useSocket();
+  const { gameState, playerReady, forceAdvance, isConnected, error } = useSocket();
   const [isRevealed, setIsRevealed] = useState(false);
   const [isPending, setIsPending] = useState(false);
+  const [confirmForceAdvance, setConfirmForceAdvance] = useState(false);
+  const forceTimerRef = useRef(null);
 
   const roleInfo = gameState?.roleInfo;
   const isImposter = roleInfo?.role === 'imposter';
   const imposterCount = gameState?.settings?.imposterCount || 1;
   const players = gameState?.players || [];
-  const connectedPlayers = players.filter((p) => p.isConnected !== false);
+  const connectedPlayers = players.filter((p) => p.isConnected !== false && !p.hasLeft);
   const myPlayer = players.find((p) => p.id === gameState?.myPlayerId);
   const hasConfirmed = Boolean(myPlayer?.ready);
   const readyCount = connectedPlayers.filter((p) => p.ready).length;
@@ -21,12 +23,47 @@ export default function RoleCard() {
     if (hasConfirmed || !isConnected || error) {
       setIsPending(false);
     }
+    if (!isConnected || error) {
+      setConfirmForceAdvance(false);
+      if (forceTimerRef.current) {
+        clearTimeout(forceTimerRef.current);
+        forceTimerRef.current = null;
+      }
+    }
   }, [hasConfirmed, isConnected, error]);
+
+  useEffect(() => {
+    return () => {
+      if (forceTimerRef.current) clearTimeout(forceTimerRef.current);
+    };
+  }, []);
 
   const handleConfirmReady = () => {
     if (!isConnected || hasConfirmed || isPending) return;
     setIsPending(true);
     playerReady(() => {
+      setIsPending(false);
+    });
+  };
+
+  const handleForceAdvance = () => {
+    if (!isConnected || isPending) return;
+    if (!confirmForceAdvance) {
+      setConfirmForceAdvance(true);
+      if (forceTimerRef.current) clearTimeout(forceTimerRef.current);
+      forceTimerRef.current = setTimeout(() => {
+        setConfirmForceAdvance(false);
+        forceTimerRef.current = null;
+      }, 3000);
+      return;
+    }
+    if (forceTimerRef.current) {
+      clearTimeout(forceTimerRef.current);
+      forceTimerRef.current = null;
+    }
+    setConfirmForceAdvance(false);
+    setIsPending(true);
+    forceAdvance(() => {
       setIsPending(false);
     });
   };
@@ -224,9 +261,25 @@ export default function RoleCard() {
           )}
         </button>
 
-        <div className="text-center text-[11px] text-slate-400">
-          Ready: <strong className="text-slate-200">{readyCount}</strong> / {totalPlayers}{' '}
-          {totalPlayers === 1 ? 'player' : 'players'}
+        <div className="flex items-center justify-center gap-2 text-[11px] text-slate-400">
+          <span>
+            Ready: <strong className="text-slate-200">{readyCount}</strong> / {totalPlayers}{' '}
+            {totalPlayers === 1 ? 'player' : 'players'}
+          </span>
+          {gameState?.isHost && totalPlayers > 0 && readyCount < totalPlayers && (
+            <button
+              type="button"
+              disabled={!isConnected || isPending}
+              onClick={handleForceAdvance}
+              className={`px-2 py-0.5 rounded-lg text-[10px] font-bold border transition disabled:opacity-40 disabled:cursor-not-allowed ${
+                confirmForceAdvance
+                  ? 'bg-amber-500 text-slate-950 border-amber-400'
+                  : 'bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-amber-300 border-slate-800'
+              }`}
+            >
+              {confirmForceAdvance ? 'Tap Again to Skip Wait' : 'Force Advance'}
+            </button>
+          )}
         </div>
       </div>
     </div>

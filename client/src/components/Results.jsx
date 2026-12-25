@@ -138,13 +138,14 @@ export default function Results() {
               const isAccused = voteResults?.accusedIds?.includes(player.id);
               const isTied = voteResults?.tied && voteResults?.tiedIds?.includes(player.id);
 
-              const isOffline = player.isConnected === false;
+              const hasLeft = Boolean(player.hasLeft);
+              const isOffline = !hasLeft && player.isConnected === false;
 
               return (
                 <div
                   key={player.id}
                   className={`p-3.5 rounded-2xl border flex flex-col gap-2 transition ${
-                    isOffline ? 'opacity-70 ' : ''
+                    hasLeft || isOffline ? 'opacity-70 ' : ''
                   }${
                     isImp
                       ? 'bg-rose-950/20 border-rose-500/40'
@@ -164,11 +165,15 @@ export default function Results() {
                               You
                             </span>
                           )}
-                          {isOffline && (
+                          {hasLeft ? (
+                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 flex-shrink-0">
+                              Left
+                            </span>
+                          ) : isOffline ? (
                             <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 flex-shrink-0">
                               Offline
                             </span>
-                          )}
+                          ) : null}
                         </div>
                         <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 mt-0.5">
                           {isImp ? (

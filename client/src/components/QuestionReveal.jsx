@@ -99,13 +99,14 @@ export default function QuestionReveal() {
             {answers.map((item) => {
               const isMe = item.playerId === myPlayerId;
               const playerObj = gameState?.players?.find((p) => p.id === item.playerId);
-              const isOffline = playerObj?.isConnected === false;
+              const hasLeft = Boolean(playerObj?.hasLeft);
+              const isOffline = !hasLeft && playerObj?.isConnected === false;
 
               return (
                 <div
                   key={item.playerId}
                   className={`p-4 rounded-2xl border transition-all ${
-                    isOffline
+                    hasLeft || isOffline
                       ? 'bg-slate-950/60 border-slate-800/60 opacity-75'
                       : isMe
                       ? 'bg-indigo-950/20 border-indigo-500/40 shadow-sm'
@@ -121,11 +122,15 @@ export default function QuestionReveal() {
                           You
                         </span>
                       )}
-                      {isOffline && (
+                      {hasLeft ? (
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 flex-shrink-0">
+                          Left
+                        </span>
+                      ) : isOffline ? (
                         <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 flex-shrink-0">
                           Offline
                         </span>
-                      )}
+                      ) : null}
                     </div>
                   </div>
 
@@ -134,7 +139,7 @@ export default function QuestionReveal() {
                       `"${item.answer}"`
                     ) : (
                       <span className="italic text-slate-500 text-sm font-medium">
-                        Offline — no answer submitted
+                        {hasLeft ? 'Left — no answer submitted' : 'Offline — no answer submitted'}
                       </span>
                     )}
                   </div>

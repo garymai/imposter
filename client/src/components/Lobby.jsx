@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useSocket } from '../context/SocketContext';
-import { Crown, Users, Play, Settings2, QrCode, Copy, Check, Sparkles, AlertCircle, LogOut, PenTool } from 'lucide-react';
+import { Crown, Users, Play, Settings2, QrCode, Copy, Check, Sparkles, AlertCircle, LogOut, PenTool, UserX } from 'lucide-react';
 import QRCodeModal from './QRCodeModal';
 import CustomQuestionModal from './CustomQuestionModal';
 import { copyToClipboard } from '../utils/clipboard';
@@ -15,6 +15,7 @@ export default function Lobby() {
     joinRoom,
     updateSettings,
     startGame,
+    kickPlayer,
     leaveRoom,
     error,
     setError
@@ -29,7 +30,9 @@ export default function Lobby() {
   const [copyStatus, setCopyStatus] = useState('idle'); // 'idle' | 'copied' | 'failed'
   const [showCustomModal, setShowCustomModal] = useState(false);
   const [isStarting, setIsStarting] = useState(false);
+  const [confirmKickId, setConfirmKickId] = useState(null);
   const copyTimerRef = useRef(null);
+  const kickTimerRef = useRef(null);
 
   // Check URL query parameters for ?room=ABCD
   useEffect(() => {
@@ -58,6 +61,9 @@ export default function Lobby() {
       if (copyTimerRef.current) {
         clearTimeout(copyTimerRef.current);
       }
+      if (kickTimerRef.current) {
+        clearTimeout(kickTimerRef.current);
+      }
     };
   }, []);
 
@@ -65,11 +71,26 @@ export default function Lobby() {
     setShowQR(false);
     setShowCustomModal(false);
     setCopyStatus('idle');
+    setConfirmKickId(null);
     if (copyTimerRef.current) {
       clearTimeout(copyTimerRef.current);
       copyTimerRef.current = null;
     }
+    if (kickTimerRef.current) {
+      clearTimeout(kickTimerRef.current);
+      kickTimerRef.current = null;
+    }
   }, [gameState?.code]);
+
+  useEffect(() => {
+    if (!isConnected) {
+      setConfirmKickId(null);
+      if (kickTimerRef.current) {
+        clearTimeout(kickTimerRef.current);
+        kickTimerRef.current = null;
+      }
+    }
+  }, [isConnected]);
 
   useEffect(() => {
     if (gameState?.settings?.gameMode !== 'questions') {
@@ -140,6 +161,25 @@ export default function Lobby() {
     startGame(() => {
       setIsStarting(false);
     });
+  };
+
+  const handleKickClick = (targetId) => {
+    if (!isConnected) return;
+    if (confirmKickId === targetId) {
+      if (kickTimerRef.current) {
+        clearTimeout(kickTimerRef.current);
+        kickTimerRef.current = null;
+      }
+      setConfirmKickId(null);
+      kickPlayer(targetId);
+      return;
+    }
+    setConfirmKickId(targetId);
+    if (kickTimerRef.current) clearTimeout(kickTimerRef.current);
+    kickTimerRef.current = setTimeout(() => {
+      setConfirmKickId(null);
+      kickTimerRef.current = null;
+    }, 3000);
   };
 
   // If not inside a room, show Join/Create screens
@@ -601,13 +641,32 @@ export default function Lobby() {
                     )}
                   </div>
                   <span className="text-xs text-slate-400 block">
-                    {player.isConnected === false
+                    {player.hasLeft
+                      ? 'Left'
+                      : player.isConnected === false
                       ? 'Offline'
                       : player.id === gameState.myPlayerId
                       ? '(You)'
                       : 'Ready'}
                   </span>
                 </div>
+                {isHost && player.id !== gameState.myPlayerId && !player.hasLeft && (
+                  <button
+                    type="button"
+                    disabled={!isConnected}
+                    onClick={() => handleKickClick(player.id)}
+                    title={confirmKickId === player.id ? 'Tap again to kick' : `Kick ${player.name}`}
+                    aria-label={confirmKickId === player.id ? `Confirm kick ${player.name}` : `Kick ${player.name}`}
+                    className={`p-1.5 rounded-lg border text-[11px] font-bold flex items-center gap-1 flex-shrink-0 transition disabled:opacity-40 disabled:cursor-not-allowed ${
+                      confirmKickId === player.id
+                        ? 'bg-rose-500 text-white border-rose-400 px-2'
+                        : 'bg-slate-950/60 hover:bg-rose-500/15 text-slate-500 hover:text-rose-400 border-slate-800 hover:border-rose-500/30'
+                    }`}
+                  >
+                    <UserX className="w-3.5 h-3.5 flex-shrink-0" />
+                    {confirmKickId === player.id && <span>Kick?</span>}
+                  </button>
+                )}
               </div>
             ))}
           </div>

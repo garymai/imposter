@@ -58,6 +58,7 @@ export const SocketProvider = ({ children }) => {
   const rejoinAttemptRef = useRef(0);
   const attemptAutoRejoinRef = useRef(null);
   const socketRef = useRef(null);
+  const wasKickedRef = useRef(false);
   const errorSeqRef = useRef(0);
   const gameStateRef = useRef(null);
   gameStateRef.current = gameState;
@@ -261,6 +262,21 @@ export const SocketProvider = ({ children }) => {
       }
     });
 
+    s.on('kicked', (payload) => {
+      console.log('🚫 Removed from room:', payload);
+      wasKickedRef.current = true;
+      joinSeqRef.current += 1;
+      pendingRoomCodeRef.current = null;
+      pendingActionRef.current = null;
+      isBoundRef.current = false;
+      inFlightAutoRejoinRef.current = false;
+      clearRejoinTimer();
+      setRejoinStatus('idle');
+      clearSession();
+      updateGameState(null);
+      reportError(payload?.reason || 'You were removed from the room by the host.');
+    });
+
     s.on('disconnect', (reason) => {
       console.log('❌ Disconnected from game server:', reason);
       pendingRoomCodeRef.current = null;
@@ -271,6 +287,11 @@ export const SocketProvider = ({ children }) => {
       setRejoinStatus('idle');
       setIsConnected(false);
       if (reason === 'io server disconnect') {
+        if (wasKickedRef.current) {
+          wasKickedRef.current = false;
+          s.connect();
+          return;
+        }
         joinSeqRef.current += 1;
         clearSession();
         updateGameState(null);
@@ -612,6 +633,26 @@ export const SocketProvider = ({ children }) => {
     });
   }, [socket, emitWithAck, reportError, reportErrorIfSamePhase]);
 
+  const kickPlayer = useCallback((targetPlayerId, callback) => {
+    const sentCode = gameStateRef.current?.code;
+    const sentPhase = gameStateRef.current?.phase;
+    reportError(null);
+    emitWithAck(socket, 'kick_player', { targetPlayerId }, (res) => {
+      if (res?.error) reportErrorIfSamePhase(res.error, sentCode, sentPhase);
+      if (typeof callback === 'function') callback(res);
+    });
+  }, [socket, emitWithAck, reportError, reportErrorIfSamePhase]);
+
+  const forceAdvance = useCallback((callback) => {
+    const sentCode = gameStateRef.current?.code;
+    const sentPhase = gameStateRef.current?.phase;
+    reportError(null);
+    emitWithAck(socket, 'force_advance', {}, (res) => {
+      if (res?.error) reportErrorIfSamePhase(res.error, sentCode, sentPhase);
+      if (typeof callback === 'function') callback(res);
+    });
+  }, [socket, emitWithAck, reportError, reportErrorIfSamePhase]);
+
   const playAgain = useCallback((callback) => {
     const sentCode = gameStateRef.current?.code;
     const sentPhase = gameStateRef.current?.phase;
@@ -665,6 +706,8 @@ export const SocketProvider = ({ children }) => {
         submitVote,
         submitImposterGuess,
         skipImposterGuess,
+        kickPlayer,
+        forceAdvance,
         playAgain,
         leaveRoom
       }}

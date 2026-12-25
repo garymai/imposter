@@ -1,18 +1,20 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useSocket } from '../context/SocketContext';
 import { Send, CheckCircle2, Eye, EyeOff, Lock, Users, AlertCircle } from 'lucide-react';
 
 export default function QuestionAnswering() {
-  const { gameState, submitAnswer, isConnected, error } = useSocket();
+  const { gameState, submitAnswer, forceAdvance, isConnected, error } = useSocket();
   const [answerInput, setAnswerInput] = useState('');
   const [isRevealed, setIsRevealed] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [confirmForceAdvance, setConfirmForceAdvance] = useState(false);
+  const forceTimerRef = useRef(null);
 
   const roleInfo = gameState?.roleInfo;
   const question = roleInfo?.question;
   const category = roleInfo?.category;
   const players = gameState?.players || [];
-  const connectedPlayers = players.filter((p) => p.isConnected !== false);
+  const connectedPlayers = players.filter((p) => p.isConnected !== false && !p.hasLeft);
   const myPlayer = players.find((p) => p.id === gameState?.myPlayerId);
   const hasSubmitted = Boolean(myPlayer?.hasAnswered);
   const submittedAnswer = roleInfo?.myAnswer || answerInput.trim();
@@ -23,13 +25,48 @@ export default function QuestionAnswering() {
     if (hasSubmitted || !isConnected || error) {
       setIsSubmitting(false);
     }
+    if (!isConnected || error) {
+      setConfirmForceAdvance(false);
+      if (forceTimerRef.current) {
+        clearTimeout(forceTimerRef.current);
+        forceTimerRef.current = null;
+      }
+    }
   }, [hasSubmitted, isConnected, error]);
+
+  useEffect(() => {
+    return () => {
+      if (forceTimerRef.current) clearTimeout(forceTimerRef.current);
+    };
+  }, []);
 
   const handleSubmit = (e) => {
     e.preventDefault();
     if (!isConnected || !answerInput.trim() || isSubmitting || hasSubmitted) return;
     setIsSubmitting(true);
     submitAnswer(answerInput.trim(), () => {
+      setIsSubmitting(false);
+    });
+  };
+
+  const handleForceAdvance = () => {
+    if (!isConnected || isSubmitting) return;
+    if (!confirmForceAdvance) {
+      setConfirmForceAdvance(true);
+      if (forceTimerRef.current) clearTimeout(forceTimerRef.current);
+      forceTimerRef.current = setTimeout(() => {
+        setConfirmForceAdvance(false);
+        forceTimerRef.current = null;
+      }, 3000);
+      return;
+    }
+    if (forceTimerRef.current) {
+      clearTimeout(forceTimerRef.current);
+      forceTimerRef.current = null;
+    }
+    setConfirmForceAdvance(false);
+    setIsSubmitting(true);
+    forceAdvance(() => {
       setIsSubmitting(false);
     });
   };
@@ -189,12 +226,13 @@ export default function QuestionAnswering() {
 
           <div className="flex flex-wrap gap-1.5">
             {players.map((p) => {
-              const isOffline = p.isConnected === false;
+              const hasLeft = Boolean(p.hasLeft);
+              const isOffline = !hasLeft && p.isConnected === false;
               return (
                 <div
                   key={p.id}
                   className={`text-xs px-2 py-1 rounded-lg flex items-center gap-1 border transition ${
-                    isOffline
+                    hasLeft || isOffline
                       ? 'bg-slate-950/60 border-slate-800/60 text-slate-500 opacity-60'
                       : p.hasAnswered
                       ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
@@ -203,12 +241,27 @@ export default function QuestionAnswering() {
                 >
                   <span>{p.avatar}</span>
                   <span className="truncate max-w-[140px] sm:max-w-[160px]">{p.name}</span>
+                  {hasLeft && <span className="text-[10px] text-slate-500">(Left)</span>}
                   {isOffline && <span className="text-[10px] text-slate-500">(Offline)</span>}
-                  {p.hasAnswered && <CheckCircle2 className="w-3 h-3 text-emerald-400" />}
+                  {!hasLeft && p.hasAnswered && <CheckCircle2 className="w-3 h-3 text-emerald-400" />}
                 </div>
               );
             })}
           </div>
+          {gameState?.isHost && totalPlayers > 0 && answeredCount < totalPlayers && (
+            <button
+              type="button"
+              disabled={!isConnected || isSubmitting}
+              onClick={handleForceAdvance}
+              className={`mt-2.5 w-full py-1.5 rounded-xl text-[11px] font-bold border transition disabled:opacity-40 disabled:cursor-not-allowed ${
+                confirmForceAdvance
+                  ? 'bg-amber-500 text-slate-950 border-amber-400'
+                  : 'bg-slate-950/60 hover:bg-slate-800 text-slate-400 hover:text-amber-300 border-slate-800'
+              }`}
+            >
+              {confirmForceAdvance ? 'Tap Again to Force Advance' : 'Host: Skip Waiting (Force Advance)'}
+            </button>
+          )}
         </div>
       </div>
 
