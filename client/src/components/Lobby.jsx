@@ -6,6 +6,7 @@ import CustomQuestionModal from './CustomQuestionModal';
 import { copyToClipboard } from '../utils/clipboard';
 
 const AVATARS = ['🦊', '🐱', '🐶', '🦁', '🐼', '🐨', '🦄', '🐸', '🐵', '🐙', '🦉', '🐯'];
+const MIN_PLAYERS_BY_IMPOSTERS = { 1: 3, 2: 5, 3: 9, 4: 12 };
 const AVATAR_LABELS = {
   '🦊': 'Fox',
   '🐱': 'Cat',
@@ -375,7 +376,7 @@ export default function Lobby() {
 
   // Inside Room Lobby
   const isHost = gameState.isHost;
-  const minPlayers = gameState.settings.imposterCount === 2 ? 5 : 3;
+  const minPlayers = MIN_PLAYERS_BY_IMPOSTERS[gameState.settings.imposterCount] || 3;
   const connectedPlayers = gameState.players.filter((p) => p.isConnected !== false);
   const offlineCount = gameState.players.length - connectedPlayers.length;
   const canStart = connectedPlayers.length >= minPlayers;
@@ -510,42 +511,33 @@ export default function Lobby() {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1 border-t border-slate-800/80">
-              {/* Number of Imposters (1 or 2) */}
+              {/* Number of Imposters (1 to 4) */}
               <div>
                 <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">
                   Imposters
                 </label>
-                <div role="group" aria-label="Number of imposters" className="grid grid-cols-2 gap-2 bg-slate-950 p-1.5 rounded-2xl border border-slate-800">
-                  <button
-                    type="button"
-                    aria-pressed={gameState.settings.imposterCount === 1}
-                    disabled={!isConnected}
-                    onClick={() => updateSettings({ imposterCount: 1 })}
-                    className={`py-2 rounded-xl font-bold text-sm transition disabled:opacity-50 disabled:cursor-not-allowed ${
-                      gameState.settings.imposterCount === 1
-                        ? gameState.settings.gameMode === 'questions' ? 'bg-indigo-600 text-white shadow-md' : 'bg-rose-600 text-white shadow-md'
-                        : 'text-slate-300 hover:text-white'
-                    }`}
-                  >
-                    1 Imposter
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={gameState.settings.imposterCount === 2}
-                    disabled={!isConnected}
-                    onClick={() => updateSettings({ imposterCount: 2 })}
-                    className={`py-2 rounded-xl font-bold text-sm transition disabled:opacity-50 disabled:cursor-not-allowed ${
-                      gameState.settings.imposterCount === 2
-                        ? gameState.settings.gameMode === 'questions' ? 'bg-indigo-600 text-white shadow-md' : 'bg-rose-600 text-white shadow-md'
-                        : 'text-slate-300 hover:text-white'
-                    }`}
-                  >
-                    2 Imposters
-                  </button>
+                <div role="group" aria-label="Number of imposters" className="grid grid-cols-4 gap-1.5 bg-slate-950 p-1.5 rounded-2xl border border-slate-800">
+                  {[1, 2, 3, 4].map((count) => (
+                    <button
+                      key={count}
+                      type="button"
+                      aria-label={`${count} imposter${count > 1 ? 's' : ''}`}
+                      aria-pressed={gameState.settings.imposterCount === count}
+                      disabled={!isConnected}
+                      onClick={() => updateSettings({ imposterCount: count })}
+                      className={`min-h-[40px] py-2 rounded-xl font-bold text-sm transition disabled:opacity-50 disabled:cursor-not-allowed ${
+                        gameState.settings.imposterCount === count
+                          ? gameState.settings.gameMode === 'questions' ? 'bg-indigo-600 text-white shadow-md' : 'bg-rose-600 text-white shadow-md'
+                          : 'text-slate-300 hover:text-white'
+                      }`}
+                    >
+                      {count}
+                    </button>
+                  ))}
                 </div>
-                {gameState.settings.imposterCount === 2 && (
+                {gameState.settings.imposterCount > 1 && (
                   <p className="text-xs text-amber-400/90 mt-1.5 flex items-center gap-1 font-medium">
-                    <span>⚠️ Requires at least 5 players</span>
+                    <span>⚠️ Requires at least {minPlayers} players</span>
                   </p>
                 )}
               </div>

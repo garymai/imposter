@@ -126,7 +126,7 @@ export default function Voting() {
       return;
     }
 
-    // 2 votes mode: use functional updater so rapid/same-tick taps never drop selections
+    // Multi-vote mode: use functional updater so rapid/same-tick taps never drop selections
     setSelectedIds((prev) => {
       if (prev.includes(targetId)) {
         return prev.filter((id) => id !== targetId);
@@ -134,7 +134,7 @@ export default function Voting() {
       if (prev.length < requiredVotes) {
         return [...prev, targetId];
       }
-      // If already selected 2, replace the oldest selection
+      // If already selected requiredVotes, replace the oldest selection
       return [...prev.slice(1), targetId];
     });
   };
@@ -181,7 +181,7 @@ export default function Voting() {
               <span>Select <strong>1 player</strong> you suspect is the Imposter.</span>
             ) : (
               <span>
-                There are <strong>2 Imposters</strong>! Select <strong>2 suspects</strong>.
+                There are <strong>{requiredVotes} Imposters</strong>! Select <strong>{requiredVotes} suspects</strong>.
               </span>
             )}
           </p>

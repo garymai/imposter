@@ -61,7 +61,7 @@ export default function QuestionReveal() {
           <div className="mt-3 p-2.5 bg-slate-950/80 border border-slate-800 rounded-xl text-xs text-slate-300 flex items-center justify-center gap-2">
             <AlertTriangle className="w-4 h-4 text-amber-400 flex-shrink-0" />
             <span>
-              {imposterCount === 2 ? 'Two players' : 'One player'} answered a{' '}
+              {imposterCount > 1 ? `${imposterCount} players` : 'One player'} answered a{' '}
               <strong>completely different secret question</strong>!
             </span>
           </div>
@@ -73,14 +73,15 @@ export default function QuestionReveal() {
             <div className="p-3.5 rounded-2xl bg-rose-500/15 border border-rose-500/40 text-left">
               <div className="flex items-center gap-2 text-rose-400 font-bold text-xs uppercase tracking-wide mb-1">
                 <Skull className="w-4 h-4" />
-                <span>{imposterCount === 2 ? 'You are an Imposter!' : 'You are the Imposter!'}</span>
+                <span>{imposterCount > 1 ? 'You are an Imposter!' : 'You are the Imposter!'}</span>
               </div>
               <p className="text-xs text-slate-300 break-words">
                 Your question was: <strong className="text-white">"{roleInfo?.myQuestion}"</strong>.
               </p>
               {roleInfo?.fellowImposters?.length > 0 && (
                 <p className="text-xs text-amber-300 mt-1">
-                  🤝 Fellow Imposter: <strong>{roleInfo.fellowImposters.join(', ')}</strong>
+                  🤝 Fellow {roleInfo.fellowImposters.length > 1 ? 'Imposters' : 'Imposter'}:{' '}
+                  <strong>{roleInfo.fellowImposters.join(', ')}</strong>
                 </p>
               )}
               <p className="text-[11px] text-rose-300/90 mt-1 font-medium">

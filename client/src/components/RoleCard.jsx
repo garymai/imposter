@@ -133,7 +133,7 @@ export default function RoleCard() {
                   {isImposter ? (
                     <>
                       <Skull className="w-4 h-4 text-rose-400" />
-                      <span>{imposterCount === 2 ? 'You are an Imposter' : 'You are the Imposter'}</span>
+                      <span>{imposterCount > 1 ? 'You are an Imposter' : 'You are the Imposter'}</span>
                     </>
                   ) : (
                     <>
@@ -179,7 +179,8 @@ export default function RoleCard() {
                     You don't know the word! Listen carefully to earlier clues, stay calm, and give a related hint.
                     {roleInfo?.fellowImposters?.length > 0 && (
                       <div className="mt-1.5 pt-1.5 border-t border-slate-800 text-amber-300">
-                        🤝 Fellow Imposter: <strong>{roleInfo.fellowImposters.join(', ')}</strong>
+                        🤝 Fellow {roleInfo.fellowImposters.length > 1 ? 'Imposters' : 'Imposter'}:{' '}
+                        <strong>{roleInfo.fellowImposters.join(', ')}</strong>
                       </div>
                     )}
                   </div>
@@ -187,7 +188,7 @@ export default function RoleCard() {
                   <div>
                     <strong className="text-emerald-400 block mb-0.5">Innocent Strategy:</strong>
                     Give a subtle clue to prove you know the word without making it obvious to{' '}
-                    {imposterCount === 2 ? 'the Imposters' : 'the Imposter'}!
+                    {imposterCount > 1 ? 'the Imposters' : 'the Imposter'}!
                   </div>
                 )}
               </div>

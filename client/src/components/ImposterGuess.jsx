@@ -95,7 +95,7 @@ export default function ImposterGuess() {
         </h2>
         <p className="text-slate-400 text-sm max-w-sm mb-6">
           {isMultiImposter
-            ? 'The Innocents correctly identified both Imposters. However, they get one shared last-chance attempt to guess the secret word and steal the victory!'
+            ? 'The Innocents correctly identified all Imposters. However, they get one shared last-chance attempt to guess the secret word and steal the victory!'
             : 'The Innocents correctly identified the Imposter. However, the Imposter gets one last-chance attempt to guess the secret word and steal the victory!'}
         </p>
 
@@ -167,7 +167,7 @@ export default function ImposterGuess() {
 
           {isMultiImposter && (
             <div className="mt-3 p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-semibold">
-              🤝 Both imposters share ONE guess — coordinate before tapping!
+              🤝 All imposters share ONE guess — coordinate before tapping!
             </div>
           )}
 
