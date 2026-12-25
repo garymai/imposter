@@ -1410,10 +1410,10 @@ class RoomManager {
     }
 
     const activePlayers = room.players.filter(p => !p.hasLeft);
-    const activeImposterCount = activePlayers.filter(p => room.imposterIds.includes(p.id)).length;
+    // Keep requiredVotes tied to settings.imposterCount so Voting.jsx stays in sync and departing imposters never leak their role
     const requiredVotes = Math.max(
       1,
-      Math.min(activeImposterCount || room.settings.imposterCount, Math.max(1, activePlayers.length - 1))
+      Math.min(room.settings.imposterCount, Math.max(1, activePlayers.length - 1))
     );
     // Validate array length before reading/mapping elements
     if (targetIds.length !== requiredVotes) {
@@ -1488,7 +1488,10 @@ class RoomManager {
       .map(([id, count]) => ({ id, count }))
       .sort((a, b) => b.count - a.count);
 
-    const requiredAccusedCount = Math.max(1, activeImposterIds.length || room.settings.imposterCount);
+    const requiredAccusedCount = Math.max(
+      1,
+      Math.min(room.settings.imposterCount, activePlayers.length)
+    );
     let accusedIds = [];
     let tied = false;
     let tiedIds = [];

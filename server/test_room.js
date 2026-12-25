@@ -1128,6 +1128,29 @@ const ngvVoter = noGhostVoteRoom.players.find(p => p.isConnected && !p.hasLeft);
 const ghostVoteRes = roomManager.submitVote(noGhostVoteRoom.code, ngvVoter.id, [ngvImpOldId]);
 assert.ok(ghostVoteRes.error, 'Voting for explicitly-left player via old idAlias must be rejected');
 
+// Regression: 5p 2-imposter game where 1 imposter leaves still requires 2-target ballots (no soft-lock / role leak)
+const ngvRemainingActive = noGhostVoteRoom.players.filter(p => !p.hasLeft);
+const ngvRemainingImp = noGhostVoteRoom.imposterIds.find(id =>
+  ngvRemainingActive.some(p => p.id === id)
+);
+const ngvInnocents = ngvRemainingActive.filter(p => p.id !== ngvRemainingImp).map(p => p.id);
+const oneTargetRes = roomManager.submitVote(noGhostVoteRoom.code, ngvInnocents[0], [ngvRemainingImp]);
+assert.ok(oneTargetRes.error, 'Must still require 2 suspects in 2-imposter mode after 1 imposter leaves');
+assert.match(oneTargetRes.error, /2 suspect/);
+ngvInnocents.forEach((innId, idx) => {
+  const secondTarget = ngvInnocents[(idx + 1) % ngvInnocents.length];
+  const twoTargetRes = roomManager.submitVote(noGhostVoteRoom.code, innId, [ngvRemainingImp, secondTarget]);
+  assert.ifError(twoTargetRes.error);
+});
+const impVoteRes = roomManager.submitVote(noGhostVoteRoom.code, ngvRemainingImp, [ngvInnocents[0], ngvInnocents[1]]);
+assert.ifError(impVoteRes.error);
+assert.strictEqual(
+  noGhostVoteRoom.phase,
+  'imposter_guess',
+  'Catching the remaining active imposter in top 2 accused resolves cleanly to imposter_guess'
+);
+assert.strictEqual(noGhostVoteRoom.voteResults.allImpostersCaught, true);
+
 // All innocents leaving immediately auto-resolves with winner: imposters
 const allInnLeaveRoom = roomManager.createRoom('ail_0', 'Ail0', '👑');
 roomManager.joinRoom(allInnLeaveRoom.code, 'ail_1', 'Ail1', '🐶');
