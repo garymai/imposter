@@ -433,7 +433,7 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
               )}
 
               {myQuestions.length === 0 ? (
-                <div className="text-center py-8 text-slate-500 text-sm">
+                <div className="text-center py-8 text-slate-400 text-sm">
                   <Star className="w-8 h-8 mx-auto mb-2 text-slate-700" />
                   <p>
                     {roomCount > 0
@@ -485,7 +485,7 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
           {tab === 'saved' && (
             <div className="space-y-3">
               {savedTemplates.length === 0 ? (
-                <div className="text-center py-8 text-slate-500 text-sm">
+                <div className="text-center py-8 text-slate-400 text-sm">
                   <BookmarkCheck className="w-8 h-8 mx-auto mb-2 text-slate-700" />
                   <p>Questions you submit are automatically saved here so you can reuse them in future games!</p>
                 </div>

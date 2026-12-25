@@ -674,7 +674,7 @@ export default function Lobby() {
             Joined Players ({connectedPlayers.length}
             {offlineCount > 0 ? ` online · ${offlineCount} offline` : ''})
           </h4>
-          <div className="grid grid-cols-1 min-[360px]:grid-cols-2 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 min-[440px]:grid-cols-2 sm:grid-cols-3 gap-3">
             {gameState.players.map((player) => (
               <div
                 key={player.id}
