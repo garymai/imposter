@@ -140,18 +140,128 @@ function shuffleArray(arr) {
 }
 
 const graphemeSegmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
-const INVISIBLE_CHAR_RE = /(?:\p{Cf}|\p{Cc}|[\u034F\u17B4\u17B5\u180E\u2800\u3164\u115F\u1160\uFFA0])/gu;
+const INVISIBLE_CHAR_RE = /(?:\p{Cf}|\p{Cc}|[\u034F\u17B4\u17B5\u180B-\u180F\u2800\u3164\u115F\u1160\uFFA0])/gu;
+const COMBINING_MARK_RE = /\p{M}/u;
+const VARIATION_SELECTOR_RE = /[\uFE00-\uFE0F]/u;
+const EMOJI_VS_BASE_RE = /(?:\p{Extended_Pictographic}|[#*0-9])/u;
+const VISIBLE_CHECK_STRIP_RE = /(?:\s|\p{M}|[\uFE00-\uFE0F\u180B-\u180F]|\p{Cf}|\p{Cc})/gu;
+
+const MAX_COMBINING_MARKS_PER_GRAPHEME = 2;
+const MAX_ZWJ_JOINS_PER_GRAPHEME = 4;
+const MAX_CODE_UNITS_PER_GRAPHEME = 16;
+const DEFAULT_MAX_RAW_CODE_UNITS = 2400;
+
+function sliceSafeCodeUnits(str, maxUnits) {
+  if (str.length <= maxUnits) return str;
+  let end = maxUnits;
+  const prev = str.charCodeAt(end - 1);
+  if (prev >= 0xD800 && prev <= 0xDBFF) {
+    end -= 1;
+  }
+  return str.slice(0, end);
+}
 
 function getGraphemes(str) {
   return Array.from(graphemeSegmenter.segment(str), s => s.segment);
 }
 
+function sanitizeGrapheme(grapheme) {
+  const parts = grapheme.split('\u200D');
+  const keptParts = [];
+  let totalLen = 0;
+  let zwjCount = 0;
+
+  for (let i = 0; i < parts.length; i++) {
+    if (i > 0 && zwjCount >= MAX_ZWJ_JOINS_PER_GRAPHEME) break;
+    const part = parts[i];
+    if (!part) continue;
+
+    let partOut = '';
+    let combiningCount = 0;
+    for (const ch of part) {
+      if (COMBINING_MARK_RE.test(ch)) {
+        if (combiningCount >= MAX_COMBINING_MARKS_PER_GRAPHEME) continue;
+        combiningCount += 1;
+      }
+      if (partOut.length + ch.length > MAX_CODE_UNITS_PER_GRAPHEME) break;
+      partOut += ch;
+    }
+    if (!partOut) continue;
+
+    const addedLen = (keptParts.length > 0 ? 1 : 0) + partOut.length;
+    if (totalLen + addedLen > MAX_CODE_UNITS_PER_GRAPHEME) break;
+
+    if (keptParts.length > 0) zwjCount += 1;
+    keptParts.push(partOut);
+    totalLen += addedLen;
+  }
+
+  return keptParts.join('\u200D');
+}
+
 function cleanString(val, maxLen) {
   if (typeof val !== 'string') return '';
-  // Strip invisible format/control/blank filler chars while temporarily keeping ZWJ (\u200D) for emoji sequences
-  const stripped = val.replace(INVISIBLE_CHAR_RE, ch => (ch === '\u200D' ? '\u200D' : ''));
-  const normalized = stripped
-    .replace(/\s+/g, ' ')
+  // Pre-cap absurd raw input before regexes / Intl.Segmenter to prevent CPU DoS
+  const rawCap =
+    typeof maxLen === 'number'
+      ? Math.max(maxLen * 16, 64)
+      : DEFAULT_MAX_RAW_CODE_UNITS;
+  const preCapped = sliceSafeCodeUnits(val, rawCap);
+
+  // Strip invisible format/control/blank filler chars and Mongolian free variation selectors
+  // while temporarily keeping ZWJ (\u200D) for emoji sequences
+  const stripped = preCapped
+    .replace(INVISIBLE_CHAR_RE, ch => (ch === '\u200D' ? '\u200D' : ''))
+    .replace(/\s+/g, ' ');
+
+  // Strip orphan/leading combining marks and variation selectors in a single pass
+  let filtered = '';
+  let lastChar = '';
+  let hasBase = false;
+  let lastWasVs = false;
+  for (const ch of stripped) {
+    if (ch === ' ') {
+      filtered += ch;
+      lastChar = ch;
+      hasBase = false;
+      lastWasVs = false;
+      continue;
+    }
+    if (ch === '\u200D') {
+      filtered += ch;
+      lastChar = ch;
+      lastWasVs = false;
+      continue;
+    }
+    if (VARIATION_SELECTOR_RE.test(ch)) {
+      const code = ch.codePointAt(0);
+      const isEmojiVs = code === 0xFE0E || code === 0xFE0F;
+      const canAttach =
+        hasBase &&
+        !lastWasVs &&
+        lastChar !== ' ' &&
+        lastChar !== '\u200D' &&
+        (isEmojiVs ? EMOJI_VS_BASE_RE.test(lastChar) : true);
+      if (!canAttach) continue;
+      filtered += ch;
+      lastChar = ch;
+      lastWasVs = true;
+      continue;
+    }
+    if (COMBINING_MARK_RE.test(ch)) {
+      if (!hasBase || lastChar === ' ' || lastChar === '\u200D') continue;
+      filtered += ch;
+      lastChar = ch;
+      lastWasVs = false;
+      continue;
+    }
+    filtered += ch;
+    lastChar = ch;
+    hasBase = true;
+    lastWasVs = false;
+  }
+
+  const normalized = filtered
     .replace(/\u200D+/g, '\u200D')
     .replace(/(^|\s)\u200D+|\u200D+(\s|$)/g, '$1$2')
     .replace(/\u200D/g, (_m, offset, str) => {
@@ -163,12 +273,31 @@ function cleanString(val, maxLen) {
         : '';
     })
     .trim();
-  if (typeof maxLen !== 'number') return normalized;
-  // Truncate by grapheme cluster so flags, skin tones, VS16, and ZWJ emojis are never split
-  const graphemes = getGraphemes(normalized);
-  return graphemes.length > maxLen
-    ? graphemes.slice(0, maxLen).join('').trim()
-    : normalized;
+
+  if (!normalized) return '';
+
+  // Sanitize each grapheme cluster to bound combining marks and ZWJ chains
+  const sanitizedGraphemes = getGraphemes(normalized)
+    .map(sanitizeGrapheme)
+    .filter(Boolean);
+
+  if (sanitizedGraphemes.length === 0) return '';
+
+  let finalGraphemes = sanitizedGraphemes;
+  if (typeof maxLen === 'number') {
+    if (finalGraphemes.length > maxLen) {
+      finalGraphemes = finalGraphemes.slice(0, maxLen);
+    }
+    const maxCodeUnits = Math.max(maxLen * 4, maxLen + 32);
+    let totalUnits = finalGraphemes.reduce((sum, g) => sum + g.length, 0);
+    while (finalGraphemes.length > 0 && totalUnits > maxCodeUnits) {
+      totalUnits -= finalGraphemes.pop().length;
+    }
+  }
+
+  const result = finalGraphemes.join('').trim();
+  if (!result.replace(VISIBLE_CHECK_STRIP_RE, '')) return '';
+  return result;
 }
 
 function normalizeGuess(str) {

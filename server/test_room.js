@@ -1808,6 +1808,76 @@ for (const bAction of ['disconnect', 'explicit']) {
     }).error,
     'Standalone ZWJ and Khmer blank must be rejected'
   );
+
+  // Legitimate complex emojis remain intact while Mongolian FVS / orphan VS / leading combining marks are rejected (R3 BUG-2, BUG-6)
+  roomManager.joinRoom(gRoom.code, 'grph_complex', 'ComplexEmoji', '👨‍👩‍👧‍👦👩🏽‍🔬🏳️‍🌈1️⃣');
+  assert.strictEqual(
+    gRoom.players.find(p => p.id === 'grph_complex').avatar,
+    '👨‍👩‍👧‍👦👩🏽‍🔬🏳️‍🌈1️⃣',
+    'Family, skin-tone scientist, rainbow flag, and keycap emojis must remain intact'
+  );
+
+  const invRoom = roomManager.createRoom('inv_0', '\u180F', '🦊');
+  assert.strictEqual(invRoom.players[0].name, 'Host', 'Mongolian FVS4 \\u180F name falls back to Host');
+  const invRoom2 = roomManager.createRoom('inv_1', '\u180B', '🦊');
+  assert.strictEqual(invRoom2.players[0].name, 'Host', 'Mongolian FVS1 \\u180B name falls back to Host');
+  const invRoom3 = roomManager.createRoom('inv_2', '\uFE0F\uFE0F', '🦊');
+  assert.strictEqual(invRoom3.players[0].name, 'Host', 'Orphan variation selector \\uFE0F\\uFE0F name falls back to Host');
+  const invRoom4 = roomManager.createRoom('inv_3', ' \u0301\u0302', '🦊');
+  assert.strictEqual(invRoom4.players[0].name, 'Host', 'Leading combining marks on space fall back to Host');
+  assert.ok(
+    roomManager.joinRoom(invRoom.code, 'inv_dup', 'Host\uFE0F', '🐱').error,
+    'ASCII name with smuggled VS16 must be stripped and rejected as duplicate'
+  );
+
+  // Zalgo & huge ZWJ chains are tightly bounded in UTF-8 bytes
+  const zalgoName = ('A' + '\u0301'.repeat(500)).repeat(30);
+  const zRoom = roomManager.createRoom('zal_0', zalgoName, '🦊');
+  const storedZalgoBytes = Buffer.byteLength(zRoom.players[0].name, 'utf-8');
+  assert.ok(storedZalgoBytes > 0 && storedZalgoBytes <= 180, `Zalgo name must be tightly bounded (got ${storedZalgoBytes}B)`);
+
+  const zwjChain = '\u{1F468}\u200D'.repeat(40000) + '\u{1F468}';
+  roomManager.joinRoom(zRoom.code, 'zal_1', zwjChain, '🐱');
+  const storedZwjName = zRoom.players.find(p => p.id === 'zal_1').name;
+  assert.ok(
+    Buffer.byteLength(storedZwjName, 'utf-8') <= 64,
+    `ZWJ chain name must be tightly bounded (got ${Buffer.byteLength(storedZwjName, 'utf-8')}B)`
+  );
+  assert.ok(!storedZwjName.endsWith('\u200D'), 'Truncated ZWJ chain must not end with dangling ZWJ');
+
+  const zalgoQNormal = ('Q' + '\u0301'.repeat(200)).repeat(150);
+  const zalgoQImp = ('I' + '\u0301'.repeat(200)).repeat(150);
+  const zqRes = roomManager.addCustomQuestion(zRoom.code, 'zal_0', {
+    normalQuestion: zalgoQNormal,
+    imposterQuestion: zalgoQImp
+  });
+  assert.ifError(zqRes.error);
+  assert.ok(
+    Buffer.byteLength(zqRes.customPair.normalQuestion, 'utf-8') <= 900,
+    `Zalgo custom question must be bounded (got ${Buffer.byteLength(zqRes.customPair.normalQuestion, 'utf-8')}B)`
+  );
+
+  roomManager.joinRoom(zRoom.code, 'zal_2', 'ZPlayer2', '🐶');
+  roomManager.updateSettings(zRoom.code, 'zal_0', { gameMode: 'questions' });
+  roomManager.startGame(zRoom.code, 'zal_0');
+  assert.ok(
+    roomManager.submitAnswer(zRoom.code, 'zal_0', '\uFE0F\uFE0F').error,
+    'Orphan VS16-only answer must be rejected'
+  );
+  assert.ok(
+    roomManager.submitAnswer(zRoom.code, 'zal_0', ' \u0301\u0302').error,
+    'Combining-marks-on-space answer must be rejected'
+  );
+  assert.ok(
+    roomManager.submitAnswer(zRoom.code, 'zal_0', '\u180F').error,
+    'Mongolian FVS4-only answer must be rejected'
+  );
+  const zalgoAns = ('x' + '\u0301'.repeat(500)).repeat(100);
+  assert.ifError(roomManager.submitAnswer(zRoom.code, 'zal_0', zalgoAns).error);
+  assert.ok(
+    Buffer.byteLength(zRoom.answers.zal_0, 'utf-8') <= 600,
+    `Zalgo answer must be bounded (got ${Buffer.byteLength(zRoom.answers.zal_0, 'utf-8')}B)`
+  );
 }
 
 // Grapheme-based length validation for custom questions (150), answers (100), and guesses (100) (BUG-10)
