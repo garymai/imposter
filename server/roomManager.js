@@ -280,6 +280,7 @@ function cleanString(val, maxLen) {
         ? '\u200D'
         : '';
     })
+    .replace(/\s+/g, ' ')
     .trim();
 
   if (!normalized) return '';

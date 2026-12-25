@@ -2654,6 +2654,39 @@ console.log('✅ Round 4 R4-B4 chained clue disconnect grace windows verified');
 }
 console.log('✅ Round 5 R5-B1 NFC-before-mark-capping canonical equivalence verified');
 
+// Round 6 R6-B1: Re-collapse whitespace after stripping orphan combining marks, variation selectors, and invalid ZWJs
+{
+  const r6Variants = [
+    { label: 'ZWJ', insert: '\u200D' },
+    { label: 'orphan combining mark', insert: '\u0301' },
+    { label: 'emoji VS16', insert: '\uFE0F' },
+    { label: 'text VS15', insert: '\uFE0E' }
+  ];
+
+  const r = roomManager.createRoom('r6b1_host', 'Alice Bob', '🦊');
+  assert.strictEqual(r.players[0].name, 'Alice Bob');
+
+  for (const { label, insert } of r6Variants) {
+    const spacedName = `Alice ${insert} Bob`;
+    const dupJoin = roomManager.joinRoom(r.code, `r6b1_dup_${label}`, spacedName, '🐱');
+    assert.ok(dupJoin.error, `${label}: "${spacedName}" must collapse to "Alice Bob" and be rejected as duplicate`);
+
+    const selfDup = roomManager.addCustomQuestion(r.code, 'r6b1_host', {
+      normalQuestion: 'Favorite food?',
+      imposterQuestion: `Favorite ${insert} food?`
+    });
+    assert.ok(selfDup.error, `${label}: self-identical question pair with stripped mark must be rejected`);
+  }
+
+  // Distinct name with orphan mark still collapses cleanly to single space and is idempotent
+  const okJoin = roomManager.joinRoom(r.code, 'r6b1_ok', 'Charlie \u200D\u0301\uFE0F Dana', '🐶');
+  assert.ifError(okJoin.error);
+  const charlie = r.players.find(p => p.id === 'r6b1_ok');
+  assert.strictEqual(charlie.name, 'Charlie Dana', 'Stripped orphan marks between spaces must collapse to a single space');
+  roomManager.persistentCustomQuestions = [];
+}
+console.log('✅ Round 6 R6-B1 whitespace re-collapse after stripping orphan Unicode marks verified');
+
 console.log('\n🎉 ALL ROOM MANAGER, MULTI-IMPOSTER, QUESTION MODE & CUSTOM QUESTION TESTS PASSED!\n');
 } finally {
   roomManager.lobbyGraceMs = 30000;
