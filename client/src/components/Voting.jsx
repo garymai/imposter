@@ -13,7 +13,7 @@ export default function Voting() {
   const prevIdToNameRef = useRef(new Map());
   const forceTimerRef = useRef(null);
 
-  const requiredVotes = gameState?.settings?.imposterCount || 1;
+  const imposterCount = gameState?.settings?.imposterCount || 1;
   const isQuestionMode =
     gameState?.settings?.gameMode === 'questions' || Boolean(gameState?.revealedQuestion);
   const myPlayerId = gameState?.myPlayerId;
@@ -32,6 +32,12 @@ export default function Voting() {
 
   // Candidates to vote for (active round participants except yourself; departed players excluded)
   const candidates = players.filter((p) => p.id !== myPlayerId && !p.hasLeft);
+  const fallbackRequiredVotes = Math.max(1, Math.min(imposterCount, Math.max(1, candidates.length)));
+  const serverRequiredVotes = Number(gameState?.requiredVotes);
+  const requiredVotes =
+    Number.isFinite(serverRequiredVotes) && serverRequiredVotes >= 1
+      ? Math.max(1, Math.min(Math.floor(serverRequiredVotes), Math.max(1, candidates.length)))
+      : fallbackRequiredVotes;
 
   useEffect(() => {
     const nextNameToCandidateId = new Map();
@@ -65,6 +71,9 @@ export default function Voting() {
           changed = true;
         }
       }
+      if (mapped.length > requiredVotes) {
+        return mapped.slice(0, requiredVotes);
+      }
       return changed ? mapped : prev;
     });
 
@@ -75,7 +84,7 @@ export default function Voting() {
       }
     }
     prevIdToNameRef.current = nextIdToName;
-  }, [players, myPlayerId]);
+  }, [players, myPlayerId, requiredVotes]);
 
   useEffect(() => {
     if (submitted || !isConnected || error) {
@@ -178,10 +187,12 @@ export default function Voting() {
           </h2>
           <p className="text-sm text-slate-400 mt-1">
             {requiredVotes === 1 ? (
-              <span>Select <strong>1 player</strong> you suspect is the Imposter.</span>
+              <span>Select <strong>1 suspect</strong> to vote out.</span>
+            ) : requiredVotes < imposterCount ? (
+              <span>Select <strong>{requiredVotes} suspects</strong> to vote out.</span>
             ) : (
               <span>
-                There are <strong>{requiredVotes} Imposters</strong>! Select <strong>{requiredVotes} suspects</strong>.
+                There are <strong>{imposterCount} Imposters</strong>! Select <strong>{requiredVotes} suspects</strong>.
               </span>
             )}
           </p>
