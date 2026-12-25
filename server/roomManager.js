@@ -386,7 +386,13 @@ class RoomManager {
       if (currentRoom.clueOrder[currentRoom.currentClueIndex] !== expectedSpeakerId) return;
       const speaker = currentRoom.players.find(p => p.id === expectedSpeakerId);
       if (speaker && speaker.isConnected) return;
-      this.advancePastDisconnectedSpeakers(currentRoom, { immediate: true });
+      currentRoom.currentClueIndex += 1;
+      if (currentRoom.currentClueIndex >= currentRoom.clueOrder.length) {
+        currentRoom.phase = 'voting';
+        currentRoom.votes = {};
+      } else {
+        this.advancePastDisconnectedSpeakers(currentRoom, { immediate: false });
+      }
       if (this.onRoomUpdated) {
         this.onRoomUpdated(currentRoom);
       }

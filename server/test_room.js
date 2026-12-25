@@ -2544,6 +2544,65 @@ console.log('✅ Round 4 R4-B2 aligned custom question write/load cap and lossle
 }
 console.log('✅ Round 4 R4-B3 NFC canonicalization verified for names, custom questions, and answers');
 
+// Round 4 R4-B4: Subsequent transiently disconnected clue speakers get their own grace window
+{
+  const origGrace = roomManager.clueDisconnectGraceMs;
+  const origOnUpdated = roomManager.onRoomUpdated;
+  roomManager.clueDisconnectGraceMs = 120;
+  try {
+    const r4Room = roomManager.createRoom('r4b4_0', 'Spk0', '🦊');
+    roomManager.joinRoom(r4Room.code, 'r4b4_1', 'Spk1', '🐱');
+    roomManager.joinRoom(r4Room.code, 'r4b4_2', 'Spk2', '🐶');
+    roomManager.joinRoom(r4Room.code, 'r4b4_3', 'Spk3', '🐼');
+    roomManager.startGame(r4Room.code, 'r4b4_0');
+    r4Room.players.forEach(p => roomManager.playerReady(r4Room.code, p.id));
+    assert.strictEqual(r4Room.phase, 'clue_round');
+
+    const [id0, id1, id2] = r4Room.clueOrder;
+    // Disconnect speaker 0 at t=0, then speaker 1 at t=60ms (within speaker 0's 120ms grace)
+    roomManager.socketToRoom.set(id0, r4Room.code);
+    roomManager.socketToRoom.set(id1, r4Room.code);
+    roomManager.leaveRoom(id0);
+    await new Promise(resolve => setTimeout(resolve, 60));
+    roomManager.leaveRoom(id1);
+
+    // Wait until speaker 0's timer has fired (~170ms total), speaker 1 should still have its own grace timer
+    await new Promise(resolve => setTimeout(resolve, 110));
+    assert.strictEqual(
+      r4Room.currentClueIndex,
+      1,
+      `Expected speaker 0 timeout to advance only to speaker 1 (got index ${r4Room.currentClueIndex})`
+    );
+    const activeTimer = roomManager.clueDisconnectTimers.get(r4Room.code);
+    assert.ok(activeTimer && activeTimer.speakerId === id1, `Expected grace timer for ${id1}`);
+
+    // After speaker 1's own grace expires, advance to speaker 2
+    await new Promise(resolve => setTimeout(resolve, 150));
+    assert.strictEqual(r4Room.currentClueIndex, 2, 'Expected speaker 1 timeout to advance to speaker 2');
+    assert.strictEqual(r4Room.clueOrder[r4Room.currentClueIndex], id2);
+
+    // Also verify explicit leave (hasLeft) next speaker IS skipped immediately and transitions to voting
+    const lastRoom = roomManager.createRoom('r4b4_last_0', 'L0', '🦊');
+    roomManager.joinRoom(lastRoom.code, 'r4b4_last_1', 'L1', '🐱');
+    roomManager.joinRoom(lastRoom.code, 'r4b4_last_2', 'L2', '🐶');
+    roomManager.joinRoom(lastRoom.code, 'r4b4_last_3', 'L3', '🐼');
+    roomManager.startGame(lastRoom.code, 'r4b4_last_0');
+    lastRoom.players.forEach(p => roomManager.playerReady(lastRoom.code, p.id));
+    const innLeave = lastRoom.players.map(p => p.id).find(id => !lastRoom.imposterIds.includes(id));
+    const remaining = lastRoom.players.map(p => p.id).filter(id => id !== innLeave);
+    lastRoom.clueOrder = [remaining[0], remaining[1], remaining[2], innLeave];
+    lastRoom.currentClueIndex = 2;
+    roomManager.leaveRoom(innLeave, { explicit: true });
+    roomManager.leaveRoom(remaining[2]);
+    await new Promise(resolve => setTimeout(resolve, 180));
+    assert.strictEqual(lastRoom.phase, 'voting', 'After last active disconnected speaker expires and next hasLeft, phase transitions to voting');
+  } finally {
+    roomManager.clueDisconnectGraceMs = origGrace;
+    roomManager.setOnRoomUpdated(origOnUpdated);
+  }
+}
+console.log('✅ Round 4 R4-B4 chained clue disconnect grace windows verified');
+
 console.log('\n🎉 ALL ROOM MANAGER, MULTI-IMPOSTER, QUESTION MODE & CUSTOM QUESTION TESTS PASSED!\n');
 } finally {
   roomManager.lobbyGraceMs = 30000;
