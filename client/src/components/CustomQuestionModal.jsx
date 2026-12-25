@@ -348,7 +348,7 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
                   placeholder="e.g. What is Gary's most iconic catchphrase?"
                   value={normalQuestion}
                   onChange={(e) => setNormalQuestion(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-2xl text-white placeholder-slate-400 text-base sm:text-sm focus:outline-none focus:border-emerald-400 focus:ring-2 focus:ring-indigo-400 transition resize-none disabled:opacity-60"
+                  className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-2xl text-white placeholder-slate-400 text-base focus:outline-none focus:border-emerald-400 focus:ring-2 focus:ring-indigo-400 transition resize-none disabled:opacity-60"
                 />
               </div>
 
@@ -369,7 +369,7 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
                   placeholder="e.g. What is a famous quote from a movie supervillain?"
                   value={imposterQuestion}
                   onChange={(e) => setImposterQuestion(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-2xl text-white placeholder-slate-400 text-base sm:text-sm focus:outline-none focus:border-rose-400 focus:ring-2 focus:ring-indigo-400 transition resize-none disabled:opacity-60"
+                  className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-2xl text-white placeholder-slate-400 text-base focus:outline-none focus:border-rose-400 focus:ring-2 focus:ring-indigo-400 transition resize-none disabled:opacity-60"
                 />
               </div>
 

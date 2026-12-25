@@ -557,7 +557,7 @@ export default function Lobby() {
                     disabled={!isRoomReady}
                     value={gameState.settings.questionCategoryId || 'all'}
                     onChange={(e) => updateSettings({ questionCategoryId: e.target.value })}
-                    className="w-full px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-2xl text-white text-base sm:text-sm font-semibold focus:outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-400 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="w-full px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-2xl text-white text-base font-semibold focus:outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-400 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     <option value="all">🎲 Random / All Topics</option>
                     {gameState.questionCategories?.map((catName) => (
@@ -572,7 +572,7 @@ export default function Lobby() {
                     disabled={!isRoomReady}
                     value={gameState.settings.categoryId}
                     onChange={(e) => updateSettings({ categoryId: e.target.value })}
-                    className="w-full px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-2xl text-white text-base sm:text-sm font-semibold focus:outline-none focus:border-rose-400 focus:ring-2 focus:ring-indigo-400 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="w-full px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-2xl text-white text-base font-semibold focus:outline-none focus:border-rose-400 focus:ring-2 focus:ring-indigo-400 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     <option value="all">🎲 Random / All Categories</option>
                     {gameState.categories?.map((c) => (

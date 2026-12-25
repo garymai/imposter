@@ -216,7 +216,7 @@ export default function ImposterGuess() {
               value={customGuess}
               disabled={isSubmitting || !isRoomReady}
               onChange={(e) => setCustomGuess(e.target.value)}
-              className="flex-1 px-4 py-3 bg-slate-900 border border-slate-800 rounded-2xl text-white placeholder-slate-400 text-base sm:text-sm focus:outline-none focus:border-rose-400 focus:ring-2 focus:ring-indigo-400 disabled:opacity-60"
+              className="flex-1 px-4 py-3 bg-slate-900 border border-slate-800 rounded-2xl text-white placeholder-slate-400 text-base focus:outline-none focus:border-rose-400 focus:ring-2 focus:ring-indigo-400 disabled:opacity-60"
             />
             <button
               type="submit"

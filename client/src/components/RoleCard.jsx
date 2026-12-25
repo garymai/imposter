@@ -226,13 +226,13 @@ export default function RoleCard() {
       </div>
 
       {/* Action Footer (Sticky at bottom so always visible) */}
-      <div className="sticky bottom-0 z-20 bg-slate-950/95 backdrop-blur-md pt-1.5 pb-[calc(0.25rem+env(safe-area-inset-bottom))] sm:pt-3 sm:pb-[calc(1rem+env(safe-area-inset-bottom))] border-t border-slate-800/80 -mx-4 px-4 space-y-1 sm:space-y-2 shadow-[0_-10px_25px_rgba(0,0,0,0.6)]">
+      <div className="sticky bottom-0 z-20 bg-slate-950/95 backdrop-blur-md pt-1.5 pb-[calc(0.25rem+env(safe-area-inset-bottom))] sm:pt-3 sm:pb-[calc(1rem+env(safe-area-inset-bottom))] [@media(max-height:500px)]:pt-1.5 [@media(max-height:500px)]:pb-[calc(0.25rem+env(safe-area-inset-bottom))] border-t border-slate-800/80 -mx-4 px-4 space-y-1 sm:space-y-2 [@media(max-height:500px)]:space-y-1 shadow-[0_-10px_25px_rgba(0,0,0,0.6)]">
         {/* Toggle Button */}
         <button
           type="button"
           aria-pressed={isRevealed}
           onClick={toggleReveal}
-          className={`w-full min-h-[32px] py-1.5 sm:py-3 rounded-xl sm:rounded-2xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2 border transition active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ${
+          className={`w-full min-h-[32px] py-1.5 sm:py-3 [@media(max-height:500px)]:py-1.5 rounded-xl sm:rounded-2xl [@media(max-height:500px)]:rounded-xl font-bold text-xs sm:text-sm [@media(max-height:500px)]:text-xs flex items-center justify-center gap-2 border transition active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ${
             isRevealed
               ? 'bg-slate-900 border-slate-800 text-slate-300 hover:text-white'
               : 'bg-rose-600 hover:bg-rose-700 border-rose-400 text-white shadow-lg shadow-rose-500/20'
@@ -261,7 +261,7 @@ export default function RoleCard() {
         <button
           onClick={handleConfirmReady}
           disabled={hasConfirmed || isPending || !isRoomReady}
-          className={`w-full min-h-[34px] py-1.5 sm:py-3.5 rounded-xl sm:rounded-2xl font-bold text-xs sm:text-base flex items-center justify-center gap-2 transition ${
+          className={`w-full min-h-[34px] py-1.5 sm:py-3.5 [@media(max-height:500px)]:py-1.5 rounded-xl sm:rounded-2xl [@media(max-height:500px)]:rounded-xl font-bold text-xs sm:text-base [@media(max-height:500px)]:text-xs flex items-center justify-center gap-2 transition ${
             hasConfirmed
               ? 'bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 cursor-not-allowed'
               : isPending || !isRoomReady
