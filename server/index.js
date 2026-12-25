@@ -9,16 +9,19 @@ const { getLocalIpAddress } = require('./networkUtils');
 
 function isPrivateOrLocalHostname(hostname) {
   if (!hostname) return false;
-  const lower = hostname.toLowerCase();
+  const raw = hostname.toLowerCase();
+  const lower = raw.startsWith('[') && raw.endsWith(']') ? raw.slice(1, -1) : raw;
   if (
     lower === 'localhost' ||
     lower === '127.0.0.1' ||
     lower === '::1' ||
-    lower === '[::1]' ||
     lower.endsWith('.local')
   ) {
     return true;
   }
+  // IPv6 ULA (fc00::/7) and link-local (fe80::/10)
+  if (/^f[cd][0-9a-f]{2}:[0-9a-f:]*$/.test(lower)) return true;
+  if (/^fe[89ab][0-9a-f]:[0-9a-f:]*$/.test(lower)) return true;
   if (/^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(lower)) return true;
   if (/^192\.168\.\d{1,3}\.\d{1,3}$/.test(lower)) return true;
   const m172 = lower.match(/^172\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/);
@@ -96,8 +99,8 @@ app.get('/api/network-info', (req, res) => {
   });
 });
 
-// Return JSON 404 for unknown /api/* endpoints before SPA catch-all
-app.all('/api/*', (req, res) => {
+// Return JSON 404 for unknown /api and /api/* endpoints before SPA catch-all
+app.all(['/api', '/api/*'], (req, res) => {
   res.status(404).json({ error: 'API endpoint not found' });
 });
 
@@ -122,6 +125,9 @@ app.use((err, req, res, _next) => {
       (err instanceof SyntaxError && err.status === 400 && 'body' in err))
   ) {
     return res.status(400).json({ error: 'Invalid JSON payload' });
+  }
+  if (err && (err.type === 'entity.too.large' || err.status === 413)) {
+    return res.status(413).json({ error: 'Payload too large' });
   }
   return res.status(err?.status || 500).json({ error: 'Internal server error' });
 });

@@ -137,16 +137,35 @@ function shuffleArray(arr) {
   return copy;
 }
 
+const graphemeSegmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+const INVISIBLE_CHAR_RE = /(?:\p{Cf}|\p{Cc}|[\u034F\u17B4\u17B5\u180E\u2800\u3164\u115F\u1160\uFFA0])/gu;
+
+function getGraphemes(str) {
+  return Array.from(graphemeSegmenter.segment(str), s => s.segment);
+}
+
 function cleanString(val, maxLen) {
   if (typeof val !== 'string') return '';
-  // Strip invisible format chars (\p{Cf}), control chars (\p{Cc}), and blank filler glyphs
-  const stripped = val.replace(/[\p{Cf}\p{Cc}\u180E\u2800\u3164\u115F\u1160\uFFA0]/gu, '');
-  const normalized = stripped.replace(/\s+/g, ' ').trim();
+  // Strip invisible format/control/blank filler chars while temporarily keeping ZWJ (\u200D) for emoji sequences
+  const stripped = val.replace(INVISIBLE_CHAR_RE, ch => (ch === '\u200D' ? '\u200D' : ''));
+  const normalized = stripped
+    .replace(/\s+/g, ' ')
+    .replace(/\u200D+/g, '\u200D')
+    .replace(/(^|\s)\u200D+|\u200D+(\s|$)/g, '$1$2')
+    .replace(/\u200D/g, (_m, offset, str) => {
+      const prev = str.slice(0, offset);
+      const next = str.slice(offset + 1);
+      return /(?:\p{Extended_Pictographic}|\p{Emoji_Modifier}|\uFE0F)$/u.test(prev) &&
+        /^\p{Extended_Pictographic}/u.test(next)
+        ? '\u200D'
+        : '';
+    })
+    .trim();
   if (typeof maxLen !== 'number') return normalized;
-  // Truncate by Unicode code points so emoji surrogate pairs are never split
-  const codePoints = Array.from(normalized);
-  return codePoints.length > maxLen
-    ? codePoints.slice(0, maxLen).join('').trim()
+  // Truncate by grapheme cluster so flags, skin tones, VS16, and ZWJ emojis are never split
+  const graphemes = getGraphemes(normalized);
+  return graphemes.length > maxLen
+    ? graphemes.slice(0, maxLen).join('').trim()
     : normalized;
 }
 
@@ -1001,7 +1020,7 @@ class RoomManager {
       return { error: 'Both Normal Question and Imposter Question are required!' };
     }
 
-    if (cleanNormal.length > 150 || cleanImposter.length > 150) {
+    if (getGraphemes(cleanNormal).length > 150 || getGraphemes(cleanImposter).length > 150) {
       return { error: 'Questions must be 150 characters or less' };
     }
 
@@ -1370,7 +1389,7 @@ class RoomManager {
       return { error: 'Answer cannot be empty' };
     }
 
-    if (cleanAnswer.length > 100) {
+    if (getGraphemes(cleanAnswer).length > 100) {
       return { error: 'Answer must be 100 characters or less' };
     }
 
@@ -1674,7 +1693,7 @@ class RoomManager {
     if (!rawTrimmed) {
       return { error: 'Guess cannot be empty' };
     }
-    if (rawTrimmed.length > 100) {
+    if (getGraphemes(rawTrimmed).length > 100) {
       return { error: 'Guess must be 100 characters or less' };
     }
 

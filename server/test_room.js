@@ -1755,6 +1755,187 @@ for (const bAction of ['disconnect', 'explicit']) {
   assert.strictEqual(rstRoom.currentClueIndex, 1);
 }
 
+// Grapheme-aware cleanString preserves ZWJ emojis, rejects invisible \u034F/\u17B4 names, never splits flags/skin-tones/VS16 (BUG-09)
+{
+  const gRoom = roomManager.createRoom('grph_0', '\u034F\u034F\u034F', '👨‍👩‍👧‍👦');
+  assert.strictEqual(gRoom.players[0].name, 'Host', 'Invisible \\u034F name falls back to Host');
+  assert.strictEqual(gRoom.players[0].avatar, '👨‍👩‍👧‍👦', 'ZWJ family emoji must be preserved');
+
+  roomManager.joinRoom(gRoom.code, 'grph_zwj', 'ZWJMore', '👩🏽‍💻❤️‍🔥🏳️‍🌈');
+  assert.strictEqual(
+    gRoom.players.find(p => p.id === 'grph_zwj').avatar,
+    '👩🏽‍💻❤️‍🔥🏳️‍🌈',
+    'Skin-tone, VS16, and rainbow flag ZWJ emojis must be preserved'
+  );
+
+  roomManager.joinRoom(gRoom.code, 'grph_1', '\u17B4\u17B4', 'a🇺🇸🇺🇸🇺🇸🇺🇸🇺🇸');
+  const gp1 = gRoom.players.find(p => p.id === 'grph_1');
+  assert.strictEqual(gp1.name, 'Player 3', 'Invisible \\u17B4 name falls back to default');
+  assert.strictEqual(gp1.avatar, 'a🇺🇸🇺🇸🇺🇸🇺🇸🇺🇸', 'Flag emojis must not be split');
+
+  roomManager.joinRoom(gRoom.code, 'grph_2', 'SkinTone', 'a👍🏽👍🏽👍🏽👍🏽👍🏽');
+  assert.strictEqual(
+    gRoom.players.find(p => p.id === 'grph_2').avatar,
+    'a👍🏽👍🏽👍🏽👍🏽👍🏽',
+    'Skin-tone emojis must not be split'
+  );
+
+  roomManager.joinRoom(gRoom.code, 'grph_3', 'HeartVS16', 'a❤️❤️❤️❤️❤️');
+  assert.strictEqual(
+    gRoom.players.find(p => p.id === 'grph_3').avatar,
+    'a❤️❤️❤️❤️❤️',
+    'VS16 heart emojis must not be split'
+  );
+
+  // Truncation past maxLen=10 still keeps complete grapheme clusters
+  roomManager.joinRoom(gRoom.code, 'grph_4', 'FlagTrunc', 'a' + '🇺🇸'.repeat(12));
+  assert.strictEqual(
+    gRoom.players.find(p => p.id === 'grph_4').avatar,
+    'a' + '🇺🇸'.repeat(9),
+    'Flag truncation keeps 10 complete graphemes'
+  );
+
+  // Standalone / trailing / ASCII-embedded ZWJ stripped so names cannot spoof duplicates
+  roomManager.joinRoom(gRoom.code, 'grph_5', 'ZName', '🐱');
+  assert.ok(
+    roomManager.joinRoom(gRoom.code, 'grph_6', 'Z\u200DName', '🐶').error,
+    'Non-emoji embedded ZWJ must be stripped to prevent duplicate spoofing'
+  );
+  assert.ok(
+    roomManager.addCustomQuestion(gRoom.code, 'grph_0', {
+      normalQuestion: '\u200D',
+      imposterQuestion: '\u17B5'
+    }).error,
+    'Standalone ZWJ and Khmer blank must be rejected'
+  );
+}
+
+// Grapheme-based length validation for custom questions (150), answers (100), and guesses (100) (BUG-10)
+{
+  const uLimRoom = roomManager.createRoom('ulim_0', 'ULim0', '👑');
+  roomManager.joinRoom(uLimRoom.code, 'ulim_1', 'ULim1', '🐶');
+  roomManager.joinRoom(uLimRoom.code, 'ulim_2', 'ULim2', '🐱');
+  const emoji80 = '😀'.repeat(80);
+  const emoji151 = '😀'.repeat(151);
+  assert.ifError(
+    roomManager.addCustomQuestion(uLimRoom.code, 'ulim_0', {
+      normalQuestion: emoji80,
+      imposterQuestion: 'Short Q?'
+    }).error,
+    '80-emoji custom question (80 graphemes <= 150) must be accepted'
+  );
+  assert.ok(
+    roomManager.addCustomQuestion(uLimRoom.code, 'ulim_0', {
+      normalQuestion: emoji151,
+      imposterQuestion: 'Short Q2?'
+    }).error,
+    '151-emoji custom question must be rejected'
+  );
+
+  const emoji60 = '😀'.repeat(60);
+  const emoji101 = '😀'.repeat(101);
+  roomManager.updateSettings(uLimRoom.code, 'ulim_0', { gameMode: 'questions' });
+  roomManager.startGame(uLimRoom.code, 'ulim_0');
+  assert.ifError(
+    roomManager.submitAnswer(uLimRoom.code, 'ulim_0', emoji60).error,
+    '60-emoji answer (60 graphemes <= 100) must be accepted'
+  );
+  assert.ok(
+    roomManager.submitAnswer(uLimRoom.code, 'ulim_1', emoji101).error,
+    '101-emoji answer must be rejected'
+  );
+
+  roomManager.playAgain(uLimRoom.code, 'ulim_0');
+  roomManager.updateSettings(uLimRoom.code, 'ulim_0', { gameMode: 'classic' });
+  roomManager.startGame(uLimRoom.code, 'ulim_0');
+  uLimRoom.players.forEach(p => roomManager.playerReady(uLimRoom.code, p.id));
+  roomManager.startVoting(uLimRoom.code, 'ulim_0');
+  const uImp = uLimRoom.imposterIds[0];
+  const uInns = uLimRoom.players.filter(p => p.id !== uImp).map(p => p.id);
+  uInns.forEach(id => roomManager.submitVote(uLimRoom.code, id, [uImp]));
+  roomManager.submitVote(uLimRoom.code, uImp, [uInns[0]]);
+  assert.ok(
+    roomManager.submitImposterGuess(uLimRoom.code, uImp, emoji101).error,
+    '101-emoji guess must be rejected'
+  );
+  assert.ifError(
+    roomManager.submitImposterGuess(uLimRoom.code, uImp, emoji60).error,
+    '60-emoji guess (60 graphemes <= 100) must be accepted'
+  );
+}
+
+// IPv6 ULA/link-local CORS, GET /api JSON 404, and >100KB JSON 413 message (BUG-13, BUG-14)
+{
+  const http = require('http');
+  const { spawn } = require('child_process');
+  const child = spawn(process.execPath, [path.join(__dirname, 'index.js')], {
+    cwd: __dirname,
+    env: { ...process.env, PORT: '0', CUSTOM_QUESTIONS_PATH: customQuestionsTestFile },
+    stdio: ['ignore', 'pipe', 'pipe']
+  });
+  const reqHttp = (port, { method = 'GET', reqPath = '/', headers = {}, body = null }) =>
+    new Promise((resolve, reject) => {
+      const req = http.request({ host: '127.0.0.1', port, method, path: reqPath, headers }, res => {
+        const chunks = [];
+        res.on('data', c => chunks.push(c));
+        res.on('end', () =>
+          resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks).toString('utf-8') })
+        );
+      });
+      req.on('error', reject);
+      if (body !== null) req.write(body);
+      req.end();
+    });
+  try {
+    const port = await new Promise((resolve, reject) => {
+      let out = '';
+      const t = setTimeout(() => reject(new Error('index.js start timeout')), 5000);
+      child.stdout.on('data', chunk => {
+        out += chunk.toString();
+        const m = out.match(/http:\/\/localhost:(\d+)/);
+        if (m) {
+          clearTimeout(t);
+          resolve(Number(m[1]));
+        }
+      });
+      child.once('exit', code => {
+        clearTimeout(t);
+        reject(new Error(`index.js exited early with ${code}`));
+      });
+    });
+
+    const ulaRes = await reqHttp(port, { reqPath: '/api/network-info', headers: { Origin: 'http://[fd00::1]:5173' } });
+    const fcRes = await reqHttp(port, { reqPath: '/api/network-info', headers: { Origin: 'http://[fc00::1]:5173' } });
+    const llRes = await reqHttp(port, { reqPath: '/api/network-info', headers: { Origin: 'http://[fe80::1]:5173' } });
+    const pubV6Res = await reqHttp(port, { reqPath: '/api/network-info', headers: { Origin: 'http://[2001:db8::1]:5173' } });
+    assert.strictEqual(ulaRes.status, 200, 'IPv6 ULA fd00::/8 allowed');
+    assert.strictEqual(fcRes.status, 200, 'IPv6 ULA fc00::/8 allowed');
+    assert.strictEqual(llRes.status, 200, 'IPv6 link-local fe80::/10 allowed');
+    assert.strictEqual(pubV6Res.status, 403, 'Public IPv6 origin rejected');
+
+    const apiRoot = await reqHttp(port, { reqPath: '/api' });
+    assert.strictEqual(apiRoot.status, 404, 'GET /api returns 404 JSON instead of SPA HTML');
+    assert.ok((apiRoot.headers['content-type'] || '').includes('application/json'));
+    assert.strictEqual(JSON.parse(apiRoot.body).error, 'API endpoint not found');
+
+    const bigBody = JSON.stringify({ data: 'x'.repeat(150 * 1024) });
+    const bigRes = await reqHttp(port, {
+      method: 'POST',
+      reqPath: '/api/health',
+      headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(bigBody) },
+      body: bigBody
+    });
+    assert.strictEqual(bigRes.status, 413, 'Oversized JSON returns 413');
+    assert.strictEqual(JSON.parse(bigRes.body).error, 'Payload too large');
+  } finally {
+    await new Promise(resolve => {
+      child.once('exit', resolve);
+      child.kill();
+      setTimeout(resolve, 1000);
+    });
+  }
+}
+
 console.log('✅ Spoiler gating, non-string input hardening, persistent ID sync, whitespace spoofing, caps, and clearCustomQuestions verified');
 
 console.log('\n🎉 ALL ROOM MANAGER, MULTI-IMPOSTER, QUESTION MODE & CUSTOM QUESTION TESTS PASSED!\n');
