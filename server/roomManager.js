@@ -375,10 +375,12 @@ class RoomManager {
     }
 
     // Look up existing player by reconnectToken first, then by name
+    const validTokenInput =
+      typeof reconnectToken === 'string' && reconnectToken.length > 0 ? reconnectToken : null;
     let existingPlayer = null;
-    if (reconnectToken) {
+    if (validTokenInput) {
       existingPlayer = room.players.find(
-        p => p.reconnectToken && p.reconnectToken === reconnectToken
+        p => p.reconnectToken && p.reconnectToken === validTokenInput
       );
     }
     if (!existingPlayer && cleanName) {
@@ -388,21 +390,17 @@ class RoomManager {
     }
 
     if (existingPlayer) {
+      const hasExplicitlyLeft =
+        Boolean(existingPlayer.hasLeft) ||
+        (typeof existingPlayer.id === 'string' && existingPlayer.id.startsWith('left_')) ||
+        !existingPlayer.reconnectToken;
       const tokenMatched = Boolean(
-        reconnectToken && existingPlayer.reconnectToken === reconnectToken
+        !hasExplicitlyLeft &&
+          validTokenInput &&
+          existingPlayer.reconnectToken === validTokenInput
       );
-      const hasDifferentToken = Boolean(
-        reconnectToken &&
-          existingPlayer.reconnectToken &&
-          existingPlayer.reconnectToken !== reconnectToken
-      );
-      const hasProtectedLobbySlot =
-        room.phase === 'lobby' && Boolean(existingPlayer.reconnectToken);
 
-      if (
-        !tokenMatched &&
-        (existingPlayer.isConnected || hasProtectedLobbySlot || hasDifferentToken)
-      ) {
+      if (!tokenMatched) {
         return { error: 'That name is already taken in this room! Please pick another name.' };
       }
 
@@ -419,7 +417,8 @@ class RoomManager {
 
       this.migratePlayerId(room, oldId, socketId);
       existingPlayer.isConnected = true;
-      if (!existingPlayer.reconnectToken || !tokenMatched) {
+      // Rotate reconnectToken on valid multi-tab takeover so superseded tabs cannot re-takeover
+      if (replacedSocketId) {
         existingPlayer.reconnectToken = this.generateReconnectToken();
       }
 

@@ -391,7 +391,21 @@ roomManager.leaveRoom(origImpId);
 assert.strictEqual(origImpPlayer.isConnected, false);
 
 const newImpId = 'reconnected_imp_socket';
-const reJoinRes = roomManager.joinRoom(hCode, newImpId, origImpPlayer.name, origImpPlayer.avatar);
+const impToken = origImpPlayer.reconnectToken;
+// Unauthenticated mid-game takeover must be rejected (Commit 1 regression)
+assert.ok(
+  roomManager.joinRoom(hCode, 'attacker_mid', origImpPlayer.name, origImpPlayer.avatar).error,
+  'Omitted token cannot hijack disconnected mid-game slot'
+);
+assert.ok(
+  roomManager.joinRoom(hCode, 'attacker_mid2', origImpPlayer.name, origImpPlayer.avatar, '').error,
+  'Empty token cannot hijack disconnected mid-game slot'
+);
+assert.ok(
+  roomManager.joinRoom(hCode, 'attacker_mid3', origImpPlayer.name, origImpPlayer.avatar, 'wrong-token').error,
+  'Wrong token cannot hijack disconnected mid-game slot'
+);
+const reJoinRes = roomManager.joinRoom(hCode, newImpId, origImpPlayer.name, origImpPlayer.avatar, impToken);
 assert.ifError(reJoinRes.error);
 assert.strictEqual(reJoinRes.reconnected, true);
 assert.strictEqual(recGame.room.imposterIds.includes(newImpId), true, 'imposterIds migrated');
@@ -429,7 +443,7 @@ assert.strictEqual(recGame.room.phase, 'voting');
 roomManager.submitVote(hCode, otherPlayers[0].id, [newImpId]);
 roomManager.leaveRoom(newImpId);
 const newImpId2 = 'reconnected_imp_socket_2';
-roomManager.joinRoom(hCode, newImpId2, origImpPlayer.name, origImpPlayer.avatar);
+roomManager.joinRoom(hCode, newImpId2, origImpPlayer.name, origImpPlayer.avatar, origImpPlayer.reconnectToken);
 assert.strictEqual(recGame.room.votes[otherPlayers[0].id][0], newImpId2, 'Vote target migrated on reconnect');
 roomManager.submitVote(hCode, otherPlayers[1].id, [newImpId2]);
 roomManager.submitVote(hCode, newImpId2, [otherPlayers[0].id]);
@@ -471,8 +485,10 @@ roomManager.leaveRoom(dConnected[2].id);
 assert.strictEqual(discRoom.phase, 'clue_round', 'Disconnecting last unready player advances role_reveal');
 
 // Reconnect the two players, play Question Mode and test question_answering disconnect auto-advance
-roomManager.joinRoom(dCode, 'd_host_2', 'HostA', '👑');
-roomManager.joinRoom(dCode, 'd_p4_2', 'Dave', '🦁');
+const dHostToken = discRoom.players.find(p => p.name === 'HostA').reconnectToken;
+const dDaveToken = discRoom.players.find(p => p.name === 'Dave').reconnectToken;
+roomManager.joinRoom(dCode, 'd_host_2', 'HostA', '👑', dHostToken);
+roomManager.joinRoom(dCode, 'd_p4_2', 'Dave', '🦁', dDaveToken);
 roomManager.startVoting(dCode, discRoom.hostId);
 // Check voting ties (1 imposter): 4 players vote in a 2-2 tie
 const dIds = discRoom.players.map(p => p.id);
@@ -740,8 +756,9 @@ roomManager.startGame(aliasRoom.code, 'al_0');
 aliasRoom.players.forEach(p => roomManager.playerReady(aliasRoom.code, p.id));
 roomManager.startVoting(aliasRoom.code, 'al_0');
 const a1OldId = 'al_1';
+const a1Token = aliasRoom.players.find(p => p.id === a1OldId).reconnectToken;
 roomManager.leaveRoom(a1OldId);
-roomManager.joinRoom(aliasRoom.code, 'al_1_new', 'A1', '🐶');
+roomManager.joinRoom(aliasRoom.code, 'al_1_new', 'A1', '🐶', a1Token);
 const staleIdVote = roomManager.submitVote(aliasRoom.code, 'al_0', [a1OldId]);
 assert.ifError(staleIdVote.error);
 assert.strictEqual(aliasRoom.votes.al_0[0], 'al_1_new', 'idAliases maps pre-reconnect suspect ID to live socketId');
@@ -1038,11 +1055,32 @@ assert.strictEqual(hrRoom.players.find(p => p.id === 'hr_0_reloaded').isHost, tr
 assert.strictEqual(hrRoom.players.find(p => p.id === 'hr_1').isHost, false);
 assert.strictEqual(hrRoom.previousHostId, null);
 
-// Explicit mid-game Host leave permanently transfers Host
+// Explicit mid-game leave permanently detaches slot; cannot be taken over even with stale/wrong/empty token
 roomManager.leaveRoom('hr_0_reloaded', { explicit: true });
 assert.strictEqual(hrRoom.hostId, 'hr_1', 'Explicit host leave permanently transfers host');
 assert.strictEqual(hrRoom.players.find(p => p.id === 'hr_1').isHost, true);
 assert.strictEqual(hrRoom.previousHostId, null);
+assert.ok(
+  roomManager.joinRoom(hrRoom.code, 'hr_steal_1', 'HostRel', '👑', null).error,
+  'Explicitly left slot cannot be hijacked with null token'
+);
+assert.ok(
+  roomManager.joinRoom(hrRoom.code, 'hr_steal_2', 'HostRel', '👑', 'wrong-stale-token').error,
+  'Explicitly left slot cannot be hijacked with wrong/stale token'
+);
+
+// Multi-tab takeover rotates reconnectToken so superseded tab cannot re-takeover
+const rotRoom = roomManager.createRoom('rot_0', 'RotHost', '👑');
+const tok1 = rotRoom.players[0].reconnectToken;
+const tab2 = roomManager.joinRoom(rotRoom.code, 'rot_tab2', 'RotHost', '👑', tok1);
+assert.ifError(tab2.error);
+assert.strictEqual(tab2.replacedSocketId, 'rot_0');
+assert.notStrictEqual(tab2.reconnectToken, tok1, 'Multi-tab takeover must rotate reconnectToken');
+const tab3OldTok = roomManager.joinRoom(rotRoom.code, 'rot_tab3', 'RotHost', '👑', tok1);
+assert.ok(tab3OldTok.error, 'Superseded tab old reconnectToken cannot re-takeover');
+const tab3NewTok = roomManager.joinRoom(rotRoom.code, 'rot_tab3', 'RotHost', '👑', tab2.reconnectToken);
+assert.ifError(tab3NewTok.error);
+assert.notStrictEqual(tab3NewTok.reconnectToken, tab2.reconnectToken, 'Chained takeover rotates token again');
 
 console.log('✅ Spoiler gating, non-string input hardening, persistent ID sync, whitespace spoofing, caps, and clearCustomQuestions verified');
 
