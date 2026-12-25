@@ -262,22 +262,27 @@ assert.strictEqual(customGameRes.room.currentQuestionPair.id, customRes.customPa
 
 // 25. VERIFY AUTHOR CANNOT BE IMPOSTER RULE!
 // Run 20 iterations of imposter selection to mathematically prove Bob is NEVER the imposter
+const savedPersistentForTrials = roomManager.persistentCustomQuestions;
+roomManager.persistentCustomQuestions = [];
 for (let trial = 0; trial < 20; trial++) {
   const trialRoom = roomManager.createRoom(`trial_host_${trial}`, 'Host', '👑');
   const tCode = trialRoom.code;
   roomManager.joinRoom(tCode, `bob_${trial}`, 'Bob', '🐶');
   roomManager.joinRoom(tCode, `charlie_${trial}`, 'Charlie', '🐱');
   roomManager.joinRoom(tCode, `dave_${trial}`, 'Dave', '🦁');
-  roomManager.updateSettings(tCode, `trial_host_${trial}`, { gameMode: 'questions', questionCategoryId: 'Custom Questions' });
   const tAdd = roomManager.addCustomQuestion(tCode, `bob_${trial}`, {
     normalQuestion: `Question A ${trial}`,
     imposterQuestion: `Question B ${trial}`
   });
   assert.ifError(tAdd.error);
+  trialRoom.customQuestions = trialRoom.customQuestions.filter(q => q.id === tAdd.customPair.id);
+  roomManager.updateSettings(tCode, `trial_host_${trial}`, { gameMode: 'questions', questionCategoryId: 'Custom Questions' });
   const tStart = roomManager.startGame(tCode, `trial_host_${trial}`);
   assert.ifError(tStart.error);
+  assert.strictEqual(tStart.room.currentQuestionPair.id, tAdd.customPair.id);
   assert.strictEqual(tStart.room.imposterIds.includes(`bob_${trial}`), false, `Trial ${trial}: Bob was author and MUST NOT be imposter`);
 }
+roomManager.persistentCustomQuestions = savedPersistentForTrials;
 console.log('✅ Author Cannot Be Imposter Rule verified: Bob (the author) was excluded from imposter selection across 20 trials');
 
 // 26. Submit answers and check questionAuthor attribution is hidden in discussion and revealed at results
@@ -337,34 +342,79 @@ assert.ok(
 );
 console.log('✅ Server reboot persistence verified: new manager loaded custom_questions.json on startup');
 
-// 31. Verify Author Cannot Be Imposter holds after reboot with matching player name
+// 31. Verify name-colliding player in a new room does NOT gain spoiler access, global delete, or imposter immunity after reboot
 const rebootRoom = freshManager.createRoom('host_reb', 'Host', '👑');
-freshManager.joinRoom(rebootRoom.code, 'bob_new_socket', 'Bob', '🐶');
+freshManager.joinRoom(rebootRoom.code, 'bob_collider_socket', 'Bob', '🐶');
 freshManager.joinRoom(rebootRoom.code, 'charlie_new_socket', 'Charlie', '🐱');
-freshManager.updateSettings(rebootRoom.code, 'host_reb', {
-  gameMode: 'questions',
-  questionCategoryId: 'Custom Questions'
-});
-const rebootStart = freshManager.startGame(rebootRoom.code, 'host_reb');
-assert.ifError(rebootStart.error);
+const colliderState = freshManager.getClientState(rebootRoom, 'bob_collider_socket');
 assert.strictEqual(
-  rebootStart.room.imposterIds.includes('bob_new_socket'),
-  false,
-  'Bob must still be protected from imposter selection after reboot by authorName match'
+  colliderState.myCustomQuestions.length,
+  0,
+  'Unrelated player with same authorName MUST NOT see inherited custom questions'
 );
-console.log('✅ Reboot author protection verified: Bob is protected as author even with a new socketId');
+const colliderDel = freshManager.removeCustomQuestion(
+  rebootRoom.code,
+  'bob_collider_socket',
+  persistentQuestion.customPair.id
+);
+assert.ok(colliderDel.error, 'Name-collider non-host cannot delete inherited question');
+let bobColliderPickedAsImposter = false;
+for (let trial = 0; trial < 30; trial++) {
+  const r = freshManager.createRoom(`col_h_${trial}`, 'Host', '👑');
+  freshManager.joinRoom(r.code, `col_b_${trial}`, 'Bob', '🐶');
+  freshManager.joinRoom(r.code, `col_c_${trial}`, 'Charlie', '🐱');
+  freshManager.updateSettings(r.code, `col_h_${trial}`, {
+    gameMode: 'questions',
+    questionCategoryId: 'Custom Questions'
+  });
+  const s = freshManager.startGame(r.code, `col_h_${trial}`);
+  assert.ifError(s.error);
+  if (s.room.imposterIds.includes(`col_b_${trial}`)) {
+    bobColliderPickedAsImposter = true;
+    break;
+  }
+}
+assert.strictEqual(
+  bobColliderPickedAsImposter,
+  true,
+  'Name-collider in another room MUST NOT receive imposter immunity'
+);
+// Unrelated host removing an inherited question only removes it from their room, NOT global disk
+const hostDelInherited = freshManager.removeCustomQuestion(
+  rebootRoom.code,
+  'host_reb',
+  persistentQuestion.customPair.id
+);
+assert.ifError(hostDelInherited.error);
+assert.strictEqual(rebootRoom.customQuestions.length, 0, 'Inherited question removed from room');
+const stillOnDisk = JSON.parse(fs.readFileSync(customQuestionsTestFile, 'utf-8'));
+assert.ok(
+  stillOnDisk.some(q => q.id === persistentQuestion.customPair.id),
+  'Unrelated host removing inherited question MUST NOT delete it from global disk'
+);
+console.log('✅ Cross-room custom question isolation verified: no leak, no collider immunity, no global wipe by unrelated host');
 
-// 32. Verify removal updates custom_questions.json file
-freshManager.playAgain(rebootRoom.code, 'host_reb');
-const remRes = freshManager.removeCustomQuestion(rebootRoom.code, 'bob_new_socket', persistentQuestion.customPair.id);
+// 32. Verify real author (with matching token) is protected after reboot and removal updates custom_questions.json
+const bobOrigPlayer = roomManager.rooms.get(code).players.find(p => p.id === 'socket_bob');
+const tokenProtectedRoom = freshManager.createRoom('tp_h', 'HostTP', '👑');
+freshManager.joinRoom(tokenProtectedRoom.code, 'tp_bob', 'Bob', '🐶');
+freshManager.joinRoom(tokenProtectedRoom.code, 'tp_charlie', 'Charlie', '🐱');
+// Assign Bob's original token to simulate the real returning author
+tokenProtectedRoom.players.find(p => p.id === 'tp_bob').reconnectToken = bobOrigPlayer.reconnectToken;
+assert.strictEqual(
+  freshManager.getClientState(tokenProtectedRoom, 'tp_bob').myCustomQuestions.length,
+  1,
+  'Matching authorToken sees own persisted question'
+);
+const remRes = freshManager.removeCustomQuestion(tokenProtectedRoom.code, 'tp_bob', persistentQuestion.customPair.id);
 assert.ifError(remRes.error);
 const updatedFileContents = JSON.parse(fs.readFileSync(customQuestionsTestFile, 'utf-8'));
 assert.strictEqual(
   updatedFileContents.some(q => q.id === persistentQuestion.customPair.id),
   false,
-  'Removed question must be deleted from custom_questions.json'
+  'Removed question must be deleted from custom_questions.json by its real author'
 );
-console.log('✅ File deletion verified: question removed from custom_questions.json on deletion');
+console.log('✅ Token-backed author ownership & file deletion verified');
 
 console.log('\n--- Starting Bug Fix Regression Tests ---');
 
@@ -1081,6 +1131,48 @@ assert.ok(tab3OldTok.error, 'Superseded tab old reconnectToken cannot re-takeove
 const tab3NewTok = roomManager.joinRoom(rotRoom.code, 'rot_tab3', 'RotHost', '👑', tab2.reconnectToken);
 assert.ifError(tab3NewTok.error);
 assert.notStrictEqual(tab3NewTok.reconnectToken, tab2.reconnectToken, 'Chained takeover rotates token again');
+
+// Re-adding a previously cleared persistent question keeps authorName consistent between room and persistence
+roomManager.persistentCustomQuestions = [];
+const metaRoom = roomManager.createRoom('meta_a1', 'AuthorOne', '👑');
+roomManager.joinRoom(metaRoom.code, 'meta_a2', 'AuthorTwo', '🐶');
+const metaFirst = roomManager.addCustomQuestion(metaRoom.code, 'meta_a1', {
+  normalQuestion: 'Consistent Meta Normal?',
+  imposterQuestion: 'Consistent Meta Imposter?'
+});
+assert.ifError(metaFirst.error);
+assert.strictEqual(metaFirst.customPair.authorTokenHash, undefined, 'Public customPair must not expose authorTokenHash');
+roomManager.clearCustomQuestions(metaRoom.code, 'meta_a1');
+const metaSecond = roomManager.addCustomQuestion(metaRoom.code, 'meta_a2', {
+  normalQuestion: 'Consistent Meta Normal?',
+  imposterQuestion: 'Consistent Meta Imposter?'
+});
+assert.ifError(metaSecond.error);
+const persistentMatch = roomManager.persistentCustomQuestions.find(q => q.id === metaSecond.customPair.id);
+assert.ok(persistentMatch);
+assert.strictEqual(metaSecond.customPair.authorName, 'AuthorTwo');
+assert.strictEqual(
+  persistentMatch.authorName,
+  metaSecond.customPair.authorName,
+  'persistentCustomQuestions authorName must stay consistent on re-add'
+);
+
+// Same-room post-leave name collision does NOT leak previous author's custom questions
+const postLeaveCqRoom = roomManager.createRoom('plcq_0', 'OrigAuthor', '👑');
+roomManager.joinRoom(postLeaveCqRoom.code, 'plcq_1', 'Other1', '🐶');
+roomManager.joinRoom(postLeaveCqRoom.code, 'plcq_2', 'Other2', '🐱');
+const plcqAdd = roomManager.addCustomQuestion(postLeaveCqRoom.code, 'plcq_0', {
+  normalQuestion: 'Post-leave secret Q?',
+  imposterQuestion: 'Post-leave imposter Q?'
+});
+assert.ifError(plcqAdd.error);
+roomManager.leaveRoom('plcq_0', { explicit: true });
+roomManager.joinRoom(postLeaveCqRoom.code, 'plcq_imp', 'origauthor', '🦊');
+assert.strictEqual(
+  roomManager.getClientState(postLeaveCqRoom, 'plcq_imp').myCustomQuestions.length,
+  0,
+  'New joiner reusing departed author name must not see departed author custom questions'
+);
 
 console.log('✅ Spoiler gating, non-string input hardening, persistent ID sync, whitespace spoofing, caps, and clearCustomQuestions verified');
 

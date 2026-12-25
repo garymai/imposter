@@ -16,6 +16,26 @@ const questionCategories = Array.from(new Set(questionsData.map(q => q.category)
 const CUSTOM_QUESTIONS_PATH =
   process.env.CUSTOM_QUESTIONS_PATH || path.join(__dirname, 'custom_questions.json');
 
+function hashToken(token) {
+  if (typeof token !== 'string' || !token) return null;
+  return crypto.createHash('sha256').update(token).digest('hex');
+}
+
+function isQuestionAuthor(q, player, socketId) {
+  if (!q) return false;
+  if (!q.inherited && q.authorId && q.authorId === socketId) return true;
+  if (q.authorTokenHash && player && player.reconnectToken) {
+    return hashToken(player.reconnectToken) === q.authorTokenHash;
+  }
+  return false;
+}
+
+function toPublicCustomPair(q) {
+  if (!q) return null;
+  const { authorTokenHash, originRoomCode, ...publicFields } = q;
+  return publicFields;
+}
+
 function loadCustomQuestions() {
   try {
     if (fs.existsSync(CUSTOM_QUESTIONS_PATH)) {
@@ -42,7 +62,9 @@ function loadCustomQuestions() {
             }
             return {
               id: cleanString(q.id, 100) || `custom_loaded_${Date.now()}_${idx}`,
-              authorId: typeof q.authorId === 'string' ? q.authorId : null,
+              authorId: null,
+              authorTokenHash: typeof q.authorTokenHash === 'string' ? q.authorTokenHash : null,
+              originRoomCode: typeof q.originRoomCode === 'string' ? q.originRoomCode : null,
               authorName: cleanString(q.authorName, 30) || 'A Player',
               category: 'Custom Questions',
               icon: cleanString(q.icon, 10) || '⭐',
@@ -211,7 +233,7 @@ class RoomManager {
 
     if (Array.isArray(room.customQuestions)) {
       room.customQuestions.forEach(q => {
-        if (q.authorId === oldId) {
+        if (!q.inherited && q.authorId === oldId) {
           q.authorId = newId;
         }
       });
@@ -307,7 +329,7 @@ class RoomManager {
       answers: {}, // playerId -> string
       customQuestions: (this.persistentCustomQuestions || [])
         .slice(-50)
-        .map(q => ({ ...q, inherited: true })), // array of { id, authorId, authorName, category, icon, normalQuestion, imposterQuestion, isCustom }
+        .map(q => ({ ...q, authorId: null, inherited: true })), // array of { id, authorId, authorTokenHash, originRoomCode, authorName, category, icon, normalQuestion, imposterQuestion, isCustom }
       imposterIds: [],
       clueOrder: [],
       currentClueIndex: 0,
@@ -420,6 +442,14 @@ class RoomManager {
       // Rotate reconnectToken on valid multi-tab takeover so superseded tabs cannot re-takeover
       if (replacedSocketId) {
         existingPlayer.reconnectToken = this.generateReconnectToken();
+        const newTokenHash = hashToken(existingPlayer.reconnectToken);
+        if (Array.isArray(room.customQuestions)) {
+          room.customQuestions.forEach(q => {
+            if (!q.inherited && q.authorId === socketId) {
+              q.authorTokenHash = newTokenHash;
+            }
+          });
+        }
       }
 
       // Recover host if original host returns or no connected player is currently host
@@ -769,32 +799,44 @@ class RoomManager {
         q.imposterQuestion.toLowerCase() === cleanImposter.toLowerCase()
     );
 
+    const authorTokenHash = hashToken(player.reconnectToken);
+    const createdAt = new Date().toISOString();
     const customPair = {
       id: existingPersistent
         ? existingPersistent.id
         : `custom_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
       authorId: socketId,
+      authorTokenHash,
+      originRoomCode: roomCode,
       authorName: player.name || 'A Player',
       category: 'Custom Questions',
       icon: '⭐',
       normalQuestion: cleanNormal,
       imposterQuestion: cleanImposter,
       isCustom: true,
-      createdAt: new Date().toISOString()
+      inherited: false,
+      createdAt
     };
 
     room.customQuestions.push(customPair);
 
-    // Persist to server custom_questions.json storage
+    // Persist to server custom_questions.json storage (keeping author metadata consistent on re-add)
     if (!existingPersistent) {
-      this.persistentCustomQuestions.push({ ...customPair });
+      this.persistentCustomQuestions.push({ ...customPair, authorId: null, inherited: false });
       if (this.persistentCustomQuestions.length > 200) {
         this.persistentCustomQuestions = this.persistentCustomQuestions.slice(-200);
       }
       saveCustomQuestions(this.persistentCustomQuestions);
+    } else {
+      existingPersistent.authorId = null;
+      existingPersistent.authorTokenHash = authorTokenHash;
+      existingPersistent.originRoomCode = roomCode;
+      existingPersistent.authorName = customPair.authorName;
+      existingPersistent.createdAt = createdAt;
+      saveCustomQuestions(this.persistentCustomQuestions);
     }
 
-    return { room, customPair };
+    return { room, customPair: toPublicCustomPair(customPair) };
   }
 
   removeCustomQuestion(roomCode, socketId, questionId) {
@@ -817,9 +859,7 @@ class RoomManager {
 
     const q = room.customQuestions[index];
     const player = room.players.find(p => p.id === socketId);
-    const isAuthor =
-      q.authorId === socketId ||
-      (player && q.authorName && q.authorName.toLowerCase() === player.name.toLowerCase());
+    const isAuthor = isQuestionAuthor(q, player, socketId);
 
     if (!isAuthor && room.hostId !== socketId) {
       return { error: 'You can only remove your own submitted questions' };
@@ -834,8 +874,9 @@ class RoomManager {
       room.settings.questionCategoryId = 'all';
     }
 
-    // Remove from persistent storage and save
-    if (this.persistentCustomQuestions) {
+    // Only delete from global persistence when removed by its owner/origin room (not unrelated hosts removing inherited items)
+    const shouldDeleteGlobally = !q.inherited || isAuthor;
+    if (shouldDeleteGlobally && this.persistentCustomQuestions) {
       this.persistentCustomQuestions = this.persistentCustomQuestions.filter(
         item =>
           item.id !== cleanId &&
@@ -916,13 +957,10 @@ class RoomManager {
 
       // Author Cannot Be Imposter Rule:
       // If a custom question is chosen, the player who wrote it is guaranteed to be Innocent!
+      // Matched strictly by authorId/authorTokenHash (never blind global authorName collision).
       let eligibleImposters = connectedPlayers;
       if (chosenPair.isCustom) {
-        const nonAuthors = connectedPlayers.filter(
-          p =>
-            p.id !== chosenPair.authorId &&
-            p.name.toLowerCase() !== (chosenPair.authorName || '').toLowerCase()
-        );
+        const nonAuthors = connectedPlayers.filter(p => !isQuestionAuthor(chosenPair, p, p.id));
         if (nonAuthors.length >= room.settings.imposterCount) {
           eligibleImposters = nonAuthors;
         }
@@ -1475,14 +1513,9 @@ class RoomManager {
     // Map who has voted without leaking target votes
     const votedPlayerIds = Object.keys(room.votes);
 
-    const playerName = player ? player.name.trim().toLowerCase() : '';
     const customQuestionsCount = (room.customQuestions || []).length;
     const myCustomQuestions = (room.customQuestions || [])
-      .filter(
-        q =>
-          q.authorId === socketId ||
-          (playerName && q.authorName && q.authorName.trim().toLowerCase() === playerName)
-      )
+      .filter(q => isQuestionAuthor(q, player, socketId))
       .map(q => ({
         id: q.id,
         normalQuestion: q.normalQuestion,
