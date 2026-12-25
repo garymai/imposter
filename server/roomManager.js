@@ -1487,7 +1487,7 @@ class RoomManager {
     if (!room || room.phase !== 'imposter_guess') {
       return { error: 'Not in imposter guess phase' };
     }
-    const requester = room.players.find(p => p.id === requesterId && p.isConnected);
+    const requester = room.players.find(p => p.id === requesterId && p.isConnected && !p.hasLeft);
     if (!requester) {
       return { error: 'You are not an active player in this room' };
     }
@@ -1496,19 +1496,101 @@ class RoomManager {
     }
 
     const connectedImposters = room.players.filter(
-      p => p.isConnected && room.imposterIds.includes(p.id)
+      p => p.isConnected && !p.hasLeft && room.imposterIds.includes(p.id)
     );
-    if (connectedImposters.length > 0) {
-      return { error: 'An imposter is still connected and guessing!' };
-    }
 
     room.phase = 'results';
     room.winner = 'innocents';
-    room.winReason =
-      room.imposterIds.length > 1
-        ? 'The caught Imposters disconnected before guessing the secret word!'
-        : 'The caught Imposter disconnected before guessing the secret word!';
+    if (connectedImposters.length > 0) {
+      room.winReason =
+        room.imposterIds.length > 1
+          ? 'The Host skipped the Imposters’ guess!'
+          : 'The Host skipped the Imposter’s guess!';
+    } else {
+      room.winReason =
+        room.imposterIds.length > 1
+          ? 'The caught Imposters disconnected before guessing the secret word!'
+          : 'The caught Imposter disconnected before guessing the secret word!';
+    }
     return { room };
+  }
+
+  kickPlayer(roomCode, requesterId, targetPlayerId) {
+    const room = this.rooms.get(roomCode);
+    if (!room) return { error: 'Room not found' };
+    const requester = room.players.find(p => p.id === requesterId && p.isConnected && !p.hasLeft);
+    if (!requester) return { error: 'You are not an active player in this room' };
+    if (room.hostId !== requesterId) return { error: 'Only the host can kick players' };
+    if (typeof targetPlayerId !== 'string' || !targetPlayerId.trim()) {
+      return { error: 'Invalid player ID' };
+    }
+
+    const resolvedTargetId =
+      room.idAliases && Object.prototype.hasOwnProperty.call(room.idAliases, targetPlayerId)
+        ? room.idAliases[targetPlayerId]
+        : targetPlayerId;
+
+    if (resolvedTargetId === requesterId) {
+      return { error: 'Host cannot kick themselves' };
+    }
+
+    const targetIndex = room.players.findIndex(p => p.id === resolvedTargetId && !p.hasLeft);
+    if (targetIndex === -1) {
+      return { error: 'Player not found in this room' };
+    }
+
+    const targetPlayer = room.players[targetIndex];
+    const kickedSocketId = targetPlayer.isConnected ? targetPlayer.id : null;
+    const kickedPlayerName = targetPlayer.name;
+    const targetId = targetPlayer.id;
+
+    // Detach socket mapping and clear any reconnect token
+    this.socketToRoom.delete(targetId);
+    targetPlayer.isConnected = false;
+    targetPlayer.reconnectToken = null;
+
+    if (room.phase === 'lobby') {
+      if (room.previousHostId === targetId) {
+        room.previousHostId = null;
+      }
+      this.clearLobbyDisconnectTimer(`${roomCode}:${targetPlayer.name.toLowerCase()}`);
+      room.players.splice(targetIndex, 1);
+    } else {
+      if (room.previousHostId === targetId) {
+        room.previousHostId = null;
+      }
+      const detachedId = `left_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      targetPlayer.hasLeft = true;
+      this.migratePlayerId(room, targetId, detachedId);
+      this.checkPhaseAutoAdvance(roomCode);
+    }
+
+    return { room, kickedSocketId, kickedPlayerName };
+  }
+
+  forceAdvancePhase(roomCode, requesterId) {
+    const room = this.rooms.get(roomCode);
+    if (!room) return { error: 'Room not found' };
+    const requester = room.players.find(p => p.id === requesterId && p.isConnected && !p.hasLeft);
+    if (!requester) return { error: 'You are not an active player in this room' };
+    if (room.hostId !== requesterId) return { error: 'Only the host can force-advance the phase' };
+
+    if (room.phase === 'role_reveal') {
+      room.phase = 'clue_round';
+      room.currentClueIndex = 0;
+      this.advancePastDisconnectedSpeakers(room);
+      return { room };
+    }
+    if (room.phase === 'question_answering') {
+      room.phase = 'question_reveal';
+      return { room };
+    }
+    if (room.phase === 'voting') {
+      this.tallyVotes(roomCode);
+      return { room };
+    }
+
+    return { error: 'Cannot force-advance from this phase' };
   }
 
   playAgain(roomCode, requesterId) {

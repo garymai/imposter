@@ -350,7 +350,7 @@ function registerSocketHandlers(io, socket) {
     }
   });
 
-  // 9b. Skip Disconnected Imposter Guess (Host only)
+  // 9b. Skip Imposter Guess (Host only — works for disconnected or AFK imposter)
   socket.on('skip_imposter_guess', (payload, callback) => {
     const { cb } = parsePayload(payload, callback);
     try {
@@ -368,6 +368,73 @@ function registerSocketHandlers(io, socket) {
 
       broadcastRoomState(io, res.room);
       if (typeof cb === 'function') cb({ success: true });
+    } catch (err) {
+      if (typeof cb === 'function') cb({ error: err.message });
+    }
+  });
+
+  // 9c. Kick Player (Host only — works in lobby and mid-game)
+  socket.on('kick_player', (payload, callback) => {
+    const { data, cb } = parsePayload(payload, callback);
+    try {
+      const roomCode = roomManager.socketToRoom.get(socket.id);
+      if (!roomCode) {
+        if (typeof cb === 'function') cb({ error: 'Not in a room' });
+        return;
+      }
+
+      const res = roomManager.kickPlayer(roomCode, socket.id, data.targetPlayerId);
+      if (res.error) {
+        if (typeof cb === 'function') cb({ error: res.error });
+        return;
+      }
+
+      if (res.kickedSocketId) {
+        const targetSocket = io.sockets.sockets.get(res.kickedSocketId);
+        if (targetSocket) {
+          targetSocket.emit('kicked', {
+            roomCode,
+            reason: 'You were removed from the room by the host.'
+          });
+          targetSocket.leave(`room_${roomCode}`);
+          const disconnectTimer = setTimeout(() => {
+            try {
+              targetSocket.disconnect(true);
+            } catch {
+              // Ignore disconnect cleanup error
+            }
+          }, 50);
+          if (disconnectTimer.unref) disconnectTimer.unref();
+        }
+      }
+
+      broadcastRoomState(io, res.room);
+      if (typeof cb === 'function') {
+        cb({ success: true, kickedPlayerName: res.kickedPlayerName });
+      }
+    } catch (err) {
+      if (typeof cb === 'function') cb({ error: err.message });
+    }
+  });
+
+  // 9d. Force Advance Phase (Host only — unstick role_reveal, question_answering, voting)
+  socket.on('force_advance', (payload, callback) => {
+    const { cb } = parsePayload(payload, callback);
+    try {
+      const roomCode = roomManager.socketToRoom.get(socket.id);
+      if (!roomCode) {
+        if (typeof cb === 'function') cb({ error: 'Not in a room' });
+        return;
+      }
+
+      const res = roomManager.forceAdvancePhase(roomCode, socket.id);
+      if (res.error) {
+        if (typeof cb === 'function') cb({ error: res.error });
+        return;
+      }
+
+      broadcastRoomState(io, res.room);
+      if (typeof cb === 'function') cb({ success: true, phase: res.room.phase });
     } catch (err) {
       if (typeof cb === 'function') cb({ error: err.message });
     }

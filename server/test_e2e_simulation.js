@@ -474,6 +474,43 @@ async function runE2ESimulation() {
     assert.strictEqual(typeof detectedIp === 'string' && detectedIp.length > 0, true, 'getLocalIpAddress returns valid string');
     console.log('✅ Mid-game imposter leave auto-conclude, End Round stale-token rejoin, full abandon cleanup & networkUtils verified');
 
+    // 18. Host AFK recovery controls E2E (kick_player, force_advance, skip_imposter_guess while connected)
+    const afkH = await createClient();
+    const afkP1 = await createClient();
+    const afkP2 = await createClient();
+    const afkP3 = await createClient();
+    const afkCreate = await emitAck(afkH, 'create_room', { playerName: 'AfkE2EHost', avatar: '👑' });
+    const afkCode = afkCreate.roomCode;
+    await emitAck(afkP1, 'join_room', { roomCode: afkCode, playerName: 'AfkE2E1', avatar: '🐶' });
+    await emitAck(afkP2, 'join_room', { roomCode: afkCode, playerName: 'AfkE2E2', avatar: '🐱' });
+    await emitAck(afkP3, 'join_room', { roomCode: afkCode, playerName: 'AfkE2E3', avatar: '🐸' });
+    const afkP3Kicked = new Promise((resolve) => afkP3.once('kicked', resolve));
+    const kickRes = await emitAck(afkH, 'kick_player', { targetPlayerId: afkP3.id });
+    assert.ok(kickRes.success, 'Host kick_player succeeds in lobby');
+    const kickedPayload = await afkP3Kicked;
+    assert.strictEqual(kickedPayload.roomCode, afkCode, 'Kicked socket receives kicked event');
+
+    await emitAck(afkH, 'start_game', {});
+    await new Promise((r) => setTimeout(r, 60));
+    const nonHostFa = await emitAck(afkP1, 'force_advance', {});
+    assert.ok(nonHostFa.error, 'Non-host force_advance rejected');
+    const faRes = await emitAck(afkH, 'force_advance', {});
+    assert.ok(faRes.success && faRes.phase === 'clue_round', 'Host force_advance unstuck role_reveal');
+    await emitAck(afkH, 'start_voting', {});
+    await new Promise((r) => setTimeout(r, 60));
+    const afkAll = [afkH, afkP1, afkP2];
+    const afkImpSock = afkAll.find((c) => latestState.get(c)?.roleInfo?.role === 'imposter');
+    const afkInnSock = afkAll.find((c) => c !== afkImpSock);
+    await emitAck(afkInnSock, 'submit_vote', { targetIds: [afkImpSock.id] });
+    const faVoteRes = await emitAck(afkH, 'force_advance', {});
+    assert.ok(faVoteRes.success && faVoteRes.phase === 'imposter_guess', 'Host force_advance forced vote tally');
+    const skipConnRes = await emitAck(afkH, 'skip_imposter_guess', {});
+    assert.ok(skipConnRes.success, 'Host skip_imposter_guess succeeds even while imposter is connected');
+    await new Promise((r) => setTimeout(r, 60));
+    assert.strictEqual(latestState.get(afkH).phase, 'results');
+    assert.strictEqual(latestState.get(afkH).winner, 'innocents');
+    console.log('✅ Host AFK recovery E2E controls (kick_player, force_advance, skip_imposter_guess) verified');
+
     console.log('\n🎉 FULL-STACK END-TO-END SIMULATION PASSED COMPLETELY!\n');
   } finally {
     roomManager.lobbyGraceMs = 30000;

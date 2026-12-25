@@ -499,14 +499,19 @@ roomManager.submitVote(hCode, otherPlayers[1].id, [newImpId2]);
 roomManager.submitVote(hCode, newImpId2, [otherPlayers[0].id]);
 assert.strictEqual(recGame.room.phase, 'imposter_guess', 'Caught reconnected imposter enters imposter_guess');
 
-// 35. skipImposterGuess only allowed when all imposters are disconnected
-const failSkip = roomManager.skipImposterGuess(hCode, recGame.room.hostId);
-assert.ok(failSkip.error, 'Cannot skip imposter guess while imposter is connected');
+// 35. skipImposterGuess is host-only and allowed even when imposter is connected (AFK recovery)
+const nonHostSkip = roomManager.skipImposterGuess(
+  hCode,
+  recGame.room.players.find(p => p.id !== recGame.room.hostId).id
+);
+assert.ok(nonHostSkip.error, 'Non-host cannot skip imposter guess');
+const okSkipConnected = roomManager.skipImposterGuess(hCode, recGame.room.hostId);
+assert.ifError(okSkipConnected.error);
+assert.strictEqual(okSkipConnected.room.phase, 'results');
+assert.strictEqual(okSkipConnected.room.winner, 'innocents');
+assert.match(okSkipConnected.room.winReason, /skipped/i);
+// Also verify disconnected imposter skip message
 roomManager.leaveRoom(newImpId2);
-const okSkip = roomManager.skipImposterGuess(hCode, recGame.room.hostId);
-assert.ifError(okSkip.error);
-assert.strictEqual(okSkip.room.phase, 'results');
-assert.strictEqual(okSkip.room.winner, 'innocents');
 
 // playAgain keeps transiently disconnected players with lobby grace timer (prunes hasLeft players)
 roomManager.lobbyGraceMs = 40;
@@ -1291,6 +1296,61 @@ assert.strictEqual(
   0,
   'New joiner reusing departed author name must not see departed author custom questions'
 );
+
+// Host AFK recovery controls: kickPlayer (lobby & mid-game) and forceAdvancePhase
+const afkRoom = roomManager.createRoom('afk_h', 'AfkHost', '👑');
+roomManager.joinRoom(afkRoom.code, 'afk_1', 'Afk1', '🐶');
+roomManager.joinRoom(afkRoom.code, 'afk_2', 'Afk2', '🐱');
+roomManager.joinRoom(afkRoom.code, 'afk_3', 'Afk3', '🐸');
+roomManager.joinRoom(afkRoom.code, 'afk_4', 'Afk4', '🦊');
+assert.ok(roomManager.kickPlayer(afkRoom.code, 'afk_1', 'afk_2').error, 'Non-host cannot kick');
+assert.ok(roomManager.kickPlayer(afkRoom.code, 'afk_h', 'afk_h').error, 'Host cannot kick self');
+const lobbyKick = roomManager.kickPlayer(afkRoom.code, 'afk_h', 'afk_4');
+assert.ifError(lobbyKick.error);
+assert.strictEqual(lobbyKick.kickedSocketId, 'afk_4');
+assert.strictEqual(afkRoom.players.some(p => p.id === 'afk_4'), false, 'Kicked lobby player removed');
+
+// Mid-game kick triggers auto-advance/resolve & clears token
+roomManager.startGame(afkRoom.code, 'afk_h');
+assert.strictEqual(afkRoom.phase, 'role_reveal');
+assert.ok(roomManager.forceAdvancePhase(afkRoom.code, 'afk_1').error, 'Non-host cannot forceAdvance');
+const faClue = roomManager.forceAdvancePhase(afkRoom.code, 'afk_h');
+assert.ifError(faClue.error);
+assert.strictEqual(afkRoom.phase, 'clue_round', 'forceAdvance moves role_reveal -> clue_round');
+roomManager.startVoting(afkRoom.code, 'afk_h');
+const afkImp = afkRoom.imposterIds[0];
+const afkInns = afkRoom.players.filter(p => p.id !== afkImp).map(p => p.id);
+// Only one innocent votes -> host force-advances voting
+roomManager.submitVote(afkRoom.code, afkInns[0], [afkImp]);
+const faVote = roomManager.forceAdvancePhase(afkRoom.code, 'afk_h');
+assert.ifError(faVote.error);
+assert.strictEqual(afkRoom.phase, 'imposter_guess', 'forceAdvance tallies cast votes');
+// Kick a non-host connected player mid-game -> clears token and marks hasLeft (and auto-resolves if imposter)
+const afkKickTarget = afkImp !== 'afk_h' ? afkImp : afkInns.find(id => id !== 'afk_h');
+const kickImpRes = roomManager.kickPlayer(afkRoom.code, 'afk_h', afkKickTarget);
+assert.ifError(kickImpRes.error);
+assert.strictEqual(kickImpRes.kickedSocketId, afkKickTarget);
+assert.strictEqual(afkRoom.players.some(p => p.id === afkKickTarget), false, 'Kicked player detached');
+assert.strictEqual(afkRoom.players.some(p => p.hasLeft), true, 'Kicked mid-game player marked hasLeft');
+if (afkKickTarget === afkImp) {
+  assert.strictEqual(afkRoom.phase, 'results');
+  assert.strictEqual(afkRoom.winner, 'innocents');
+} else {
+  const skipAfRes = roomManager.skipImposterGuess(afkRoom.code, 'afk_h');
+  assert.ifError(skipAfRes.error);
+  assert.strictEqual(afkRoom.phase, 'results');
+  assert.strictEqual(afkRoom.winner, 'innocents');
+}
+
+// Question mode forceAdvance question_answering -> question_reveal
+roomManager.playAgain(afkRoom.code, 'afk_h');
+roomManager.joinRoom(afkRoom.code, 'afk_5', 'Afk5', '🐼');
+roomManager.updateSettings(afkRoom.code, 'afk_h', { gameMode: 'questions' });
+roomManager.startGame(afkRoom.code, 'afk_h');
+roomManager.submitAnswer(afkRoom.code, 'afk_h', 'Partial answer');
+const faQ = roomManager.forceAdvancePhase(afkRoom.code, 'afk_h');
+assert.ifError(faQ.error);
+assert.strictEqual(afkRoom.phase, 'question_reveal', 'forceAdvance moves question_answering -> question_reveal');
 
 console.log('✅ Spoiler gating, non-string input hardening, persistent ID sync, whitespace spoofing, caps, and clearCustomQuestions verified');
 
