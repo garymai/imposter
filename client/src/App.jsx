@@ -8,10 +8,10 @@ import QuestionReveal from './components/QuestionReveal';
 import Voting from './components/Voting';
 import ImposterGuess from './components/ImposterGuess';
 import Results from './components/Results';
-import { WifiOff, LogOut, RotateCcw } from 'lucide-react';
+import { WifiOff, LogOut, RotateCcw, RefreshCw } from 'lucide-react';
 
 function GameContainer() {
-  const { gameState, isConnected, leaveRoom, playAgain } = useSocket();
+  const { gameState, isConnected, rejoinStatus, retryRejoin, leaveRoom, playAgain } = useSocket();
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [confirmEndRound, setConfirmEndRound] = useState(false);
   const leaveTimerRef = useRef(null);
@@ -105,11 +105,38 @@ function GameContainer() {
 
   return (
     <div className="relative min-h-[100dvh] bg-slate-950 text-slate-100 flex flex-col justify-between overflow-x-clip">
-      {/* Offline Alert Bar */}
-      {!isConnected && (
-        <div className="bg-amber-500/90 text-slate-950 px-4 py-2 text-xs font-bold flex items-center justify-center gap-2 sticky top-0 z-[60]">
-          <WifiOff className="w-4 h-4" />
-          <span>Connecting to game server...</span>
+      {/* Offline / Rejoining Alert Bar */}
+      {(!isConnected || rejoinStatus !== 'idle') && (
+        <div
+          role="status"
+          className={`px-4 py-2 text-xs font-bold flex items-center justify-center gap-2 sticky top-0 z-[60] ${
+            rejoinStatus === 'failed'
+              ? 'bg-rose-500/95 text-white'
+              : 'bg-amber-500/90 text-slate-950'
+          }`}
+        >
+          <WifiOff className="w-4 h-4 flex-shrink-0" />
+          <span>
+            {!isConnected
+              ? 'Connecting to game server...'
+              : rejoinStatus === 'failed'
+              ? 'Disconnected from room'
+              : 'Rejoining room...'}
+          </span>
+          {isConnected && rejoinStatus !== 'idle' && (
+            <button
+              type="button"
+              onClick={retryRejoin}
+              className={`ml-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold flex items-center gap-1 border transition ${
+                rejoinStatus === 'failed'
+                  ? 'bg-white/20 hover:bg-white/30 border-white/40 text-white'
+                  : 'bg-slate-950/15 hover:bg-slate-950/25 border-slate-950/30 text-slate-950'
+              }`}
+            >
+              <RefreshCw className="w-3 h-3" />
+              <span>Retry</span>
+            </button>
+          )}
         </div>
       )}
 

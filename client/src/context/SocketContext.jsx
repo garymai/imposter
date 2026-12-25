@@ -3,6 +3,9 @@ import { io } from 'socket.io-client';
 
 const SocketContext = createContext(null);
 const SESSION_STORAGE_KEY = 'imposter_session';
+const MAX_AUTO_REJOIN_ATTEMPTS = 5;
+const BASE_REJOIN_DELAY_MS = 1000;
+const MAX_REJOIN_DELAY_MS = 8000;
 
 function stripRoomParamFromUrl() {
   try {
@@ -40,6 +43,7 @@ export const SocketProvider = ({ children }) => {
   const [socket, setSocket] = useState(null);
   const [gameState, setGameState] = useState(null);
   const [isConnected, setIsConnected] = useState(false);
+  const [rejoinStatus, setRejoinStatus] = useState('idle'); // 'idle' | 'rejoining' | 'failed'
   const [errorState, setErrorState] = useState(null);
   const sessionRef = useRef(undefined);
   if (sessionRef.current === undefined) {
@@ -47,9 +51,23 @@ export const SocketProvider = ({ children }) => {
   }
   const joinSeqRef = useRef(0);
   const pendingRoomCodeRef = useRef(null);
+  const pendingActionRef = useRef(null);
+  const isBoundRef = useRef(false);
+  const inFlightAutoRejoinRef = useRef(false);
+  const rejoinTimerRef = useRef(null);
+  const rejoinAttemptRef = useRef(0);
+  const attemptAutoRejoinRef = useRef(null);
+  const socketRef = useRef(null);
   const errorSeqRef = useRef(0);
   const gameStateRef = useRef(null);
   gameStateRef.current = gameState;
+
+  const clearRejoinTimer = useCallback(() => {
+    if (rejoinTimerRef.current) {
+      clearTimeout(rejoinTimerRef.current);
+      rejoinTimerRef.current = null;
+    }
+  }, []);
 
   const updateGameState = useCallback((next) => {
     gameStateRef.current = next;
@@ -132,11 +150,86 @@ export const SocketProvider = ({ children }) => {
       reconnectionDelayMax: 5000
     });
 
+    const attemptAutoRejoin = (sock, attempt = 0) => {
+      if (unmounted || !sock || !sock.connected) return;
+      const activeSession = sessionRef.current;
+      if (!activeSession) {
+        clearRejoinTimer();
+        inFlightAutoRejoinRef.current = false;
+        setRejoinStatus('idle');
+        return;
+      }
+      clearRejoinTimer();
+      inFlightAutoRejoinRef.current = true;
+      rejoinAttemptRef.current = attempt;
+      setRejoinStatus('rejoining');
+      const reqSeq = ++joinSeqRef.current;
+      pendingRoomCodeRef.current =
+        String(activeSession.roomCode || '').trim().toUpperCase() || null;
+
+      emitWithAck(sock, 'join_room', activeSession, (res) => {
+        if (joinSeqRef.current !== reqSeq) return;
+        inFlightAutoRejoinRef.current = false;
+        if (res?.error) {
+          if (!res.transportError) {
+            pendingRoomCodeRef.current = null;
+            isBoundRef.current = false;
+            rejoinAttemptRef.current = 0;
+            clearRejoinTimer();
+            setRejoinStatus('idle');
+            clearSession();
+            updateGameState(null);
+            reportError(res.error);
+            return;
+          }
+          // Transport timeout: keep pendingRoomCodeRef and sessionRef intact
+          if (isBoundRef.current) {
+            clearRejoinTimer();
+            rejoinAttemptRef.current = 0;
+            setRejoinStatus('idle');
+            return;
+          }
+          if (unmounted || !sock.connected) return;
+          if (attempt < MAX_AUTO_REJOIN_ATTEMPTS) {
+            const delay = Math.min(
+              BASE_REJOIN_DELAY_MS * Math.pow(2, attempt),
+              MAX_REJOIN_DELAY_MS
+            );
+            setRejoinStatus('rejoining');
+            rejoinTimerRef.current = setTimeout(() => {
+              rejoinTimerRef.current = null;
+              attemptAutoRejoin(sock, attempt + 1);
+            }, delay);
+          } else {
+            setRejoinStatus('failed');
+          }
+        } else if (res?.state) {
+          pendingRoomCodeRef.current = null;
+          isBoundRef.current = true;
+          rejoinAttemptRef.current = 0;
+          clearRejoinTimer();
+          setRejoinStatus('idle');
+          const myPlayer = res.state.players?.find((p) => p.id === res.state.myPlayerId);
+          saveSession({
+            roomCode: res.roomCode || res.state.code,
+            playerName: myPlayer?.name || activeSession.playerName,
+            avatar: myPlayer?.avatar || activeSession.avatar,
+            reconnectToken: res.reconnectToken || activeSession.reconnectToken || null
+          });
+          updateGameState(res.state);
+        }
+      });
+    };
+    attemptAutoRejoinRef.current = attemptAutoRejoin;
+
     const handleWakeReconnect = (e) => {
       if (unmounted) return;
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       if (s.connected) {
         s.io?.engine?._hasPingExpired?.();
+        if (sessionRef.current && !isBoundRef.current && !inFlightAutoRejoinRef.current) {
+          attemptAutoRejoin(s, 0);
+        }
         return;
       }
       const ioMgr = s.io;
@@ -157,38 +250,25 @@ export const SocketProvider = ({ children }) => {
 
     s.on('connect', () => {
       console.log('🔌 Connected to game server:', s.id);
+      isBoundRef.current = false;
+      inFlightAutoRejoinRef.current = false;
+      clearRejoinTimer();
       setIsConnected(true);
-      const activeSession = sessionRef.current;
-      if (activeSession) {
-        const reqSeq = ++joinSeqRef.current;
-        pendingRoomCodeRef.current =
-          String(activeSession.roomCode || '').trim().toUpperCase() || null;
-        emitWithAck(s, 'join_room', activeSession, (res) => {
-          if (joinSeqRef.current !== reqSeq) return;
-          pendingRoomCodeRef.current = null;
-          if (res?.error) {
-            if (!res.transportError) {
-              clearSession();
-              updateGameState(null);
-            }
-            reportError(res.error);
-          } else if (res?.state) {
-            const myPlayer = res.state.players?.find((p) => p.id === res.state.myPlayerId);
-            saveSession({
-              roomCode: res.roomCode || res.state.code,
-              playerName: myPlayer?.name || activeSession.playerName,
-              avatar: myPlayer?.avatar || activeSession.avatar,
-              reconnectToken: res.reconnectToken || activeSession.reconnectToken || null
-            });
-            updateGameState(res.state);
-          }
-        });
+      if (sessionRef.current) {
+        attemptAutoRejoin(s, 0);
+      } else {
+        setRejoinStatus('idle');
       }
     });
 
     s.on('disconnect', (reason) => {
       console.log('❌ Disconnected from game server:', reason);
       pendingRoomCodeRef.current = null;
+      pendingActionRef.current = null;
+      isBoundRef.current = false;
+      inFlightAutoRejoinRef.current = false;
+      clearRejoinTimer();
+      setRejoinStatus('idle');
       setIsConnected(false);
       if (reason === 'io server disconnect') {
         joinSeqRef.current += 1;
@@ -206,6 +286,31 @@ export const SocketProvider = ({ children }) => {
       if (!activeCode && !pendingCode) return;
       if (activeCode && state.code !== activeCode) return;
       if (!activeCode && pendingCode !== '*' && state.code !== pendingCode) return;
+
+      if (!activeCode && pendingActionRef.current && state.myPlayerId) {
+        const pending = pendingActionRef.current;
+        const myPlayer = state.players?.find((p) => p.id === state.myPlayerId);
+        pendingActionRef.current = null;
+        pendingRoomCodeRef.current = null;
+        isBoundRef.current = true;
+        saveSession({
+          roomCode: state.code,
+          playerName: myPlayer?.name || pending.playerName,
+          avatar: myPlayer?.avatar || pending.avatar,
+          reconnectToken: null
+        });
+        console.log('🔄 Room state reconciled session:', state);
+        updateGameState(state);
+        return;
+      }
+
+      if (activeCode && state.code === activeCode && !isBoundRef.current) {
+        isBoundRef.current = true;
+        clearRejoinTimer();
+        rejoinAttemptRef.current = 0;
+        setRejoinStatus('idle');
+      }
+
       console.log('🔄 Room state updated:', state);
       updateGameState(state);
     });
@@ -214,10 +319,14 @@ export const SocketProvider = ({ children }) => {
       console.warn('Socket connect error:', err.message);
     });
 
+    socketRef.current = s;
     setSocket(s);
 
     return () => {
       unmounted = true;
+      attemptAutoRejoinRef.current = null;
+      socketRef.current = null;
+      clearRejoinTimer();
       if (typeof document !== 'undefined') {
         document.removeEventListener('visibilitychange', handleWakeReconnect);
       }
@@ -226,7 +335,7 @@ export const SocketProvider = ({ children }) => {
       }
       s.disconnect();
     };
-  }, [clearSession, emitWithAck, reportError, saveSession, updateGameState]);
+  }, [clearRejoinTimer, clearSession, emitWithAck, reportError, saveSession, updateGameState]);
 
   // Clear error after 4 seconds (each new error gets a unique id so repeats reset timer)
   useEffect(() => {
@@ -242,6 +351,18 @@ export const SocketProvider = ({ children }) => {
     setErrorState(null);
   }, [gameState?.phase, gameState?.code]);
 
+  const retryRejoin = useCallback(() => {
+    const s = socketRef.current;
+    if (!s) return;
+    if (!s.connected) {
+      s.connect();
+      return;
+    }
+    if (sessionRef.current && !isBoundRef.current && typeof attemptAutoRejoinRef.current === 'function') {
+      attemptAutoRejoinRef.current(s, 0);
+    }
+  }, []);
+
   const createRoom = useCallback((playerName, avatar, callback) => {
     if (!socket || !socket.connected) {
       const msg = 'Not connected to server — please wait a moment and try again.';
@@ -250,15 +371,46 @@ export const SocketProvider = ({ children }) => {
       return;
     }
     reportError(null);
+    clearRejoinTimer();
+    inFlightAutoRejoinRef.current = false;
+    isBoundRef.current = false;
+    setRejoinStatus('idle');
     clearSession();
     const reqSeq = ++joinSeqRef.current;
     pendingRoomCodeRef.current = '*';
+    pendingActionRef.current = { type: 'create', roomCode: null, playerName, avatar, reqSeq };
     emitWithAck(socket, 'create_room', { playerName, avatar }, (res) => {
       if (joinSeqRef.current !== reqSeq) return;
-      pendingRoomCodeRef.current = null;
       if (res?.error) {
+        if (
+          res.transportError &&
+          sessionRef.current &&
+          gameStateRef.current?.code === sessionRef.current.roomCode
+        ) {
+          pendingActionRef.current = null;
+          pendingRoomCodeRef.current = null;
+          isBoundRef.current = true;
+          if (typeof callback === 'function') {
+            callback({
+              success: true,
+              roomCode: sessionRef.current.roomCode,
+              state: gameStateRef.current,
+              reconciled: true
+            });
+          }
+          return;
+        }
+        pendingActionRef.current = null;
+        pendingRoomCodeRef.current = null;
+        if (res.transportError && !gameStateRef.current && socket.connected) {
+          socket.emit('leave_room');
+        }
         reportError(res.error);
       } else if (res?.state) {
+        pendingActionRef.current = null;
+        pendingRoomCodeRef.current = null;
+        isBoundRef.current = true;
+        setRejoinStatus('idle');
         const myPlayer = res.state.players?.find((p) => p.id === res.state.myPlayerId);
         saveSession({
           roomCode: res.roomCode || res.state.code,
@@ -270,7 +422,7 @@ export const SocketProvider = ({ children }) => {
       }
       if (typeof callback === 'function') callback(res);
     });
-  }, [socket, clearSession, emitWithAck, reportError, saveSession, updateGameState]);
+  }, [socket, clearRejoinTimer, clearSession, emitWithAck, reportError, saveSession, updateGameState]);
 
   const joinRoom = useCallback((roomCode, playerName, avatar, callback) => {
     if (!socket || !socket.connected) {
@@ -280,15 +432,47 @@ export const SocketProvider = ({ children }) => {
       return;
     }
     reportError(null);
+    clearRejoinTimer();
+    inFlightAutoRejoinRef.current = false;
+    isBoundRef.current = false;
+    setRejoinStatus('idle');
     clearSession();
+    const normalizedCode = String(roomCode || '').trim().toUpperCase() || null;
     const reqSeq = ++joinSeqRef.current;
-    pendingRoomCodeRef.current = String(roomCode || '').trim().toUpperCase() || null;
+    pendingRoomCodeRef.current = normalizedCode;
+    pendingActionRef.current = { type: 'join', roomCode: normalizedCode, playerName, avatar, reqSeq };
     emitWithAck(socket, 'join_room', { roomCode, playerName, avatar }, (res) => {
       if (joinSeqRef.current !== reqSeq) return;
-      pendingRoomCodeRef.current = null;
       if (res?.error) {
+        if (
+          res.transportError &&
+          sessionRef.current &&
+          gameStateRef.current?.code === sessionRef.current.roomCode
+        ) {
+          pendingActionRef.current = null;
+          pendingRoomCodeRef.current = null;
+          isBoundRef.current = true;
+          if (typeof callback === 'function') {
+            callback({
+              success: true,
+              roomCode: sessionRef.current.roomCode,
+              state: gameStateRef.current,
+              reconciled: true
+            });
+          }
+          return;
+        }
+        pendingActionRef.current = null;
+        pendingRoomCodeRef.current = null;
+        if (res.transportError && !gameStateRef.current && socket.connected) {
+          socket.emit('leave_room');
+        }
         reportError(res.error);
       } else if (res?.state) {
+        pendingActionRef.current = null;
+        pendingRoomCodeRef.current = null;
+        isBoundRef.current = true;
+        setRejoinStatus('idle');
         const myPlayer = res.state.players?.find((p) => p.id === res.state.myPlayerId);
         saveSession({
           roomCode: res.roomCode || res.state.code,
@@ -300,7 +484,7 @@ export const SocketProvider = ({ children }) => {
       }
       if (typeof callback === 'function') callback(res);
     });
-  }, [socket, clearSession, emitWithAck, reportError, saveSession, updateGameState]);
+  }, [socket, clearRejoinTimer, clearSession, emitWithAck, reportError, saveSession, updateGameState]);
 
   const updateSettings = useCallback((newSettings) => {
     const sentCode = gameStateRef.current?.code;
@@ -441,6 +625,11 @@ export const SocketProvider = ({ children }) => {
   const leaveRoom = useCallback(() => {
     joinSeqRef.current += 1;
     pendingRoomCodeRef.current = null;
+    pendingActionRef.current = null;
+    isBoundRef.current = false;
+    inFlightAutoRejoinRef.current = false;
+    clearRejoinTimer();
+    setRejoinStatus('idle');
     clearSession();
     stripRoomParamFromUrl();
     updateGameState(null);
@@ -448,7 +637,7 @@ export const SocketProvider = ({ children }) => {
     if (socket && socket.connected) {
       socket.emit('leave_room');
     }
-  }, [socket, clearSession, reportError, updateGameState]);
+  }, [socket, clearRejoinTimer, clearSession, reportError, updateGameState]);
 
   return (
     <SocketContext.Provider
@@ -456,6 +645,10 @@ export const SocketProvider = ({ children }) => {
         socket,
         gameState,
         isConnected,
+        rejoinStatus,
+        isRejoining: rejoinStatus === 'rejoining',
+        rejoinFailed: rejoinStatus === 'failed',
+        retryRejoin,
         error: errorState?.text || null,
         setError: reportError,
         createRoom,
