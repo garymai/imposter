@@ -68,6 +68,9 @@ const PORT =
     : 3000;
 
 const io = new Server(server, {
+  allowRequest: (req, callback) => {
+    callback(null, isAllowedOrigin(req.headers.origin));
+  },
   cors: {
     origin: corsOriginHandler,
     methods: ['GET', 'POST']
