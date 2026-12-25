@@ -474,7 +474,6 @@ export const SocketProvider = ({ children }) => {
       if (joinSeqRef.current !== reqSeq) return;
       if (res?.error) {
         if (
-          res.transportError &&
           pendingActionRef.current === null &&
           sessionRef.current &&
           gameStateRef.current?.code === sessionRef.current.roomCode
@@ -570,7 +569,6 @@ export const SocketProvider = ({ children }) => {
       if (joinSeqRef.current !== reqSeq) return;
       if (res?.error) {
         if (
-          res.transportError &&
           pendingActionRef.current === null &&
           sessionRef.current &&
           gameStateRef.current?.code === sessionRef.current.roomCode
