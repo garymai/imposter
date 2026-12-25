@@ -16,6 +16,29 @@ function GameContainer() {
   const [confirmEndRound, setConfirmEndRound] = useState(false);
   const leaveTimerRef = useRef(null);
   const endTimerRef = useRef(null);
+  const prevConnectedRef = useRef(isConnected);
+
+  useEffect(() => {
+    if (!isConnected || rejoinStatus !== 'idle' || !gameState?.isHost) {
+      setConfirmEndRound(false);
+      if (endTimerRef.current) {
+        clearTimeout(endTimerRef.current);
+        endTimerRef.current = null;
+      }
+    }
+  }, [isConnected, rejoinStatus, gameState?.isHost]);
+
+  useEffect(() => {
+    const wasConnected = prevConnectedRef.current;
+    prevConnectedRef.current = isConnected;
+    if (wasConnected && !isConnected) {
+      setConfirmLeave(false);
+      if (leaveTimerRef.current) {
+        clearTimeout(leaveTimerRef.current);
+        leaveTimerRef.current = null;
+      }
+    }
+  }, [isConnected]);
 
   useEffect(() => {
     if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
