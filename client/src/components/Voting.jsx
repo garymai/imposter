@@ -11,6 +11,8 @@ export default function Voting() {
   const prevIdToNameRef = useRef(new Map());
 
   const requiredVotes = gameState?.settings?.imposterCount || 1;
+  const isQuestionMode =
+    gameState?.settings?.gameMode === 'questions' || Boolean(gameState?.revealedQuestion);
   const myPlayerId = gameState?.myPlayerId;
   const players = gameState?.players || EMPTY_PLAYERS;
   const connectedPlayers = players.filter((p) => p.isConnected !== false);
@@ -75,19 +77,20 @@ export default function Voting() {
 
     if (requiredVotes === 1) {
       setSelectedIds([targetId]);
-    } else {
-      // 2 votes mode
-      if (selectedIds.includes(targetId)) {
-        setSelectedIds(selectedIds.filter((id) => id !== targetId));
-      } else {
-        if (selectedIds.length < requiredVotes) {
-          setSelectedIds([...selectedIds, targetId]);
-        } else {
-          // If already selected 2, replace the oldest selection
-          setSelectedIds([selectedIds[1], targetId]);
-        }
-      }
+      return;
     }
+
+    // 2 votes mode: use functional updater so rapid/same-tick taps never drop selections
+    setSelectedIds((prev) => {
+      if (prev.includes(targetId)) {
+        return prev.filter((id) => id !== targetId);
+      }
+      if (prev.length < requiredVotes) {
+        return [...prev, targetId];
+      }
+      // If already selected 2, replace the oldest selection
+      return [...prev.slice(1), targetId];
+    });
   };
 
   const handleConfirmVote = () => {
@@ -157,7 +160,7 @@ export default function Voting() {
         </div>
 
         {/* Suspect Candidate Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-6">
+        <div className={`grid grid-cols-1 ${isQuestionMode ? '' : 'sm:grid-cols-2 '}gap-3 mb-6`}>
           {candidates.map((player) => {
             const isSelected = selectedIds.includes(player.id);
 
