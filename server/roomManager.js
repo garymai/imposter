@@ -648,14 +648,30 @@ class RoomManager {
       existingPlayer.isConnected = true;
       // Rotate reconnectToken on valid multi-tab takeover so superseded tabs cannot re-takeover
       if (replacedSocketId) {
+        const oldTokenHash = hashToken(existingPlayer.reconnectToken);
         existingPlayer.reconnectToken = this.generateReconnectToken();
         const newTokenHash = hashToken(existingPlayer.reconnectToken);
         if (Array.isArray(room.customQuestions)) {
           room.customQuestions.forEach(q => {
-            if (!q.inherited && q.authorId === socketId) {
+            if (
+              (!q.inherited && q.authorId === socketId) ||
+              (oldTokenHash && q.authorTokenHash === oldTokenHash)
+            ) {
               q.authorTokenHash = newTokenHash;
             }
           });
+        }
+        if (oldTokenHash && newTokenHash && Array.isArray(this.persistentCustomQuestions)) {
+          let updatedPersistent = false;
+          this.persistentCustomQuestions.forEach(q => {
+            if (q.authorTokenHash === oldTokenHash) {
+              q.authorTokenHash = newTokenHash;
+              updatedPersistent = true;
+            }
+          });
+          if (updatedPersistent) {
+            saveCustomQuestions(this.persistentCustomQuestions);
+          }
         }
       }
 
@@ -1011,38 +1027,50 @@ class RoomManager {
 
     const authorTokenHash = hashToken(player.reconnectToken);
     const createdAt = new Date().toISOString();
-    const customPair = {
-      id: existingPersistent
-        ? existingPersistent.id
-        : `custom_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-      authorId: socketId,
-      authorTokenHash,
-      originRoomCode: roomCode,
-      authorName: player.name || 'A Player',
-      category: 'Custom Questions',
-      icon: '⭐',
-      normalQuestion: cleanNormal,
-      imposterQuestion: cleanImposter,
-      isCustom: true,
-      inherited: false,
-      createdAt
-    };
+    const isOriginalPersistentOwner = Boolean(
+      existingPersistent &&
+        existingPersistent.authorTokenHash &&
+        authorTokenHash &&
+        existingPersistent.authorTokenHash === authorTokenHash
+    );
+    const customPair = existingPersistent
+      ? {
+          id: existingPersistent.id,
+          authorId: isOriginalPersistentOwner ? socketId : null,
+          authorTokenHash: existingPersistent.authorTokenHash,
+          originRoomCode: existingPersistent.originRoomCode,
+          authorName: existingPersistent.authorName,
+          category: 'Custom Questions',
+          icon: existingPersistent.icon || '⭐',
+          normalQuestion: cleanNormal,
+          imposterQuestion: cleanImposter,
+          isCustom: true,
+          inherited: !isOriginalPersistentOwner,
+          createdAt: existingPersistent.createdAt || createdAt
+        }
+      : {
+          id: `custom_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+          authorId: socketId,
+          authorTokenHash,
+          originRoomCode: roomCode,
+          authorName: player.name || 'A Player',
+          category: 'Custom Questions',
+          icon: '⭐',
+          normalQuestion: cleanNormal,
+          imposterQuestion: cleanImposter,
+          isCustom: true,
+          inherited: false,
+          createdAt
+        };
 
     room.customQuestions.push(customPair);
 
-    // Persist to server custom_questions.json storage (keeping author metadata consistent on re-add)
+    // Persist new custom questions without overwriting existing owners on re-add
     if (!existingPersistent) {
       this.persistentCustomQuestions.push({ ...customPair, authorId: null, inherited: false });
       if (this.persistentCustomQuestions.length > 200) {
         this.persistentCustomQuestions = this.persistentCustomQuestions.slice(-200);
       }
-      saveCustomQuestions(this.persistentCustomQuestions);
-    } else {
-      existingPersistent.authorId = null;
-      existingPersistent.authorTokenHash = authorTokenHash;
-      existingPersistent.originRoomCode = roomCode;
-      existingPersistent.authorName = customPair.authorName;
-      existingPersistent.createdAt = createdAt;
       saveCustomQuestions(this.persistentCustomQuestions);
     }
 

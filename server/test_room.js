@@ -965,8 +965,14 @@ assert.strictEqual(addA.customPair.id, addB.customPair.id, 'Concurrent rooms reu
 roomManager.removeCustomQuestion(syncRoomB.code, 'sync_b', addB.customPair.id);
 assert.strictEqual(
   roomManager.persistentCustomQuestions.length,
+  1,
+  'Non-owner room removing re-added question does NOT delete it from persistentCustomQuestions'
+);
+roomManager.removeCustomQuestion(syncRoomA.code, 'sync_a', addA.customPair.id);
+assert.strictEqual(
+  roomManager.persistentCustomQuestions.length,
   0,
-  'Removing synced question deletes it from persistentCustomQuestions'
+  'Owner room removing synced question deletes it from persistentCustomQuestions'
 );
 
 // Host clearCustomQuestions resets room custom questions & Custom Questions category
@@ -1282,7 +1288,7 @@ const tab3NewTok = roomManager.joinRoom(rotRoom.code, 'rot_tab3', 'RotHost', '�
 assert.ifError(tab3NewTok.error);
 assert.notStrictEqual(tab3NewTok.reconnectToken, tab2.reconnectToken, 'Chained takeover rotates token again');
 
-// Re-adding a previously cleared persistent question keeps authorName consistent between room and persistence
+// Re-adding an already-persisted custom question preserves original global ownership (BUG-01)
 roomManager.persistentCustomQuestions = [];
 const metaRoom = roomManager.createRoom('meta_a1', 'AuthorOne', '👑');
 roomManager.joinRoom(metaRoom.code, 'meta_a2', 'AuthorTwo', '🐶');
@@ -1292,6 +1298,8 @@ const metaFirst = roomManager.addCustomQuestion(metaRoom.code, 'meta_a1', {
 });
 assert.ifError(metaFirst.error);
 assert.strictEqual(metaFirst.customPair.authorTokenHash, undefined, 'Public customPair must not expose authorTokenHash');
+const metaOrigEntry = roomManager.persistentCustomQuestions.find(q => q.id === metaFirst.customPair.id);
+const metaOrigHash = metaOrigEntry.authorTokenHash;
 roomManager.clearCustomQuestions(metaRoom.code, 'meta_a1');
 const metaSecond = roomManager.addCustomQuestion(metaRoom.code, 'meta_a2', {
   normalQuestion: 'Consistent Meta Normal?',
@@ -1300,11 +1308,70 @@ const metaSecond = roomManager.addCustomQuestion(metaRoom.code, 'meta_a2', {
 assert.ifError(metaSecond.error);
 const persistentMatch = roomManager.persistentCustomQuestions.find(q => q.id === metaSecond.customPair.id);
 assert.ok(persistentMatch);
-assert.strictEqual(metaSecond.customPair.authorName, 'AuthorTwo');
+assert.strictEqual(metaSecond.customPair.authorName, 'AuthorOne', 'Re-added room copy preserves original authorName');
+assert.strictEqual(metaSecond.customPair.inherited, true, 'Non-owner re-add is marked inherited');
+assert.strictEqual(persistentMatch.authorName, 'AuthorOne', 'persistentCustomQuestions authorName must not be hijacked on re-add');
+assert.strictEqual(persistentMatch.authorTokenHash, metaOrigHash, 'persistentCustomQuestions authorTokenHash must not be overwritten');
+assert.strictEqual(persistentMatch.originRoomCode, metaRoom.code, 'persistentCustomQuestions originRoomCode must not be overwritten');
+
+// Another room host removing inherited question, re-adding, and deleting cannot wipe it from global persistence
+const hijackRoomB = roomManager.createRoom('hij_cq_bob', 'BobHij', '🐱');
+assert.ifError(roomManager.removeCustomQuestion(hijackRoomB.code, 'hij_cq_bob', metaFirst.customPair.id).error);
+const bobReAdd = roomManager.addCustomQuestion(hijackRoomB.code, 'hij_cq_bob', {
+  normalQuestion: 'Consistent Meta Normal?',
+  imposterQuestion: 'Consistent Meta Imposter?'
+});
+assert.ifError(bobReAdd.error);
+const bobRm = roomManager.removeCustomQuestion(hijackRoomB.code, 'hij_cq_bob', bobReAdd.customPair.id);
+assert.ifError(bobRm.error);
 assert.strictEqual(
-  persistentMatch.authorName,
-  metaSecond.customPair.authorName,
-  'persistentCustomQuestions authorName must stay consistent on re-add'
+  roomManager.persistentCustomQuestions.some(q => q.id === metaFirst.customPair.id),
+  true,
+  'Unrelated host re-adding and removing a persisted question must NOT delete it globally'
+);
+
+// Original owner re-adding keeps global ownership & deletion rights
+roomManager.clearCustomQuestions(metaRoom.code, 'meta_a1');
+const origReAddClean = roomManager.addCustomQuestion(metaRoom.code, 'meta_a1', {
+  normalQuestion: 'Consistent Meta Normal?',
+  imposterQuestion: 'Consistent Meta Imposter?'
+});
+assert.ifError(origReAddClean.error);
+assert.strictEqual(origReAddClean.customPair.inherited, false, 'Original owner re-add is not marked inherited');
+assert.ifError(roomManager.removeCustomQuestion(metaRoom.code, 'meta_a1', origReAddClean.customPair.id).error);
+assert.strictEqual(
+  roomManager.persistentCustomQuestions.some(q => q.id === metaFirst.customPair.id),
+  false,
+  'Original owner can still delete their persisted question globally'
+);
+
+// Multi-tab takeover token rotation updates and persists authorTokenHash in persistentCustomQuestions (BUG-05)
+roomManager.persistentCustomQuestions = [];
+const rotCqRoom = roomManager.createRoom('rot_cq_1', 'RotCqAuthor', '🦊');
+const rotTok1 = rotCqRoom.players[0].reconnectToken;
+const rotCqAdd = roomManager.addCustomQuestion(rotCqRoom.code, 'rot_cq_1', {
+  normalQuestion: 'Token Rotation Normal?',
+  imposterQuestion: 'Token Rotation Imposter?'
+});
+assert.ifError(rotCqAdd.error);
+await roomManager.flushCustomQuestions();
+const rotTakeover = roomManager.joinRoom(rotCqRoom.code, 'rot_cq_2', 'RotCqAuthor', '🦊', rotTok1);
+assert.ifError(rotTakeover.error);
+const rotTok2 = rotTakeover.reconnectToken;
+assert.notStrictEqual(rotTok1, rotTok2);
+await roomManager.flushCustomQuestions();
+const cryptoMod = require('crypto');
+const rotHash1 = cryptoMod.createHash('sha256').update(rotTok1).digest('hex');
+const rotHash2 = cryptoMod.createHash('sha256').update(rotTok2).digest('hex');
+const rotDisk = JSON.parse(fs.readFileSync(customQuestionsTestFile, 'utf-8'));
+const rotDiskEntry = rotDisk.find(q => q.id === rotCqAdd.customPair.id);
+assert.ok(rotDiskEntry, 'Persisted question must still exist on disk after token rotation');
+assert.strictEqual(rotDiskEntry.authorTokenHash, rotHash2, 'Disk authorTokenHash must update to rotated token hash');
+assert.notStrictEqual(rotDiskEntry.authorTokenHash, rotHash1, 'Disk authorTokenHash must not remain stale old token hash');
+assert.strictEqual(
+  roomManager.getClientState(rotCqRoom, 'rot_cq_2').myCustomQuestions.length,
+  1,
+  'Author with rotated token retains visibility of own custom question'
 );
 
 // Same-room post-leave name collision does NOT leak previous author's custom questions
