@@ -668,6 +668,59 @@ async function runE2ESimulation() {
         '203.0.113.42',
         'Falls back to X-Real-IP when TRUST_PROXY=1 and XFF missing'
       );
+      process.env.TRUST_PROXY = '2';
+      assert.strictEqual(
+        getClientIp({ handshake: { address: '127.0.0.1', headers: { 'x-forwarded-for': '1.1.1.1, 198.51.100.1, 203.0.113.9' } } }),
+        '198.51.100.1',
+        'Uses 2nd hop from right when TRUST_PROXY=2'
+      );
+      process.env.TRUST_PROXY = 'true';
+      assert.strictEqual(
+        getClientIp({ handshake: { address: '127.0.0.1', headers: { 'x-forwarded-for': '1.1.1.1, 2.2.2.2' } } }),
+        '1.1.1.1',
+        'Trusts all hops when TRUST_PROXY=true (matches Express req.ip)'
+      );
+      process.env.TRUST_PROXY = 'loopback';
+      assert.strictEqual(
+        getClientIp({ handshake: { address: '203.0.113.77', headers: { 'x-forwarded-for': '1.2.3.4' } } }),
+        '203.0.113.77',
+        'TRUST_PROXY=loopback ignores XFF from untrusted peer'
+      );
+      assert.strictEqual(
+        getClientIp({ handshake: { address: '127.0.0.1', headers: { 'x-forwarded-for': '1.2.3.4, 198.51.100.9', 'x-real-ip': '9.9.9.9' } } }),
+        '198.51.100.9',
+        'TRUST_PROXY=loopback walks XFF right-to-left and ignores X-Real-IP when XFF is present'
+      );
+      assert.strictEqual(
+        getClientIp({ handshake: { address: '::ffff:127.0.0.1', headers: { 'x-forwarded-for': '198.51.100.9' } } }),
+        '198.51.100.9',
+        'TRUST_PROXY=loopback accepts XFF from trusted IPv4-mapped loopback peer'
+      );
+      process.env.TRUST_PROXY = '127.0.0.1';
+      assert.strictEqual(
+        getClientIp({ handshake: { address: '198.51.100.55', headers: { 'x-forwarded-for': '8.8.8.8' } } }),
+        '198.51.100.55',
+        'TRUST_PROXY=127.0.0.1 ignores XFF from untrusted peer'
+      );
+      process.env.TRUST_PROXY = '198.51.100.1';
+      assert.strictEqual(
+        getClientIp({ handshake: { address: '::ffff:127.0.0.1', headers: { 'x-real-ip': '9.9.9.9' } } }),
+        '127.0.0.1',
+        'TRUST_PROXY=198.51.100.1 ignores X-Real-IP from untrusted peer'
+      );
+      process.env.TRUST_PROXY = '10.0.0.0/8';
+      assert.strictEqual(
+        getClientIp({ handshake: { address: '203.0.113.99', headers: { 'x-forwarded-for': '198.51.100.2' } } }),
+        '203.0.113.99',
+        'TRUST_PROXY=10.0.0.0/8 ignores XFF from untrusted peer'
+      );
+      process.env.TRUST_PROXY = 'loopback, 10.0.0.0/8';
+      assert.strictEqual(
+        getClientIp({ handshake: { address: '127.0.0.1', headers: { 'x-forwarded-for': '1.2.3.4, 198.51.100.9, 10.1.2.3' } } }),
+        '198.51.100.9',
+        'TRUST_PROXY comma-separated list validates each hop right-to-left'
+      );
+      process.env.TRUST_PROXY = '1';
 
       // Bounded rate limiter cap check under 4,000+ distinct-IP burst
       const bounded = createBoundedRateLimiter({ windowMs: 60000, maxPerWindow: 15, maxEntries: 500, pruneIntervalMs: 30000 });
@@ -738,6 +791,15 @@ async function runE2ESimulation() {
         }
       }
       assert.ok(floodLimited >= 5, `Rapid mutation flood must be throttled (got ${floodLimited})`);
+
+      // Live untrusted proxy peer cannot bypass create_room rate limit with spoofed XFF/X-Real-IP
+      process.env.TRUST_PROXY = '198.51.100.1';
+      const spoofedClient = await createClientWithIp('198.51.100.250');
+      const spoofedRes = await emitAck(spoofedClient, 'create_room', { playerName: 'Spoof', avatar: '🤖' });
+      assert.ok(
+        spoofedRes && spoofedRes.error && /too many rooms/i.test(spoofedRes.error),
+        `Untrusted peer must not bypass create_room rate limit via spoofed XFF (got ${JSON.stringify(spoofedRes)})`
+      );
       console.log('✅ TRUST_PROXY IP extraction, bounded rate map, 24p LAN join, brute-force & mutation limits verified');
     } finally {
       if (prevTrustProxy === undefined) delete process.env.TRUST_PROXY;

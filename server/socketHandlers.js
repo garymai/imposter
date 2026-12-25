@@ -1,3 +1,4 @@
+const proxyaddr = require('proxy-addr');
 const roomManager = require('./roomManager');
 
 let registeredIo = null;
@@ -52,28 +53,62 @@ function normalizeIp(raw) {
   return trimmed;
 }
 
+let cachedTrustProxyRaw;
+let cachedTrustProxyFn = () => false;
+
+function compileTrustProxy(val) {
+  if (typeof val === 'function') return val;
+  if (val === false || val === null || val === undefined) {
+    return () => false;
+  }
+  if (val === true) {
+    return () => true;
+  }
+  if (typeof val === 'number') {
+    return (addr, i) => i < val;
+  }
+  if (typeof val === 'string') {
+    const entries = val
+      .split(',')
+      .map((v) => v.trim())
+      .filter(Boolean);
+    return proxyaddr.compile(entries);
+  }
+  return proxyaddr.compile(val || []);
+}
+
+function getTrustProxyFn(rawVal) {
+  if (rawVal !== cachedTrustProxyRaw) {
+    cachedTrustProxyFn = compileTrustProxy(parseTrustProxySetting(rawVal));
+    cachedTrustProxyRaw = rawVal;
+  }
+  return cachedTrustProxyFn;
+}
+
 function getClientIp(socket) {
+  const peer = typeof socket?.handshake?.address === 'string'
+    ? socket.handshake.address.trim()
+    : '';
+  if (!peer) {
+    return socket?.id || 'unknown';
+  }
   const trustProxy = parseTrustProxySetting(process.env.TRUST_PROXY);
-  if (trustProxy !== false) {
-    const headers = socket?.handshake?.headers || {};
-    const xff = headers['x-forwarded-for'];
-    if (typeof xff === 'string' && xff.trim()) {
-      const parts = xff.split(',').map((s) => normalizeIp(s)).filter(Boolean);
-      if (parts.length > 0) {
-        if (typeof trustProxy === 'number' && trustProxy > 0) {
-          const idx = Math.max(0, parts.length - trustProxy);
-          return parts[idx];
-        }
-        return parts[0];
-      }
-    }
+  if (trustProxy === false) {
+    return normalizeIp(peer) || socket?.id || 'unknown';
+  }
+  const trustFn = getTrustProxyFn(process.env.TRUST_PROXY);
+  const headers = socket?.handshake?.headers || {};
+  const xff = headers['x-forwarded-for'];
+  const hasXff = typeof xff === 'string' && xff.trim() !== '';
+  if (!hasXff && trustFn(peer, 0)) {
     const realIp = headers['x-real-ip'];
     if (typeof realIp === 'string' && realIp.trim()) {
       const normalized = normalizeIp(realIp);
       if (normalized) return normalized;
     }
   }
-  return normalizeIp(socket?.handshake?.address) || socket?.id || 'unknown';
+  const resolved = proxyaddr({ headers, socket: { remoteAddress: peer } }, trustFn);
+  return normalizeIp(resolved) || normalizeIp(peer) || socket?.id || 'unknown';
 }
 
 function createBoundedRateLimiter({
