@@ -179,7 +179,7 @@ class RoomManager {
     this.socketToRoom = new Map(); // socketId -> roomCode
     this.roomCleanupTimers = new Map(); // roomCode -> Timeout
     this.lobbyDisconnectTimers = new Map(); // `${roomCode}:${lowerName}` -> Timeout
-    this.clueDisconnectTimers = new Map(); // roomCode -> Timeout
+    this.clueDisconnectTimers = new Map(); // roomCode -> { timer, speakerId }
     this.onRoomUpdated = null;
     this.lobbyGraceMs = 30000;
     this.clueDisconnectGraceMs = 15000;
@@ -204,18 +204,23 @@ class RoomManager {
   clearClueDisconnectTimer(code) {
     const existing = this.clueDisconnectTimers.get(code);
     if (existing) {
-      clearTimeout(existing);
+      clearTimeout(existing.timer);
       this.clueDisconnectTimers.delete(code);
     }
   }
 
   scheduleClueDisconnectSkip(room, expectedSpeakerId) {
     const code = room.code;
+    const existing = this.clueDisconnectTimers.get(code);
+    if (existing && existing.speakerId === expectedSpeakerId) {
+      return;
+    }
     this.clearClueDisconnectTimer(code);
     const timer = setTimeout(() => {
       this.clueDisconnectTimers.delete(code);
       const currentRoom = this.rooms.get(code);
       if (!currentRoom || currentRoom.phase !== 'clue_round') return;
+      if (!currentRoom.players.some(p => p.isConnected && !p.hasLeft)) return;
       if (currentRoom.clueOrder[currentRoom.currentClueIndex] !== expectedSpeakerId) return;
       const speaker = currentRoom.players.find(p => p.id === expectedSpeakerId);
       if (speaker && speaker.isConnected) return;
@@ -225,7 +230,7 @@ class RoomManager {
       }
     }, this.clueDisconnectGraceMs);
     if (timer.unref) timer.unref();
-    this.clueDisconnectTimers.set(code, timer);
+    this.clueDisconnectTimers.set(code, { timer, speakerId: expectedSpeakerId });
   }
 
   scheduleLobbyDisconnectTimer(room, player) {
@@ -261,6 +266,7 @@ class RoomManager {
         return;
       }
       if (!remainingConnected.some(p => p.id === currentRoom.hostId)) {
+        currentRoom.previousHostId = null;
         currentRoom.players.forEach(p => {
           p.isHost = false;
         });
@@ -494,15 +500,15 @@ class RoomManager {
   }
 
   createRoom(hostSocketId, playerName, avatar = '🦊') {
-    if (this.socketToRoom.has(hostSocketId)) {
-      this.leaveRoom(hostSocketId, { explicit: true });
-    }
-
     if (this.rooms.size >= this.maxRooms) {
       throw new Error('Server room limit reached. Please try again later.');
     }
 
     const roomCode = this.generateRoomCode();
+
+    if (this.socketToRoom.has(hostSocketId)) {
+      this.leaveRoom(hostSocketId, { explicit: true });
+    }
     const hostPlayer = {
       id: hostSocketId,
       name: cleanString(playerName, 30) || 'Host',
@@ -538,6 +544,8 @@ class RoomManager {
       imposterIds: [],
       clueOrder: [],
       currentClueIndex: 0,
+      lastClueAdvanceAt: 0,
+      lastClueAdvanceBy: null,
       readyPlayers: new Set(),
       votes: {}, // voterId -> [targetId1, ...]
       voteResults: null, // { accusedIds, voteCounts, tied }
@@ -808,6 +816,8 @@ class RoomManager {
         }
 
         if (!connectedPlayers.some(p => p.id === room.hostId)) {
+          // Explicit host departure clears previousHostId (including intermediate B leaving after A->B)
+          room.previousHostId = null;
           room.players.forEach(p => {
             p.isHost = false;
           });
@@ -822,6 +832,9 @@ class RoomManager {
         if (connectedPlayers.length > 0 && !connectedPlayers.some(p => p.id === room.hostId)) {
           if (!room.previousHostId) {
             room.previousHostId = room.hostId;
+          } else {
+            // Clear previousHostId on multi-hop lobby host transfer (A->B->C)
+            room.previousHostId = null;
           }
           room.players.forEach(p => {
             p.isHost = false;
@@ -874,6 +887,7 @@ class RoomManager {
         this.rooms.delete(code);
         return { roomCode: code, deleted: true };
       } else {
+        this.clearClueDisconnectTimer(code);
         this.scheduleRoomCleanup(code, this.roomCleanupMs);
       }
     }
@@ -1225,6 +1239,8 @@ class RoomManager {
       room.imposterIds = imposterIds;
       room.clueOrder = [];
       room.currentClueIndex = 0;
+      room.lastClueAdvanceAt = 0;
+      room.lastClueAdvanceBy = null;
       room.readyPlayers = new Set();
       room.votes = {};
       room.voteResults = null;
@@ -1277,6 +1293,8 @@ class RoomManager {
     room.imposterIds = imposterIds;
     room.clueOrder = clueOrder;
     room.currentClueIndex = 0;
+    room.lastClueAdvanceAt = 0;
+    room.lastClueAdvanceBy = null;
     room.readyPlayers = new Set();
     room.votes = {};
     room.voteResults = null;
@@ -1812,6 +1830,8 @@ class RoomManager {
     room.imposterIds = [];
     room.clueOrder = [];
     room.currentClueIndex = 0;
+    room.lastClueAdvanceAt = 0;
+    room.lastClueAdvanceBy = null;
     room.readyPlayers.clear();
     room.votes = {};
     room.voteResults = null;

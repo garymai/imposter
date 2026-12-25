@@ -63,15 +63,16 @@ function registerSocketHandlers(io, socket) {
       }
 
       const prevCode = roomManager.socketToRoom.get(socket.id);
-      if (prevCode) {
+      const room = roomManager.createRoom(socket.id, data.playerName, data.avatar);
+
+      if (prevCode && prevCode !== room.code) {
         socket.leave(`room_${prevCode}`);
-        const prevRes = roomManager.leaveRoom(socket.id, { explicit: true });
-        if (prevRes && prevRes.room && !prevRes.deleted) {
-          broadcastRoomState(io, prevRes.room);
+        const prevRoom = roomManager.rooms.get(prevCode);
+        if (prevRoom) {
+          broadcastRoomState(io, prevRoom);
         }
       }
 
-      const room = roomManager.createRoom(socket.id, data.playerName, data.avatar);
       socket.join(`room_${room.code}`);
       const clientState = roomManager.getClientState(room, socket.id);
       const reconnectToken = room.players[0]?.reconnectToken;

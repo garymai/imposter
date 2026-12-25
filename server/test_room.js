@@ -1656,6 +1656,105 @@ for (const gm of ['classic', 'questions']) {
   assert.ok(!/voted out an innocent/i.test(zvRoom.winReason), 'Must not claim innocents voted out an innocent when 0 votes cast');
 }
 
+// createRoom rejects MAX_ROOMS overflow WITHOUT evicting caller from previous room (BUG-04)
+{
+  const prevMaxRooms = roomManager.maxRooms;
+  const rKeep = roomManager.createRoom('keep_h', 'KeepH', '👑');
+  roomManager.joinRoom(rKeep.code, 'keep_p1', 'KeepP1', '🐶');
+  roomManager.maxRooms = roomManager.rooms.size;
+  assert.throws(
+    () => roomManager.createRoom('keep_p1', 'KeepP1New', '🐱'),
+    /room limit/i,
+    'createRoom throws when MAX_ROOMS reached'
+  );
+  assert.strictEqual(roomManager.socketToRoom.get('keep_p1'), rKeep.code, 'Caller stays mapped to previous room');
+  assert.strictEqual(rKeep.players.some(p => p.id === 'keep_p1'), true, 'Caller stays in previous lobby');
+  roomManager.maxRooms = prevMaxRooms;
+}
+
+// clueDisconnectTimers not reset by unrelated player churn (BUG-06)
+{
+  const origGrace = roomManager.clueDisconnectGraceMs;
+  roomManager.clueDisconnectGraceMs = 100;
+  const churnRoom = roomManager.createRoom('ch_0', 'CH0', '👑');
+  for (let i = 1; i <= 3; i++) roomManager.joinRoom(churnRoom.code, `ch_${i}`, `CH${i}`, '🐱');
+  roomManager.startGame(churnRoom.code, 'ch_0');
+  churnRoom.players.forEach(p => roomManager.playerReady(churnRoom.code, p.id));
+  const sp0 = churnRoom.clueOrder[0];
+  const flapper = churnRoom.players.find(p => p.id !== sp0 && p.id !== 'ch_0');
+  const flapperTok = flapper.reconnectToken;
+  roomManager.leaveRoom(sp0);
+  for (let k = 0; k < 4; k++) {
+    await new Promise(r => setTimeout(r, 35));
+    roomManager.leaveRoom(flapper.id);
+    roomManager.joinRoom(churnRoom.code, flapper.id, flapper.name, flapper.avatar, flapperTok);
+  }
+  assert.ok(
+    churnRoom.currentClueIndex > 0 || churnRoom.phase !== 'clue_round',
+    'Unrelated player churn must not starve/reset disconnected speaker grace timer'
+  );
+  roomManager.clueDisconnectGraceMs = origGrace;
+}
+
+// clueDisconnectTimers cleared and guarded when room reaches 0 connected players (BUG-07)
+{
+  const origGrace = roomManager.clueDisconnectGraceMs;
+  roomManager.clueDisconnectGraceMs = 60;
+  const zeroRoom = roomManager.createRoom('zr_0', 'ZR0', '👑');
+  roomManager.joinRoom(zeroRoom.code, 'zr_1', 'ZR1', '🐶');
+  roomManager.joinRoom(zeroRoom.code, 'zr_2', 'ZR2', '🐱');
+  roomManager.startGame(zeroRoom.code, 'zr_0');
+  zeroRoom.players.forEach(p => roomManager.playerReady(zeroRoom.code, p.id));
+  const zSp0 = zeroRoom.clueOrder[0];
+  roomManager.leaveRoom(zSp0);
+  for (const p of zeroRoom.players) {
+    if (p.id !== zSp0) roomManager.leaveRoom(p.id);
+  }
+  assert.strictEqual(roomManager.clueDisconnectTimers.has(zeroRoom.code), false, 'Clue disconnect timer cleared at 0 connected');
+  await new Promise(r => setTimeout(r, 100));
+  assert.strictEqual(zeroRoom.phase, 'clue_round', '0-connected room must not auto-advance to voting');
+  assert.strictEqual(zeroRoom.currentClueIndex, 0);
+  roomManager.clueDisconnectGraceMs = origGrace;
+}
+
+// Lobby multi-hop transient disconnect (A->B->C) and intermediate explicit B leave clear previousHostId (BUG-08)
+for (const bAction of ['disconnect', 'explicit']) {
+  const lhRoom = roomManager.createRoom(`lh_${bAction}_a`, 'HostA', '👑');
+  const aTok = lhRoom.players[0].reconnectToken;
+  roomManager.joinRoom(lhRoom.code, `lh_${bAction}_b`, 'PlayerB', '🐱');
+  roomManager.joinRoom(lhRoom.code, `lh_${bAction}_c`, 'PlayerC', '🐶');
+  roomManager.leaveRoom(`lh_${bAction}_a`);
+  assert.strictEqual(lhRoom.hostId, `lh_${bAction}_b`);
+  if (bAction === 'disconnect') {
+    roomManager.leaveRoom(`lh_${bAction}_b`);
+  } else {
+    roomManager.leaveRoom(`lh_${bAction}_b`, { explicit: true });
+  }
+  assert.strictEqual(lhRoom.hostId, `lh_${bAction}_c`);
+  assert.strictEqual(lhRoom.previousHostId, null, `Lobby ${bAction} handoff must clear previousHostId`);
+  roomManager.joinRoom(lhRoom.code, `lh_${bAction}_a_back`, 'HostA', '👑', aTok);
+  assert.strictEqual(lhRoom.hostId, `lh_${bAction}_c`, `Returning A must not steal lobby host from C (${bAction})`);
+}
+
+// startGame/playAgain reset lastClueAdvanceAt and lastClueAdvanceBy (BUG-12)
+{
+  const rstRoom = roomManager.createRoom('rst_0', 'RST0', '👑');
+  roomManager.joinRoom(rstRoom.code, 'rst_1', 'RST1', '🐶');
+  roomManager.joinRoom(rstRoom.code, 'rst_2', 'RST2', '🐱');
+  roomManager.startGame(rstRoom.code, 'rst_0');
+  rstRoom.players.forEach(p => roomManager.playerReady(rstRoom.code, p.id));
+  rstRoom.clueOrder = ['rst_1', 'rst_2', 'rst_0'];
+  assert.ok(roomManager.nextClue(rstRoom.code, 'rst_1'), 'Round 1 next_clue advances');
+  roomManager.playAgain(rstRoom.code, 'rst_0');
+  assert.strictEqual(rstRoom.lastClueAdvanceAt, 0);
+  assert.strictEqual(rstRoom.lastClueAdvanceBy, null);
+  roomManager.startGame(rstRoom.code, 'rst_0');
+  rstRoom.players.forEach(p => roomManager.playerReady(rstRoom.code, p.id));
+  rstRoom.clueOrder = ['rst_2', 'rst_1', 'rst_0'];
+  assert.ok(roomManager.nextClue(rstRoom.code, 'rst_2'), 'Immediate Round 2 next_clue by different speaker must succeed');
+  assert.strictEqual(rstRoom.currentClueIndex, 1);
+}
+
 console.log('✅ Spoiler gating, non-string input hardening, persistent ID sync, whitespace spoofing, caps, and clearCustomQuestions verified');
 
 console.log('\n🎉 ALL ROOM MANAGER, MULTI-IMPOSTER, QUESTION MODE & CUSTOM QUESTION TESTS PASSED!\n');
