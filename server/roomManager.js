@@ -1958,6 +1958,7 @@ class RoomManager {
       phase: room.phase,
       isHost,
       myPlayerId: socketId,
+      myReconnectToken: player && !player.hasLeft ? (player.reconnectToken || null) : null,
       players: room.players.map(p => ({
         id: p.id,
         name: p.name,

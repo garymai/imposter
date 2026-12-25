@@ -52,6 +52,7 @@ export const SocketProvider = ({ children }) => {
   const joinSeqRef = useRef(0);
   const pendingRoomCodeRef = useRef(null);
   const pendingActionRef = useRef(null);
+  const excludedRoomCodesRef = useRef(new Set());
   const isBoundRef = useRef(false);
   const inFlightAutoRejoinRef = useRef(false);
   const rejoinTimerRef = useRef(null);
@@ -215,7 +216,7 @@ export const SocketProvider = ({ children }) => {
             roomCode: res.roomCode || res.state.code,
             playerName: myPlayer?.name || activeSession.playerName,
             avatar: myPlayer?.avatar || activeSession.avatar,
-            reconnectToken: res.reconnectToken || activeSession.reconnectToken || null
+            reconnectToken: res.reconnectToken || res.state.myReconnectToken || activeSession.reconnectToken || null
           });
           updateGameState(res.state);
         }
@@ -265,6 +266,12 @@ export const SocketProvider = ({ children }) => {
     s.on('kicked', (payload) => {
       console.log('🚫 Removed from room:', payload);
       wasKickedRef.current = true;
+      if (sessionRef.current?.roomCode) {
+        excludedRoomCodesRef.current.add(String(sessionRef.current.roomCode).trim().toUpperCase());
+      }
+      if (gameStateRef.current?.code) {
+        excludedRoomCodesRef.current.add(String(gameStateRef.current.code).trim().toUpperCase());
+      }
       joinSeqRef.current += 1;
       pendingRoomCodeRef.current = null;
       pendingActionRef.current = null;
@@ -279,6 +286,8 @@ export const SocketProvider = ({ children }) => {
 
     s.on('disconnect', (reason) => {
       console.log('❌ Disconnected from game server:', reason);
+      const wasKicked = wasKickedRef.current;
+      wasKickedRef.current = false;
       pendingRoomCodeRef.current = null;
       pendingActionRef.current = null;
       isBoundRef.current = false;
@@ -287,8 +296,7 @@ export const SocketProvider = ({ children }) => {
       setRejoinStatus('idle');
       setIsConnected(false);
       if (reason === 'io server disconnect') {
-        if (wasKickedRef.current) {
-          wasKickedRef.current = false;
+        if (wasKicked) {
           s.connect();
           return;
         }
@@ -310,26 +318,50 @@ export const SocketProvider = ({ children }) => {
 
       if (!activeCode && pendingActionRef.current && state.myPlayerId) {
         const pending = pendingActionRef.current;
+        if (pending.type === 'create') {
+          const codeUpper = String(state.code || '').trim().toUpperCase();
+          if (
+            excludedRoomCodesRef.current.has(codeUpper) ||
+            state.phase !== 'lobby' ||
+            !state.isHost ||
+            state.players?.length !== 1
+          ) {
+            return;
+          }
+        }
         const myPlayer = state.players?.find((p) => p.id === state.myPlayerId);
         pendingActionRef.current = null;
         pendingRoomCodeRef.current = null;
+        excludedRoomCodesRef.current.clear();
         isBoundRef.current = true;
         saveSession({
           roomCode: state.code,
           playerName: myPlayer?.name || pending.playerName,
           avatar: myPlayer?.avatar || pending.avatar,
-          reconnectToken: null
+          reconnectToken: state.myReconnectToken || null
         });
         console.log('🔄 Room state reconciled session:', state);
         updateGameState(state);
         return;
       }
 
-      if (activeCode && state.code === activeCode && !isBoundRef.current) {
-        isBoundRef.current = true;
-        clearRejoinTimer();
-        rejoinAttemptRef.current = 0;
-        setRejoinStatus('idle');
+      if (activeCode && state.code === activeCode) {
+        if (
+          state.myReconnectToken &&
+          sessionRef.current &&
+          sessionRef.current.reconnectToken !== state.myReconnectToken
+        ) {
+          saveSession({
+            ...sessionRef.current,
+            reconnectToken: state.myReconnectToken
+          });
+        }
+        if (!isBoundRef.current) {
+          isBoundRef.current = true;
+          clearRejoinTimer();
+          rejoinAttemptRef.current = 0;
+          setRejoinStatus('idle');
+        }
       }
 
       console.log('🔄 Room state updated:', state);
@@ -391,11 +423,21 @@ export const SocketProvider = ({ children }) => {
       if (typeof callback === 'function') callback({ error: msg });
       return;
     }
+    wasKickedRef.current = false;
     reportError(null);
     clearRejoinTimer();
     inFlightAutoRejoinRef.current = false;
     isBoundRef.current = false;
     setRejoinStatus('idle');
+    if (sessionRef.current?.roomCode) {
+      excludedRoomCodesRef.current.add(String(sessionRef.current.roomCode).trim().toUpperCase());
+    }
+    if (gameStateRef.current?.code) {
+      excludedRoomCodesRef.current.add(String(gameStateRef.current.code).trim().toUpperCase());
+    }
+    if (pendingRoomCodeRef.current && pendingRoomCodeRef.current !== '*') {
+      excludedRoomCodesRef.current.add(String(pendingRoomCodeRef.current).trim().toUpperCase());
+    }
     clearSession();
     const reqSeq = ++joinSeqRef.current;
     pendingRoomCodeRef.current = '*';
@@ -410,6 +452,7 @@ export const SocketProvider = ({ children }) => {
         ) {
           pendingActionRef.current = null;
           pendingRoomCodeRef.current = null;
+          excludedRoomCodesRef.current.clear();
           isBoundRef.current = true;
           if (typeof callback === 'function') {
             callback({
@@ -430,6 +473,7 @@ export const SocketProvider = ({ children }) => {
       } else if (res?.state) {
         pendingActionRef.current = null;
         pendingRoomCodeRef.current = null;
+        excludedRoomCodesRef.current.clear();
         isBoundRef.current = true;
         setRejoinStatus('idle');
         const myPlayer = res.state.players?.find((p) => p.id === res.state.myPlayerId);
@@ -437,7 +481,7 @@ export const SocketProvider = ({ children }) => {
           roomCode: res.roomCode || res.state.code,
           playerName: myPlayer?.name || playerName,
           avatar: myPlayer?.avatar || avatar,
-          reconnectToken: res.reconnectToken || null
+          reconnectToken: res.reconnectToken || res.state.myReconnectToken || null
         });
         updateGameState(res.state);
       }
@@ -452,6 +496,7 @@ export const SocketProvider = ({ children }) => {
       if (typeof callback === 'function') callback({ error: msg });
       return;
     }
+    wasKickedRef.current = false;
     reportError(null);
     clearRejoinTimer();
     inFlightAutoRejoinRef.current = false;
@@ -459,6 +504,9 @@ export const SocketProvider = ({ children }) => {
     setRejoinStatus('idle');
     clearSession();
     const normalizedCode = String(roomCode || '').trim().toUpperCase() || null;
+    if (normalizedCode) {
+      excludedRoomCodesRef.current.delete(normalizedCode);
+    }
     const reqSeq = ++joinSeqRef.current;
     pendingRoomCodeRef.current = normalizedCode;
     pendingActionRef.current = { type: 'join', roomCode: normalizedCode, playerName, avatar, reqSeq };
@@ -472,6 +520,7 @@ export const SocketProvider = ({ children }) => {
         ) {
           pendingActionRef.current = null;
           pendingRoomCodeRef.current = null;
+          excludedRoomCodesRef.current.clear();
           isBoundRef.current = true;
           if (typeof callback === 'function') {
             callback({
@@ -492,6 +541,7 @@ export const SocketProvider = ({ children }) => {
       } else if (res?.state) {
         pendingActionRef.current = null;
         pendingRoomCodeRef.current = null;
+        excludedRoomCodesRef.current.clear();
         isBoundRef.current = true;
         setRejoinStatus('idle');
         const myPlayer = res.state.players?.find((p) => p.id === res.state.myPlayerId);
@@ -499,7 +549,7 @@ export const SocketProvider = ({ children }) => {
           roomCode: res.roomCode || res.state.code,
           playerName: myPlayer?.name || playerName,
           avatar: myPlayer?.avatar || avatar,
-          reconnectToken: res.reconnectToken || null
+          reconnectToken: res.reconnectToken || res.state.myReconnectToken || null
         });
         updateGameState(res.state);
       }
@@ -664,6 +714,13 @@ export const SocketProvider = ({ children }) => {
   }, [socket, emitWithAck, reportError, reportErrorIfSamePhase]);
 
   const leaveRoom = useCallback(() => {
+    wasKickedRef.current = false;
+    if (sessionRef.current?.roomCode) {
+      excludedRoomCodesRef.current.add(String(sessionRef.current.roomCode).trim().toUpperCase());
+    }
+    if (gameStateRef.current?.code) {
+      excludedRoomCodesRef.current.add(String(gameStateRef.current.code).trim().toUpperCase());
+    }
     joinSeqRef.current += 1;
     pendingRoomCodeRef.current = null;
     pendingActionRef.current = null;

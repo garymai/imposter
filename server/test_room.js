@@ -2124,6 +2124,28 @@ console.log('\n--- Starting 24-Player & 1-4 Imposter Expansion Tests ---');
 
 console.log('✅ 24-player capacity, 1-4 imposter thresholds, teammate reveal, and generalized top-N cutoff ties verified');
 
+// myReconnectToken is scoped strictly to its owning socketId and never exposed in players[] (BUG-F1)
+{
+  const tokRoom = roomManager.createRoom('tok_a', 'TokA', '👑');
+  roomManager.joinRoom(tokRoom.code, 'tok_b', 'TokB', '🐱');
+  const pA = tokRoom.players.find(p => p.id === 'tok_a');
+  const pB = tokRoom.players.find(p => p.id === 'tok_b');
+  const stateA = roomManager.getClientState(tokRoom, 'tok_a');
+  const stateB = roomManager.getClientState(tokRoom, 'tok_b');
+  assert.strictEqual(stateA.myReconnectToken, pA.reconnectToken, 'Owner A receives own myReconnectToken');
+  assert.strictEqual(stateB.myReconnectToken, pB.reconnectToken, 'Owner B receives own myReconnectToken');
+  assert.notStrictEqual(stateA.myReconnectToken, stateB.myReconnectToken, 'Tokens are distinct per player');
+  for (const p of stateA.players) {
+    assert.strictEqual('reconnectToken' in p, false, 'players[] must never expose reconnectToken');
+  }
+  const strangerState = roomManager.getClientState(tokRoom, 'nonexistent_socket');
+  assert.strictEqual(strangerState.myReconnectToken, null, 'Unknown socket gets null myReconnectToken');
+  roomManager.leaveRoom('tok_b', { explicit: true });
+  const leftStateB = roomManager.getClientState(tokRoom, 'tok_b');
+  assert.strictEqual(leftStateB.myReconnectToken, null, 'Explicitly left player gets null myReconnectToken');
+}
+console.log('✅ myReconnectToken scoping verified');
+
 console.log('\n🎉 ALL ROOM MANAGER, MULTI-IMPOSTER, QUESTION MODE & CUSTOM QUESTION TESTS PASSED!\n');
 } finally {
   roomManager.lobbyGraceMs = 30000;
