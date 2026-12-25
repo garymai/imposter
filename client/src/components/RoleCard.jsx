@@ -3,7 +3,7 @@ import { useSocket } from '../context/SocketContext';
 import { Eye, EyeOff, ShieldCheck, Skull, CheckCircle2, Lock, AlertCircle } from 'lucide-react';
 
 export default function RoleCard() {
-  const { gameState, playerReady, forceAdvance, isConnected, error } = useSocket();
+  const { gameState, playerReady, forceAdvance, isRoomReady, error } = useSocket();
   const [isRevealed, setIsRevealed] = useState(false);
   const [isPending, setIsPending] = useState(false);
   const [confirmForceAdvance, setConfirmForceAdvance] = useState(false);
@@ -20,17 +20,17 @@ export default function RoleCard() {
   const totalPlayers = connectedPlayers.length;
 
   useEffect(() => {
-    if (hasConfirmed || !isConnected || error) {
+    if (hasConfirmed || !isRoomReady || error) {
       setIsPending(false);
     }
-    if (!isConnected || error) {
+    if (!isRoomReady || error) {
       setConfirmForceAdvance(false);
       if (forceTimerRef.current) {
         clearTimeout(forceTimerRef.current);
         forceTimerRef.current = null;
       }
     }
-  }, [hasConfirmed, isConnected, error]);
+  }, [hasConfirmed, isRoomReady, error]);
 
   useEffect(() => {
     setConfirmForceAdvance(false);
@@ -47,7 +47,7 @@ export default function RoleCard() {
   }, []);
 
   const handleConfirmReady = () => {
-    if (!isConnected || hasConfirmed || isPending) return;
+    if (!isRoomReady || hasConfirmed || isPending) return;
     setIsPending(true);
     playerReady(() => {
       setIsPending(false);
@@ -55,7 +55,7 @@ export default function RoleCard() {
   };
 
   const handleForceAdvance = () => {
-    if (!isConnected || isPending) return;
+    if (!isRoomReady || isPending) return;
     if (!confirmForceAdvance) {
       setConfirmForceAdvance(true);
       if (forceTimerRef.current) clearTimeout(forceTimerRef.current);
@@ -260,11 +260,11 @@ export default function RoleCard() {
         )}
         <button
           onClick={handleConfirmReady}
-          disabled={hasConfirmed || isPending || !isConnected}
+          disabled={hasConfirmed || isPending || !isRoomReady}
           className={`w-full min-h-[34px] py-1.5 sm:py-3.5 rounded-xl sm:rounded-2xl font-bold text-xs sm:text-base flex items-center justify-center gap-2 transition ${
             hasConfirmed
               ? 'bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 cursor-not-allowed'
-              : isPending || !isConnected
+              : isPending || !isRoomReady
               ? 'bg-slate-800 text-slate-400 border border-slate-700 cursor-not-allowed'
               : 'bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white active:scale-[0.99]'
           }`}
@@ -289,7 +289,7 @@ export default function RoleCard() {
           {gameState?.isHost && totalPlayers > 0 && readyCount < totalPlayers && (
             <button
               type="button"
-              disabled={!isConnected || isPending}
+              disabled={!isRoomReady || isPending}
               onClick={handleForceAdvance}
               className={`min-h-[32px] px-2.5 py-1 whitespace-nowrap rounded-lg text-[11px] font-bold border transition disabled:opacity-40 disabled:cursor-not-allowed ${
                 confirmForceAdvance

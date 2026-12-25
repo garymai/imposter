@@ -4,7 +4,7 @@ import { Send, CheckCircle2, Eye, EyeOff, Lock, Users, AlertCircle } from 'lucid
 import KickPlayerButton, { useKickConfirm } from './KickPlayerButton';
 
 export default function QuestionAnswering() {
-  const { gameState, submitAnswer, forceAdvance, kickPlayer, isConnected, error } = useSocket();
+  const { gameState, submitAnswer, forceAdvance, kickPlayer, isRoomReady, error } = useSocket();
   const [answerInput, setAnswerInput] = useState('');
   const [isRevealed, setIsRevealed] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -25,23 +25,23 @@ export default function QuestionAnswering() {
   const { confirmKickId, handleKickClick } = useKickConfirm({
     players,
     isHost,
-    isConnected,
+    isRoomReady,
     error,
     kickPlayer
   });
 
   useEffect(() => {
-    if (hasSubmitted || !isConnected || error) {
+    if (hasSubmitted || !isRoomReady || error) {
       setIsSubmitting(false);
     }
-    if (!isConnected || error) {
+    if (!isRoomReady || error) {
       setConfirmForceAdvance(false);
       if (forceTimerRef.current) {
         clearTimeout(forceTimerRef.current);
         forceTimerRef.current = null;
       }
     }
-  }, [hasSubmitted, isConnected, error]);
+  }, [hasSubmitted, isRoomReady, error]);
 
   useEffect(() => {
     setConfirmForceAdvance(false);
@@ -59,7 +59,7 @@ export default function QuestionAnswering() {
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    if (!isConnected || !answerInput.trim() || isSubmitting || hasSubmitted) return;
+    if (!isRoomReady || !answerInput.trim() || isSubmitting || hasSubmitted) return;
     setIsSubmitting(true);
     submitAnswer(answerInput.trim(), () => {
       setIsSubmitting(false);
@@ -67,7 +67,7 @@ export default function QuestionAnswering() {
   };
 
   const handleForceAdvance = () => {
-    if (!isConnected || isSubmitting) return;
+    if (!isRoomReady || isSubmitting) return;
     if (!confirmForceAdvance) {
       setConfirmForceAdvance(true);
       if (forceTimerRef.current) clearTimeout(forceTimerRef.current);
@@ -202,7 +202,7 @@ export default function QuestionAnswering() {
                   maxLength={100}
                   placeholder="Type a short answer..."
                   value={answerInput}
-                  disabled={isSubmitting || !isConnected}
+                  disabled={isSubmitting || !isRoomReady}
                   onChange={(e) => setAnswerInput(e.target.value)}
                   className="w-full px-4 py-3.5 bg-slate-900 border border-slate-800 rounded-2xl text-white placeholder-slate-400 focus:outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-400 transition text-base"
                 />
@@ -210,9 +210,9 @@ export default function QuestionAnswering() {
 
               <button
                 type="submit"
-                disabled={!answerInput.trim() || isSubmitting || !isConnected}
+                disabled={!answerInput.trim() || isSubmitting || !isRoomReady}
                 className={`w-full py-3.5 rounded-2xl font-bold text-base flex items-center justify-center gap-2 transition shadow-xl ${
-                  answerInput.trim() && !isSubmitting && isConnected
+                  answerInput.trim() && !isSubmitting && isRoomReady
                     ? 'bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white shadow-indigo-500/25 active:scale-[0.99]'
                     : 'bg-slate-800 text-slate-500 cursor-not-allowed border border-slate-700/60'
                 }`}
@@ -268,7 +268,7 @@ export default function QuestionAnswering() {
                       playerId={p.id}
                       playerName={p.name}
                       isArmed={confirmKickId === p.id}
-                      disabled={!isConnected}
+                      disabled={!isRoomReady}
                       onKick={handleKickClick}
                     />
                   )}
@@ -279,7 +279,7 @@ export default function QuestionAnswering() {
           {gameState?.isHost && totalPlayers > 0 && answeredCount < totalPlayers && (
             <button
               type="button"
-              disabled={!isConnected || isSubmitting}
+              disabled={!isRoomReady || isSubmitting}
               onClick={handleForceAdvance}
               className={`mt-2.5 w-full min-h-[36px] py-2 rounded-xl text-xs font-bold border transition disabled:opacity-40 disabled:cursor-not-allowed ${
                 confirmForceAdvance

@@ -4,7 +4,7 @@ import confetti from 'canvas-confetti';
 import { RotateCcw, ShieldCheck, Skull, Vote, Award, AlertCircle, LogOut } from 'lucide-react';
 
 export default function Results() {
-  const { gameState, playAgain, leaveRoom, isConnected, error } = useSocket();
+  const { gameState, playAgain, leaveRoom, isRoomReady, error } = useSocket();
   const [isResetting, setIsResetting] = useState(false);
 
   const isHost = gameState?.isHost;
@@ -17,13 +17,13 @@ export default function Results() {
   const voteCounts = voteResults?.voteCounts || {};
 
   useEffect(() => {
-    if (!isConnected || error || gameState?.phase !== 'results') {
+    if (!isRoomReady || error || gameState?.phase !== 'results') {
       setIsResetting(false);
     }
-  }, [isConnected, error, gameState?.phase]);
+  }, [isRoomReady, error, gameState?.phase]);
 
   const handlePlayAgain = () => {
-    if (!isConnected || isResetting) return;
+    if (!isRoomReady || isResetting) return;
     setIsResetting(true);
     playAgain(() => {
       setIsResetting(false);
@@ -238,7 +238,7 @@ export default function Results() {
         )}
         {isHost ? (
           <button
-            disabled={!isConnected || isResetting}
+            disabled={!isRoomReady || isResetting}
             onClick={handlePlayAgain}
             className="w-full py-2.5 sm:py-4 rounded-2xl font-bold text-sm sm:text-base bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-700 hover:to-pink-700 disabled:from-slate-800 disabled:to-slate-800 disabled:text-slate-400 text-white shadow-xl shadow-rose-500/25 flex items-center justify-center gap-2 active:scale-[0.99] transition"
           >

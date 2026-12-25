@@ -26,6 +26,7 @@ export default function Lobby() {
   const {
     gameState,
     isConnected,
+    isRoomReady,
     createRoom,
     joinRoom,
     updateSettings,
@@ -66,10 +67,10 @@ export default function Lobby() {
     if (!isConnected || error || gameState) {
       setIsSubmitting(false);
     }
-    if (!isConnected || error || !gameState || gameState.phase !== 'lobby') {
+    if (!isRoomReady || error || !gameState || gameState.phase !== 'lobby') {
       setIsStarting(false);
     }
-  }, [isConnected, error, gameState]);
+  }, [isConnected, isRoomReady, error, gameState]);
 
   useEffect(() => {
     return () => {
@@ -98,14 +99,14 @@ export default function Lobby() {
   }, [gameState?.code]);
 
   useEffect(() => {
-    if (!isConnected) {
+    if (!isRoomReady) {
       setConfirmKickId(null);
       if (kickTimerRef.current) {
         clearTimeout(kickTimerRef.current);
         kickTimerRef.current = null;
       }
     }
-  }, [isConnected]);
+  }, [isRoomReady]);
 
   useEffect(() => {
     setConfirmKickId(null);
@@ -191,7 +192,7 @@ export default function Lobby() {
   };
 
   const handleStartGame = () => {
-    if (!canStart || !isConnected || isStarting) return;
+    if (!canStart || !isRoomReady || isStarting) return;
     setIsStarting(true);
     startGame(() => {
       setIsStarting(false);
@@ -199,7 +200,7 @@ export default function Lobby() {
   };
 
   const handleKickClick = (targetId) => {
-    if (!isConnected) return;
+    if (!isRoomReady) return;
     if (confirmKickId === targetId) {
       if (kickTimerRef.current) {
         clearTimeout(kickTimerRef.current);
@@ -477,7 +478,7 @@ export default function Lobby() {
                 <button
                   type="button"
                   aria-pressed={(gameState.settings.gameMode || 'classic') === 'classic'}
-                  disabled={!isConnected}
+                  disabled={!isRoomReady}
                   onClick={() => updateSettings({ gameMode: 'classic' })}
                   className={`py-2.5 px-3 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition disabled:opacity-50 disabled:cursor-not-allowed ${
                     (gameState.settings.gameMode || 'classic') === 'classic'
@@ -491,7 +492,7 @@ export default function Lobby() {
                 <button
                   type="button"
                   aria-pressed={gameState.settings.gameMode === 'questions'}
-                  disabled={!isConnected}
+                  disabled={!isRoomReady}
                   onClick={() => updateSettings({ gameMode: 'questions' })}
                   className={`py-2.5 px-3 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition disabled:opacity-50 disabled:cursor-not-allowed ${
                     gameState.settings.gameMode === 'questions'
@@ -523,7 +524,7 @@ export default function Lobby() {
                       type="button"
                       aria-label={`${count} imposter${count > 1 ? 's' : ''}`}
                       aria-pressed={gameState.settings.imposterCount === count}
-                      disabled={!isConnected}
+                      disabled={!isRoomReady}
                       onClick={() => updateSettings({ imposterCount: count })}
                       className={`min-h-[40px] py-2 rounded-xl font-bold text-sm transition disabled:opacity-50 disabled:cursor-not-allowed ${
                         gameState.settings.imposterCount === count
@@ -553,7 +554,7 @@ export default function Lobby() {
                 {gameState.settings.gameMode === 'questions' ? (
                   <select
                     id="lobby-question-category"
-                    disabled={!isConnected}
+                    disabled={!isRoomReady}
                     value={gameState.settings.questionCategoryId || 'all'}
                     onChange={(e) => updateSettings({ questionCategoryId: e.target.value })}
                     className="w-full px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-2xl text-white text-base sm:text-sm font-semibold focus:outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-400 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
@@ -568,7 +569,7 @@ export default function Lobby() {
                 ) : (
                   <select
                     id="lobby-classic-category"
-                    disabled={!isConnected}
+                    disabled={!isRoomReady}
                     value={gameState.settings.categoryId}
                     onChange={(e) => updateSettings({ categoryId: e.target.value })}
                     className="w-full px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-2xl text-white text-base sm:text-sm font-semibold focus:outline-none focus:border-rose-400 focus:ring-2 focus:ring-indigo-400 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
@@ -590,7 +591,7 @@ export default function Lobby() {
                 <label
                   htmlFor="lobby-include-adult"
                   className={`flex items-center justify-between gap-3 pt-3 border-t border-slate-800/80 ${
-                    !isConnected ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
+                    !isRoomReady ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
                   }`}
                 >
                   <div>
@@ -604,7 +605,7 @@ export default function Lobby() {
                   <input
                     id="lobby-include-adult"
                     type="checkbox"
-                    disabled={!isConnected}
+                    disabled={!isRoomReady}
                     checked={Boolean(gameState.settings.includeAdultQuestions)}
                     onChange={(e) =>
                       updateSettings({ includeAdultQuestions: e.target.checked })
@@ -709,7 +710,7 @@ export default function Lobby() {
                 {isHost && player.id !== gameState.myPlayerId && !player.hasLeft && (
                   <button
                     type="button"
-                    disabled={!isConnected}
+                    disabled={!isRoomReady}
                     onClick={() => handleKickClick(player.id)}
                     title={confirmKickId === player.id ? 'Tap again to kick' : `Kick ${player.name}`}
                     aria-label={confirmKickId === player.id ? `Confirm kick ${player.name}` : `Kick ${player.name}`}
@@ -743,9 +744,9 @@ export default function Lobby() {
           <div>
             <button
               onClick={handleStartGame}
-              disabled={!canStart || !isConnected || isStarting}
+              disabled={!canStart || !isRoomReady || isStarting}
               className={`w-full py-3.5 sm:py-4 rounded-2xl font-bold text-base sm:text-lg flex items-center justify-center gap-3 transition shadow-xl ${
-                canStart && isConnected && !isStarting
+                canStart && isRoomReady && !isStarting
                   ? 'bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-700 hover:to-pink-700 text-white shadow-rose-500/25 active:scale-[0.99]'
                   : 'bg-slate-800 text-slate-400 cursor-not-allowed border border-slate-700/50'
               }`}

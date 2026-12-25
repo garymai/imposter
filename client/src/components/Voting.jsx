@@ -6,7 +6,7 @@ import KickPlayerButton, { useKickConfirm } from './KickPlayerButton';
 const EMPTY_PLAYERS = [];
 
 export default function Voting() {
-  const { gameState, submitVote, forceAdvance, kickPlayer, isConnected, error } = useSocket();
+  const { gameState, submitVote, forceAdvance, kickPlayer, isRoomReady, error } = useSocket();
   const [selectedIds, setSelectedIds] = useState([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [confirmForceAdvance, setConfirmForceAdvance] = useState(false);
@@ -25,7 +25,7 @@ export default function Voting() {
   const { confirmKickId, handleKickClick } = useKickConfirm({
     players,
     isHost,
-    isConnected,
+    isRoomReady,
     error,
     kickPlayer
   });
@@ -87,17 +87,17 @@ export default function Voting() {
   }, [players, myPlayerId, requiredVotes]);
 
   useEffect(() => {
-    if (submitted || !isConnected || error) {
+    if (submitted || !isRoomReady || error) {
       setIsSubmitting(false);
     }
-    if (!isConnected || error) {
+    if (!isRoomReady || error) {
       setConfirmForceAdvance(false);
       if (forceTimerRef.current) {
         clearTimeout(forceTimerRef.current);
         forceTimerRef.current = null;
       }
     }
-  }, [submitted, isConnected, error]);
+  }, [submitted, isRoomReady, error]);
 
   useEffect(() => {
     return () => {
@@ -106,7 +106,7 @@ export default function Voting() {
   }, []);
 
   const handleForceAdvance = () => {
-    if (!isConnected || isSubmitting) return;
+    if (!isRoomReady || isSubmitting) return;
     if (!confirmForceAdvance) {
       setConfirmForceAdvance(true);
       if (forceTimerRef.current) clearTimeout(forceTimerRef.current);
@@ -149,7 +149,7 @@ export default function Voting() {
   };
 
   const handleConfirmVote = () => {
-    if (!isConnected || selectedIds.length !== requiredVotes || isSubmitting || submitted) return;
+    if (!isRoomReady || selectedIds.length !== requiredVotes || isSubmitting || submitted) return;
     setIsSubmitting(true);
     submitVote(selectedIds, () => {
       setIsSubmitting(false);
@@ -315,7 +315,7 @@ export default function Voting() {
                       playerId={p.id}
                       playerName={p.name}
                       isArmed={confirmKickId === p.id}
-                      disabled={!isConnected}
+                      disabled={!isRoomReady}
                       onKick={handleKickClick}
                     />
                   )}
@@ -343,9 +343,9 @@ export default function Voting() {
         ) : (
           <button
             onClick={handleConfirmVote}
-            disabled={selectedIds.length !== requiredVotes || isSubmitting || !isConnected}
+            disabled={selectedIds.length !== requiredVotes || isSubmitting || !isRoomReady}
             className={`w-full py-2.5 sm:py-3.5 rounded-2xl font-bold text-sm sm:text-base flex items-center justify-center gap-2 transition shadow-xl ${
-              selectedIds.length === requiredVotes && !isSubmitting && isConnected
+              selectedIds.length === requiredVotes && !isSubmitting && isRoomReady
                 ? 'bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-700 hover:to-pink-700 text-white shadow-rose-500/25 active:scale-[0.99]'
                 : 'bg-slate-800 text-slate-400 cursor-not-allowed border border-slate-700/60'
             }`}
@@ -363,7 +363,7 @@ export default function Voting() {
         {gameState?.isHost && totalPlayers > 0 && votedCount < totalPlayers && (
           <button
             type="button"
-            disabled={!isConnected || isSubmitting}
+            disabled={!isRoomReady || isSubmitting}
             onClick={handleForceAdvance}
             className={`mt-1.5 sm:mt-2 w-full min-h-[36px] py-2 rounded-xl text-xs font-bold border transition disabled:opacity-40 disabled:cursor-not-allowed ${
               confirmForceAdvance

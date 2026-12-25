@@ -4,7 +4,7 @@ import { Mic, ArrowRight, Vote, Check, Sparkles, Eye, EyeOff, AlertCircle } from
 import KickPlayerButton, { useKickConfirm } from './KickPlayerButton';
 
 export default function ClueRound() {
-  const { gameState, nextClue, startVoting, kickPlayer, isConnected, error } = useSocket();
+  const { gameState, nextClue, startVoting, kickPlayer, isRoomReady, error } = useSocket();
   const [showWordReminder, setShowWordReminder] = useState(false);
   const [isPending, setIsPending] = useState(false);
 
@@ -30,17 +30,17 @@ export default function ClueRound() {
   const { confirmKickId, handleKickClick } = useKickConfirm({
     players,
     isHost,
-    isConnected,
+    isRoomReady,
     error,
     kickPlayer
   });
 
   useEffect(() => {
     setIsPending(false);
-  }, [currentIndex, isConnected, error, gameState?.phase]);
+  }, [currentIndex, isRoomReady, error, gameState?.phase]);
 
   const handleNextClue = () => {
-    if (!isConnected || isPending) return;
+    if (!isRoomReady || isPending) return;
     setIsPending(true);
     nextClue(currentIndex, () => {
       setIsPending(false);
@@ -48,7 +48,7 @@ export default function ClueRound() {
   };
 
   const handleStartVoting = () => {
-    if (!isConnected || isPending) return;
+    if (!isRoomReady || isPending) return;
     setIsPending(true);
     startVoting(() => {
       setIsPending(false);
@@ -190,7 +190,7 @@ export default function ClueRound() {
                         playerId={player.id}
                         playerName={player.name}
                         isArmed={confirmKickId === player.id}
-                        disabled={!isConnected}
+                        disabled={!isRoomReady}
                         onKick={handleKickClick}
                       />
                     )}
@@ -216,7 +216,7 @@ export default function ClueRound() {
             <>
               {/* Next Turn button (visible to current speaker or host) */}
               <button
-                disabled={!isConnected || isPending}
+                disabled={!isRoomReady || isPending}
                 onClick={handleNextClue}
                 className="w-full py-2.5 sm:py-3.5 rounded-2xl font-bold text-sm sm:text-base bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-700 hover:to-pink-700 disabled:from-slate-800 disabled:to-slate-800 disabled:text-slate-400 text-white shadow-lg shadow-rose-500/25 flex items-center justify-center gap-2 active:scale-[0.99] transition"
               >
@@ -236,7 +236,7 @@ export default function ClueRound() {
               {/* Host quick skip to voting */}
               {isHost && !isLastSpeaker && (
                 <button
-                  disabled={!isConnected || isPending}
+                  disabled={!isRoomReady || isPending}
                   onClick={handleStartVoting}
                   className="w-full py-2.5 rounded-xl text-xs font-semibold text-slate-400 hover:text-white disabled:opacity-50 bg-slate-900 hover:bg-slate-800 border border-slate-800 transition"
                 >

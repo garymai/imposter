@@ -3,7 +3,7 @@ import { useSocket } from '../context/SocketContext';
 import { Sparkles, Send, AlertTriangle, AlertCircle } from 'lucide-react';
 
 export default function ImposterGuess() {
-  const { gameState, submitImposterGuess, skipImposterGuess, isConnected, error } = useSocket();
+  const { gameState, submitImposterGuess, skipImposterGuess, isRoomReady, error } = useSocket();
   const [customGuess, setCustomGuess] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [confirmSkipGuess, setConfirmSkipGuess] = useState(false);
@@ -15,7 +15,7 @@ export default function ImposterGuess() {
   const isMultiImposter = (gameState?.settings?.imposterCount || 1) > 1;
 
   useEffect(() => {
-    if (!isConnected || error) {
+    if (!isRoomReady || error) {
       setIsSubmitting(false);
       setConfirmSkipGuess(false);
       if (skipTimerRef.current) {
@@ -23,7 +23,7 @@ export default function ImposterGuess() {
         skipTimerRef.current = null;
       }
     }
-  }, [isConnected, error]);
+  }, [isRoomReady, error]);
 
   useEffect(() => {
     setConfirmSkipGuess(false);
@@ -40,7 +40,7 @@ export default function ImposterGuess() {
   }, []);
 
   const handleSelectOption = (word) => {
-    if (!isConnected || isSubmitting) return;
+    if (!isRoomReady || isSubmitting) return;
     setIsSubmitting(true);
     submitImposterGuess(word, () => {
       setIsSubmitting(false);
@@ -49,7 +49,7 @@ export default function ImposterGuess() {
 
   const handleCustomSubmit = (e) => {
     e.preventDefault();
-    if (!isConnected || !customGuess.trim() || isSubmitting) return;
+    if (!isRoomReady || !customGuess.trim() || isSubmitting) return;
     setIsSubmitting(true);
     submitImposterGuess(customGuess.trim(), () => {
       setIsSubmitting(false);
@@ -57,7 +57,7 @@ export default function ImposterGuess() {
   };
 
   const handleSkipGuess = () => {
-    if (!isConnected || isSubmitting) return;
+    if (!isRoomReady || isSubmitting) return;
     if (!confirmSkipGuess) {
       setConfirmSkipGuess(true);
       if (skipTimerRef.current) clearTimeout(skipTimerRef.current);
@@ -115,7 +115,7 @@ export default function ImposterGuess() {
         {gameState?.isHost && (
           <button
             type="button"
-            disabled={!isConnected || isSubmitting}
+            disabled={!isRoomReady || isSubmitting}
             onClick={handleSkipGuess}
             className={`mt-4 px-5 py-2.5 rounded-2xl font-bold text-xs sm:text-sm border transition disabled:opacity-40 disabled:cursor-not-allowed ${
               confirmSkipGuess
@@ -190,7 +190,7 @@ export default function ImposterGuess() {
                 <button
                   key={word}
                   type="button"
-                  disabled={isSubmitting || !isConnected}
+                  disabled={isSubmitting || !isRoomReady}
                   onClick={() => handleSelectOption(word)}
                   className="py-3.5 px-5 bg-slate-900 hover:bg-rose-500/20 disabled:opacity-50 disabled:cursor-not-allowed border border-slate-800 hover:border-rose-500/50 rounded-2xl text-left font-bold text-base text-white transition active:scale-[0.99] flex items-center justify-between group"
                 >
@@ -214,13 +214,13 @@ export default function ImposterGuess() {
               maxLength={100}
               placeholder="Type word..."
               value={customGuess}
-              disabled={isSubmitting || !isConnected}
+              disabled={isSubmitting || !isRoomReady}
               onChange={(e) => setCustomGuess(e.target.value)}
               className="flex-1 px-4 py-3 bg-slate-900 border border-slate-800 rounded-2xl text-white placeholder-slate-400 text-base sm:text-sm focus:outline-none focus:border-rose-400 focus:ring-2 focus:ring-indigo-400 disabled:opacity-60"
             />
             <button
               type="submit"
-              disabled={!customGuess.trim() || isSubmitting || !isConnected}
+              disabled={!customGuess.trim() || isSubmitting || !isRoomReady}
               aria-label="Submit guess"
               className="px-5 py-3 rounded-2xl font-bold bg-rose-600 hover:bg-rose-700 disabled:bg-slate-800 disabled:text-slate-400 text-white transition flex items-center gap-1.5"
             >

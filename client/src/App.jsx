@@ -11,7 +11,7 @@ import Results from './components/Results';
 import { WifiOff, LogOut, RotateCcw, RefreshCw } from 'lucide-react';
 
 function GameContainer() {
-  const { gameState, isConnected, rejoinStatus, retryRejoin, leaveRoom, playAgain } = useSocket();
+  const { gameState, isConnected, isRoomReady, rejoinStatus, retryRejoin, leaveRoom, playAgain } = useSocket();
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [confirmEndRound, setConfirmEndRound] = useState(false);
   const leaveTimerRef = useRef(null);
@@ -19,14 +19,14 @@ function GameContainer() {
   const prevConnectedRef = useRef(isConnected);
 
   useEffect(() => {
-    if (!isConnected || rejoinStatus !== 'idle' || !gameState?.isHost) {
+    if (!isRoomReady || !gameState?.isHost) {
       setConfirmEndRound(false);
       if (endTimerRef.current) {
         clearTimeout(endTimerRef.current);
         endTimerRef.current = null;
       }
     }
-  }, [isConnected, rejoinStatus, gameState?.isHost]);
+  }, [isRoomReady, gameState?.isHost]);
 
   useEffect(() => {
     const wasConnected = prevConnectedRef.current;
@@ -80,7 +80,7 @@ function GameContainer() {
   };
 
   const handleEndRoundClick = () => {
-    if (!isConnected) return;
+    if (!isRoomReady) return;
     if (confirmEndRound) {
       if (endTimerRef.current) clearTimeout(endTimerRef.current);
       setConfirmEndRound(false);
@@ -185,7 +185,7 @@ function GameContainer() {
               {gameState.isHost && (
                 <button
                   type="button"
-                  disabled={!isConnected}
+                  disabled={!isRoomReady}
                   onClick={handleEndRoundClick}
                   className={`min-h-[32px] px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 border transition disabled:opacity-40 ${
                     confirmEndRound

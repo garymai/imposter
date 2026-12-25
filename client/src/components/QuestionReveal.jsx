@@ -4,7 +4,7 @@ import { MessageSquare, Vote, AlertTriangle, ShieldCheck, Skull, Sparkles, HelpC
 import KickPlayerButton, { useKickConfirm } from './KickPlayerButton';
 
 export default function QuestionReveal() {
-  const { gameState, startVoting, kickPlayer, isConnected, error } = useSocket();
+  const { gameState, startVoting, kickPlayer, isRoomReady, error } = useSocket();
   const [isPending, setIsPending] = useState(false);
 
   const isHost = gameState?.isHost;
@@ -18,17 +18,17 @@ export default function QuestionReveal() {
   const { confirmKickId, handleKickClick } = useKickConfirm({
     players,
     isHost,
-    isConnected,
+    isRoomReady,
     error,
     kickPlayer
   });
 
   useEffect(() => {
     setIsPending(false);
-  }, [isConnected, error, gameState?.phase]);
+  }, [isRoomReady, error, gameState?.phase]);
 
   const handleStartVoting = () => {
-    if (!isConnected || isPending) return;
+    if (!isRoomReady || isPending) return;
     setIsPending(true);
     startVoting(() => {
       setIsPending(false);
@@ -147,7 +147,7 @@ export default function QuestionReveal() {
                         playerId={item.playerId}
                         playerName={item.name}
                         isArmed={confirmKickId === item.playerId}
-                        disabled={!isConnected}
+                        disabled={!isRoomReady}
                         onKick={handleKickClick}
                       />
                     )}
@@ -184,7 +184,7 @@ export default function QuestionReveal() {
         )}
         {isHost ? (
           <button
-            disabled={!isConnected || isPending}
+            disabled={!isRoomReady || isPending}
             onClick={handleStartVoting}
             className="w-full py-3.5 sm:py-4 rounded-2xl font-bold text-base bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-700 hover:to-pink-700 disabled:from-slate-800 disabled:to-slate-800 disabled:text-slate-400 text-white shadow-lg shadow-rose-500/25 flex items-center justify-center gap-2 active:scale-[0.99] transition"
           >

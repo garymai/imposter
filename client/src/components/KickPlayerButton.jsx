@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { UserX } from 'lucide-react';
 
-export function useKickConfirm({ players, isHost, isConnected, error, kickPlayer }) {
+export function useKickConfirm({ players, isHost, isRoomReady, error, kickPlayer }) {
   const [confirmKickId, setConfirmKickId] = useState(null);
   const kickTimerRef = useRef(null);
 
@@ -19,9 +19,9 @@ export function useKickConfirm({ players, isHost, isConnected, error, kickPlayer
 
   useEffect(() => () => clearTimer(), [clearTimer]);
 
-  // Reset armed kick confirmation on disconnect, error, host loss, player count change, or target removal
+  // Reset armed kick confirmation on disconnect/rejoin, error, host loss, player count change, or target removal
   useEffect(() => {
-    if (!isConnected || error || !isHost) {
+    if (!isRoomReady || error || !isHost) {
       resetConfirmKick();
       return;
     }
@@ -31,7 +31,7 @@ export function useKickConfirm({ players, isHost, isConnected, error, kickPlayer
         resetConfirmKick();
       }
     }
-  }, [isConnected, error, isHost, players, confirmKickId, resetConfirmKick]);
+  }, [isRoomReady, error, isHost, players, confirmKickId, resetConfirmKick]);
 
   useEffect(() => {
     resetConfirmKick();
@@ -39,7 +39,7 @@ export function useKickConfirm({ players, isHost, isConnected, error, kickPlayer
 
   const handleKickClick = useCallback(
     (targetId) => {
-      if (!isConnected || !isHost) return;
+      if (!isRoomReady || !isHost) return;
       if (confirmKickId === targetId) {
         resetConfirmKick();
         kickPlayer(targetId);
@@ -52,7 +52,7 @@ export function useKickConfirm({ players, isHost, isConnected, error, kickPlayer
         kickTimerRef.current = null;
       }, 3000);
     },
-    [isConnected, isHost, confirmKickId, resetConfirmKick, kickPlayer, clearTimer]
+    [isRoomReady, isHost, confirmKickId, resetConfirmKick, kickPlayer, clearTimer]
   );
 
   return { confirmKickId, handleKickClick, resetConfirmKick };

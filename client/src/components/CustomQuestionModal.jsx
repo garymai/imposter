@@ -4,7 +4,7 @@ import { X, Sparkles, Plus, Trash2, Star, BookmarkCheck, Check, AlertCircle } fr
 import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
 
 export default function CustomQuestionModal({ isOpen, onClose }) {
-  const { gameState, addCustomQuestion, removeCustomQuestion, clearCustomQuestions, isConnected } = useSocket();
+  const { gameState, addCustomQuestion, removeCustomQuestion, clearCustomQuestions, isRoomReady } = useSocket();
   const [normalQuestion, setNormalQuestion] = useState('');
   const [imposterQuestion, setImposterQuestion] = useState('');
   const [tab, setTab] = useState('new'); // 'new' | 'my_questions' | 'saved'
@@ -61,7 +61,7 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
   }, [roomCount]);
 
   useEffect(() => {
-    if (!isConnected) {
+    if (!isRoomReady) {
       requestSeqRef.current += 1;
       setIsSubmitting(false);
       setConfirmClearAll(false);
@@ -70,7 +70,7 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
         confirmClearTimerRef.current = null;
       }
     }
-  }, [isConnected]);
+  }, [isRoomReady]);
 
   // Lock background body scrolling while modal is open
   useEffect(() => {
@@ -121,7 +121,7 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
     e.preventDefault();
     const cleanNorm = normalQuestion.trim();
     const cleanImp = imposterQuestion.trim();
-    if (isSubmitting || !isConnected) return;
+    if (isSubmitting || !isRoomReady) return;
 
     if (!cleanNorm || !cleanImp) {
       setModalError('Both Normal Question and Imposter Question are required!');
@@ -171,7 +171,7 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
   };
 
   const handleRemoveQuestion = (questionId) => {
-    if (isSubmitting || !isConnected) return;
+    if (isSubmitting || !isRoomReady) return;
     setModalError(null);
     setIsSubmitting(true);
     const reqSeq = ++requestSeqRef.current;
@@ -185,7 +185,7 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
   };
 
   const handleClearAllRoomQuestions = () => {
-    if (isSubmitting || !isConnected) return;
+    if (isSubmitting || !isRoomReady) return;
     if (!confirmClearAll) {
       setConfirmClearAll(true);
       if (confirmClearTimerRef.current) clearTimeout(confirmClearTimerRef.current);
@@ -394,7 +394,7 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
               {/* Submit Button */}
               <button
                 type="submit"
-                disabled={!normalQuestion.trim() || !imposterQuestion.trim() || isSubmitting || !isConnected}
+                disabled={!normalQuestion.trim() || !imposterQuestion.trim() || isSubmitting || !isRoomReady}
                 className="w-full py-3.5 rounded-2xl font-bold text-sm bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 disabled:from-slate-800 disabled:to-slate-800 disabled:text-slate-500 text-slate-950 shadow-lg shadow-amber-500/20 flex items-center justify-center gap-2 transition active:scale-[0.99]"
               >
                 <Plus className="w-4 h-4 text-slate-950" />
@@ -408,7 +408,7 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
               {gameState?.isHost && roomCount > 0 && (
                 <button
                   type="button"
-                  disabled={isSubmitting || !isConnected}
+                  disabled={isSubmitting || !isRoomReady}
                   onClick={handleClearAllRoomQuestions}
                   className={`w-full py-2.5 px-3 rounded-xl text-xs font-bold disabled:opacity-40 border flex items-center justify-center gap-1.5 transition ${
                     confirmClearAll
@@ -468,7 +468,7 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
 
                     <button
                       type="button"
-                      disabled={isSubmitting || !isConnected}
+                      disabled={isSubmitting || !isRoomReady}
                       onClick={() => handleRemoveQuestion(q.id)}
                       title="Remove from room"
                       aria-label="Remove question from room"

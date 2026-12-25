@@ -3,6 +3,7 @@ import { io } from 'socket.io-client';
 
 const SocketContext = createContext(null);
 const SESSION_STORAGE_KEY = 'imposter_session';
+const REJOIN_GUARD_MSG = 'Rejoining room, please wait...';
 const MAX_AUTO_REJOIN_ATTEMPTS = 5;
 const BASE_REJOIN_DELAY_MS = 1000;
 const MAX_REJOIN_DELAY_MS = 8000;
@@ -227,6 +228,7 @@ export const SocketProvider = ({ children }) => {
           rejoinAttemptRef.current = 0;
           clearRejoinTimer();
           updateRejoinStatus('idle');
+          reportError(null);
           const myPlayer = res.state.players?.find((p) => p.id === res.state.myPlayerId);
           saveSession({
             roomCode: res.roomCode || res.state.code,
@@ -635,6 +637,9 @@ export const SocketProvider = ({ children }) => {
   }, [socket, clearRejoinTimer, emitWithAck, reportError, saveSession, updateGameState, updateRejoinStatus]);
 
   const updateSettings = useCallback((newSettings) => {
+    if (rejoinStatusRef.current !== 'idle') {
+      return { error: REJOIN_GUARD_MSG };
+    }
     const sentCode = gameStateRef.current?.code;
     const sentPhase = gameStateRef.current?.phase;
     emitWithAck(socket, 'update_settings', { newSettings }, (res) => {
@@ -643,6 +648,11 @@ export const SocketProvider = ({ children }) => {
   }, [socket, emitWithAck, reportErrorIfSamePhase]);
 
   const startGame = useCallback((callback) => {
+    if (rejoinStatusRef.current !== 'idle') {
+      const res = { error: REJOIN_GUARD_MSG };
+      if (typeof callback === 'function') callback(res);
+      return res;
+    }
     const sentCode = gameStateRef.current?.code;
     const sentPhase = gameStateRef.current?.phase;
     reportError(null);
@@ -653,6 +663,11 @@ export const SocketProvider = ({ children }) => {
   }, [socket, emitWithAck, reportError, reportErrorIfSamePhase]);
 
   const playerReady = useCallback((callback) => {
+    if (rejoinStatusRef.current !== 'idle') {
+      const res = { error: REJOIN_GUARD_MSG };
+      if (typeof callback === 'function') callback(res);
+      return res;
+    }
     const sentCode = gameStateRef.current?.code;
     const sentPhase = gameStateRef.current?.phase;
     reportError(null);
@@ -663,6 +678,11 @@ export const SocketProvider = ({ children }) => {
   }, [socket, emitWithAck, reportError, reportErrorIfSamePhase]);
 
   const submitAnswer = useCallback((answer, callback) => {
+    if (rejoinStatusRef.current !== 'idle') {
+      const res = { error: REJOIN_GUARD_MSG };
+      if (typeof callback === 'function') callback(res);
+      return res;
+    }
     const sentCode = gameStateRef.current?.code;
     const sentPhase = gameStateRef.current?.phase;
     reportError(null);
@@ -673,6 +693,11 @@ export const SocketProvider = ({ children }) => {
   }, [socket, emitWithAck, reportError, reportErrorIfSamePhase]);
 
   const addCustomQuestion = useCallback((normalQuestion, imposterQuestion, callback) => {
+    if (rejoinStatusRef.current !== 'idle') {
+      const res = { error: REJOIN_GUARD_MSG };
+      if (typeof callback === 'function') callback(res);
+      return res;
+    }
     emitWithAck(socket, 'add_custom_question', { normalQuestion, imposterQuestion }, (res) => {
       if (res?.error && typeof callback !== 'function') {
         reportError(res.error);
@@ -682,6 +707,11 @@ export const SocketProvider = ({ children }) => {
   }, [socket, emitWithAck, reportError]);
 
   const removeCustomQuestion = useCallback((questionId, callback) => {
+    if (rejoinStatusRef.current !== 'idle') {
+      const res = { error: REJOIN_GUARD_MSG };
+      if (typeof callback === 'function') callback(res);
+      return res;
+    }
     emitWithAck(socket, 'remove_custom_question', { questionId }, (res) => {
       if (res?.error && typeof callback !== 'function') {
         reportError(res.error);
@@ -691,6 +721,11 @@ export const SocketProvider = ({ children }) => {
   }, [socket, emitWithAck, reportError]);
 
   const clearCustomQuestions = useCallback((callback) => {
+    if (rejoinStatusRef.current !== 'idle') {
+      const res = { error: REJOIN_GUARD_MSG };
+      if (typeof callback === 'function') callback(res);
+      return res;
+    }
     emitWithAck(socket, 'clear_custom_questions', {}, (res) => {
       if (res?.error && typeof callback !== 'function') {
         reportError(res.error);
@@ -700,6 +735,11 @@ export const SocketProvider = ({ children }) => {
   }, [socket, emitWithAck, reportError]);
 
   const nextClue = useCallback((expectedIndex, callback) => {
+    if (rejoinStatusRef.current !== 'idle') {
+      const res = { error: REJOIN_GUARD_MSG };
+      if (typeof callback === 'function') callback(res);
+      return res;
+    }
     const cleanIndex = typeof expectedIndex === 'number' ? expectedIndex : undefined;
     const sentCode = gameStateRef.current?.code;
     const sentPhase = gameStateRef.current?.phase;
@@ -721,6 +761,11 @@ export const SocketProvider = ({ children }) => {
   }, [socket, emitWithAck, reportError, reportErrorIfSamePhase]);
 
   const startVoting = useCallback((callback) => {
+    if (rejoinStatusRef.current !== 'idle') {
+      const res = { error: REJOIN_GUARD_MSG };
+      if (typeof callback === 'function') callback(res);
+      return res;
+    }
     const sentCode = gameStateRef.current?.code;
     const sentPhase = gameStateRef.current?.phase;
     reportError(null);
@@ -731,6 +776,11 @@ export const SocketProvider = ({ children }) => {
   }, [socket, emitWithAck, reportError, reportErrorIfSamePhase]);
 
   const submitVote = useCallback((targetIds, callback) => {
+    if (rejoinStatusRef.current !== 'idle') {
+      const res = { error: REJOIN_GUARD_MSG };
+      if (typeof callback === 'function') callback(res);
+      return res;
+    }
     const sentCode = gameStateRef.current?.code;
     const sentPhase = gameStateRef.current?.phase;
     reportError(null);
@@ -741,6 +791,11 @@ export const SocketProvider = ({ children }) => {
   }, [socket, emitWithAck, reportError, reportErrorIfSamePhase]);
 
   const submitImposterGuess = useCallback((guessedWord, callback) => {
+    if (rejoinStatusRef.current !== 'idle') {
+      const res = { error: REJOIN_GUARD_MSG };
+      if (typeof callback === 'function') callback(res);
+      return res;
+    }
     const sentCode = gameStateRef.current?.code;
     const sentPhase = gameStateRef.current?.phase;
     reportError(null);
@@ -751,6 +806,11 @@ export const SocketProvider = ({ children }) => {
   }, [socket, emitWithAck, reportError, reportErrorIfSamePhase]);
 
   const skipImposterGuess = useCallback((callback) => {
+    if (rejoinStatusRef.current !== 'idle') {
+      const res = { error: REJOIN_GUARD_MSG };
+      if (typeof callback === 'function') callback(res);
+      return res;
+    }
     const sentCode = gameStateRef.current?.code;
     const sentPhase = gameStateRef.current?.phase;
     reportError(null);
@@ -761,6 +821,11 @@ export const SocketProvider = ({ children }) => {
   }, [socket, emitWithAck, reportError, reportErrorIfSamePhase]);
 
   const kickPlayer = useCallback((targetPlayerId, callback) => {
+    if (rejoinStatusRef.current !== 'idle') {
+      const res = { error: REJOIN_GUARD_MSG };
+      if (typeof callback === 'function') callback(res);
+      return res;
+    }
     const sentCode = gameStateRef.current?.code;
     const sentPhase = gameStateRef.current?.phase;
     reportError(null);
@@ -771,6 +836,11 @@ export const SocketProvider = ({ children }) => {
   }, [socket, emitWithAck, reportError, reportErrorIfSamePhase]);
 
   const forceAdvance = useCallback((callback) => {
+    if (rejoinStatusRef.current !== 'idle') {
+      const res = { error: REJOIN_GUARD_MSG };
+      if (typeof callback === 'function') callback(res);
+      return res;
+    }
     const sentCode = gameStateRef.current?.code;
     const sentPhase = gameStateRef.current?.phase;
     reportError(null);
@@ -781,6 +851,11 @@ export const SocketProvider = ({ children }) => {
   }, [socket, emitWithAck, reportError, reportErrorIfSamePhase]);
 
   const playAgain = useCallback((callback) => {
+    if (rejoinStatusRef.current !== 'idle') {
+      const res = { error: REJOIN_GUARD_MSG };
+      if (typeof callback === 'function') callback(res);
+      return res;
+    }
     const sentCode = gameStateRef.current?.code;
     const sentPhase = gameStateRef.current?.phase;
     reportError(null);
@@ -814,12 +889,15 @@ export const SocketProvider = ({ children }) => {
     }
   }, [socket, clearRejoinTimer, clearSession, reportError, updateGameState, updateRejoinStatus]);
 
+  const isRoomReady = isConnected && rejoinStatus === 'idle';
+
   return (
     <SocketContext.Provider
       value={{
         socket,
         gameState,
         isConnected,
+        isRoomReady,
         rejoinStatus,
         isRejoining: rejoinStatus === 'rejoining',
         rejoinFailed: rejoinStatus === 'failed',
