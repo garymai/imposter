@@ -166,7 +166,7 @@ function GameContainer() {
       {/* Mid-Game Controls */}
       {showMidGameBar && (
         <div className="w-full border-b border-slate-800/70 bg-slate-950/90 px-3 sm:px-4 py-2">
-          <div className="max-w-lg mx-auto flex items-center justify-between gap-2">
+          <div className="max-w-lg mx-auto flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs text-slate-400 min-w-0 truncate">
               <span className="hidden sm:inline">Room </span>
               <strong className="font-mono text-slate-200 tracking-wider">
@@ -181,33 +181,33 @@ function GameContainer() {
                 </span>
               )}
             </span>
-            <div className="flex items-center gap-2 flex-shrink-0">
+            <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
               {gameState.isHost && (
                 <button
                   type="button"
                   disabled={!isRoomReady}
                   onClick={handleEndRoundClick}
-                  className={`min-h-[32px] px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 border transition disabled:opacity-40 ${
+                  className={`min-h-[32px] max-w-full px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 border transition disabled:opacity-40 ${
                     confirmEndRound
                       ? 'bg-amber-500 text-slate-950 border-amber-400'
                       : 'bg-slate-900 hover:bg-slate-800 text-slate-300 border-slate-800'
                   }`}
                 >
-                  <RotateCcw className="w-3 h-3" />
-                  <span>{confirmEndRound ? 'Tap to Confirm' : 'End Round'}</span>
+                  <RotateCcw className="w-3 h-3 flex-shrink-0" />
+                  <span className="min-w-0 break-words">{confirmEndRound ? 'Tap to Confirm' : 'End Round'}</span>
                 </button>
               )}
               <button
                 type="button"
                 onClick={handleLeaveClick}
-                className={`min-h-[32px] px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 border transition ${
+                className={`min-h-[32px] max-w-full px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 border transition ${
                   confirmLeave
                     ? 'bg-rose-600 text-white border-rose-400'
                     : 'bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-rose-300 border-slate-800'
                 }`}
               >
-                <LogOut className="w-3 h-3" />
-                <span>{confirmLeave ? 'Confirm Leave?' : 'Leave'}</span>
+                <LogOut className="w-3 h-3 flex-shrink-0" />
+                <span className="min-w-0 break-words">{confirmLeave ? 'Confirm Leave?' : 'Leave'}</span>
               </button>
             </div>
           </div>

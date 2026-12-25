@@ -317,7 +317,7 @@ export default function Lobby() {
               <div
                 role="group"
                 aria-labelledby="lobby-avatar-label"
-                className="grid grid-cols-4 min-[360px]:grid-cols-6 gap-2 p-2 bg-slate-950/60 rounded-2xl border border-slate-800/80"
+                className="grid grid-cols-[repeat(auto-fill,minmax(2.75rem,1fr))] gap-2 p-2 bg-slate-950/60 rounded-2xl border border-slate-800/80"
               >
                 {AVATARS.map((emoji) => (
                   <button

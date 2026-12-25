@@ -207,7 +207,7 @@ export default function ImposterGuess() {
           <label htmlFor="imposter-guess-input" className="block text-xs font-semibold text-slate-400 uppercase tracking-wider px-1">
             Or Type Your Guess
           </label>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <input
               id="imposter-guess-input"
               type="text"
@@ -216,13 +216,13 @@ export default function ImposterGuess() {
               value={customGuess}
               disabled={isSubmitting || !isRoomReady}
               onChange={(e) => setCustomGuess(e.target.value)}
-              className="flex-1 px-4 py-3 bg-slate-900 border border-slate-800 rounded-2xl text-white placeholder-slate-400 text-base focus:outline-none focus:border-rose-400 focus:ring-2 focus:ring-indigo-400 disabled:opacity-60"
+              className="flex-1 min-w-0 px-4 py-3 bg-slate-900 border border-slate-800 rounded-2xl text-white placeholder-slate-400 text-base focus:outline-none focus:border-rose-400 focus:ring-2 focus:ring-indigo-400 disabled:opacity-60"
             />
             <button
               type="submit"
               disabled={!customGuess.trim() || isSubmitting || !isRoomReady}
               aria-label="Submit guess"
-              className="px-5 py-3 rounded-2xl font-bold bg-rose-600 hover:bg-rose-700 disabled:bg-slate-800 disabled:text-slate-400 text-white transition flex items-center gap-1.5"
+              className="flex-shrink-0 px-5 py-3 rounded-2xl font-bold bg-rose-600 hover:bg-rose-700 disabled:bg-slate-800 disabled:text-slate-400 text-white transition flex items-center gap-1.5"
             >
               <Send className="w-4 h-4" />
             </button>

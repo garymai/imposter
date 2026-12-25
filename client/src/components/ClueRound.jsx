@@ -69,10 +69,10 @@ export default function ClueRound() {
         </div>
 
         {/* Category Banner */}
-        <div className="p-3 bg-slate-900 border border-slate-800 rounded-2xl flex items-center justify-between text-sm mb-4">
-          <div className="flex items-center gap-2">
-            <span className="text-xl">{roleInfo?.category?.icon}</span>
-            <span className="text-slate-300 font-semibold">{roleInfo?.category?.name}</span>
+        <div className="p-3 bg-slate-900 border border-slate-800 rounded-2xl flex flex-wrap items-center justify-between gap-2 text-sm mb-4">
+          <div className="flex items-center gap-2 min-w-0 max-w-full">
+            <span className="text-xl flex-shrink-0">{roleInfo?.category?.icon}</span>
+            <span className="text-slate-300 font-semibold min-w-0 break-words">{roleInfo?.category?.name}</span>
           </div>
 
           {/* Quick Word Reminder (Innocents only) */}
@@ -81,10 +81,10 @@ export default function ClueRound() {
               type="button"
               aria-pressed={showWordReminder}
               onClick={() => setShowWordReminder(!showWordReminder)}
-              className="min-h-[32px] text-xs px-2.5 py-1.5 rounded-lg bg-slate-800 text-slate-200 hover:text-white flex items-center gap-1.5 border border-slate-700"
+              className="min-h-[32px] max-w-full text-xs px-2.5 py-1.5 rounded-lg bg-slate-800 text-slate-200 hover:text-white flex items-center gap-1.5 border border-slate-700 text-left"
             >
-              {showWordReminder ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-              <span>{showWordReminder ? roleInfo.word : 'Peek Word'}</span>
+              {showWordReminder ? <EyeOff className="w-3.5 h-3.5 flex-shrink-0" /> : <Eye className="w-3.5 h-3.5 flex-shrink-0" />}
+              <span className="min-w-0 break-words">{showWordReminder ? roleInfo.word : 'Peek Word'}</span>
             </button>
           )}
         </div>
