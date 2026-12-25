@@ -340,7 +340,7 @@ function registerSocketHandlers(io, socket) {
     }
   });
 
-  // 8. Submit Vote (Supports 1 or 2 suspect IDs)
+  // 8. Submit Vote (Supports 1 to 4 suspect IDs)
   socket.on('submit_vote', (payload, callback) => {
     const { data, cb } = parsePayload(payload, callback);
     try {

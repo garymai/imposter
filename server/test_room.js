@@ -1938,6 +1938,192 @@ for (const bAction of ['disconnect', 'explicit']) {
 
 console.log('✅ Spoiler gating, non-string input hardening, persistent ID sync, whitespace spoofing, caps, and clearCustomQuestions verified');
 
+console.log('\n--- Starting 24-Player & 1-4 Imposter Expansion Tests ---');
+
+// 24-player max capacity (25th rejected)
+{
+  const bigRoom = roomManager.createRoom('big_0', 'BigP0', '👑');
+  for (let i = 1; i < 24; i++) {
+    const j = roomManager.joinRoom(bigRoom.code, `big_${i}`, `BigP${i}`, '🐶');
+    assert.ifError(j.error);
+  }
+  assert.strictEqual(bigRoom.players.length, 24, 'Room accepts up to 24 players');
+  const overflow = roomManager.joinRoom(bigRoom.code, 'big_24', 'BigP24', '🐱');
+  assert.strictEqual(overflow.error, 'Room is full (maximum 24 players)!');
+
+  // imposterCount validation: 1..4 accepted, 0 and 5 rejected
+  assert.ok(roomManager.updateSettings(bigRoom.code, 'big_0', { imposterCount: 0 }).error);
+  assert.ok(roomManager.updateSettings(bigRoom.code, 'big_0', { imposterCount: 5 }).error);
+  assert.match(
+    roomManager.updateSettings(bigRoom.code, 'big_0', { imposterCount: 5 }).error,
+    /between 1 and 4/
+  );
+  assert.ifError(roomManager.updateSettings(bigRoom.code, 'big_0', { imposterCount: 3 }).error);
+  assert.ifError(roomManager.updateSettings(bigRoom.code, 'big_0', { imposterCount: 4 }).error);
+  // 24 players with 4 imposters starts cleanly
+  assert.ifError(roomManager.startGame(bigRoom.code, 'big_0').error);
+  assert.strictEqual(bigRoom.imposterIds.length, 4);
+  const firstImp = bigRoom.imposterIds[0];
+  assert.strictEqual(
+    roomManager.getClientState(bigRoom, firstImp).roleInfo.fellowImposters.length,
+    3,
+    '4-imposter Classic mode reveals 3 fellow imposters when enabled'
+  );
+}
+
+// Min-player thresholds: 1->3, 2->5, 3->9, 4->12
+{
+  const thRoom = roomManager.createRoom('th_0', 'Th0', '👑');
+  for (let i = 1; i < 8; i++) roomManager.joinRoom(thRoom.code, `th_${i}`, `Th${i}`, '🐶');
+  assert.ifError(roomManager.updateSettings(thRoom.code, 'th_0', { imposterCount: 3 }).error);
+  assert.match(
+    roomManager.startGame(thRoom.code, 'th_0').error,
+    /at least 9 players/i,
+    '3 imposters requires at least 9 players'
+  );
+  roomManager.joinRoom(thRoom.code, 'th_8', 'Th8', '🐱');
+  assert.ifError(roomManager.startGame(thRoom.code, 'th_0').error);
+  assert.strictEqual(thRoom.imposterIds.length, 3);
+  assert.strictEqual(
+    roomManager.getClientState(thRoom, thRoom.imposterIds[0]).roleInfo.fellowImposters.length,
+    2,
+    '3-imposter Classic mode reveals 2 fellow imposters'
+  );
+  roomManager.playAgain(thRoom.code, 'th_0');
+  assert.ifError(roomManager.updateSettings(thRoom.code, 'th_0', { imposterCount: 4 }).error);
+  roomManager.joinRoom(thRoom.code, 'th_9', 'Th9', '🐸');
+  roomManager.joinRoom(thRoom.code, 'th_10', 'Th10', '🐼');
+  assert.match(
+    roomManager.startGame(thRoom.code, 'th_0').error,
+    /at least 12 players/i,
+    '4 imposters requires at least 12 players'
+  );
+  roomManager.joinRoom(thRoom.code, 'th_11', 'Th11', '🦊');
+  assert.ifError(roomManager.startGame(thRoom.code, 'th_0').error);
+  assert.strictEqual(thRoom.imposterIds.length, 4);
+}
+
+// 3-imposter Question Mode: fellow imposters reveal (on/off), catch all 3, winReason says "all Imposters"
+{
+  const q3Room = roomManager.createRoom('q3_0', 'Q3_0', '👑');
+  for (let i = 1; i < 9; i++) roomManager.joinRoom(q3Room.code, `q3_${i}`, `Q3_${i}`, '🐶');
+  assert.ifError(
+    roomManager.updateSettings(q3Room.code, 'q3_0', {
+      gameMode: 'questions',
+      imposterCount: 3,
+      allowImposterTeammateReveal: true
+    }).error
+  );
+  assert.ifError(roomManager.startGame(q3Room.code, 'q3_0').error);
+  q3Room.players.forEach(p => roomManager.submitAnswer(q3Room.code, p.id, 'My answer'));
+  assert.strictEqual(q3Room.phase, 'question_reveal');
+  assert.strictEqual(
+    roomManager.getClientState(q3Room, q3Room.imposterIds[0]).roleInfo.fellowImposters.length,
+    2,
+    '3-imposter Question mode reveals 2 fellow imposters'
+  );
+  roomManager.startVoting(q3Room.code, 'q3_0');
+  const q3Imps = q3Room.imposterIds;
+  const q3Inns = q3Room.players.map(p => p.id).filter(id => !q3Imps.includes(id));
+  q3Inns.forEach(id => assert.ifError(roomManager.submitVote(q3Room.code, id, q3Imps).error));
+  q3Imps.forEach(id => assert.ifError(roomManager.submitVote(q3Room.code, id, q3Inns.slice(0, 3)).error));
+  assert.strictEqual(q3Room.phase, 'results');
+  assert.strictEqual(q3Room.winner, 'innocents');
+  assert.strictEqual(q3Room.voteResults.allImpostersCaught, true);
+  assert.match(q3Room.winReason, /all Imposters/i);
+
+  // Disabled teammate reveal hides teammates
+  roomManager.playAgain(q3Room.code, 'q3_0');
+  roomManager.updateSettings(q3Room.code, 'q3_0', { allowImposterTeammateReveal: false });
+  roomManager.startGame(q3Room.code, 'q3_0');
+  q3Room.players.forEach(p => roomManager.submitAnswer(q3Room.code, p.id, 'Hidden test'));
+  assert.deepStrictEqual(
+    roomManager.getClientState(q3Room, q3Room.imposterIds[0]).roleInfo.fellowImposters,
+    [],
+    'Disabled teammate reveal hides fellow imposters in 3-imposter mode'
+  );
+}
+
+// 4-imposter Question Mode: catch all 4, winReason says "all Imposters"
+{
+  const q4Room = roomManager.createRoom('q4_0', 'Q4_0', '👑');
+  for (let i = 1; i < 12; i++) roomManager.joinRoom(q4Room.code, `q4_${i}`, `Q4_${i}`, '🐱');
+  assert.ifError(
+    roomManager.updateSettings(q4Room.code, 'q4_0', {
+      gameMode: 'questions',
+      imposterCount: 4,
+      allowImposterTeammateReveal: true
+    }).error
+  );
+  assert.ifError(roomManager.startGame(q4Room.code, 'q4_0').error);
+  q4Room.players.forEach(p => roomManager.submitAnswer(q4Room.code, p.id, 'Q4 answer'));
+  assert.strictEqual(
+    roomManager.getClientState(q4Room, q4Room.imposterIds[0]).roleInfo.fellowImposters.length,
+    3,
+    '4-imposter Question mode reveals 3 fellow imposters'
+  );
+  roomManager.startVoting(q4Room.code, 'q4_0');
+  const q4Imps = q4Room.imposterIds;
+  const q4Inns = q4Room.players.map(p => p.id).filter(id => !q4Imps.includes(id));
+  q4Inns.forEach(id => assert.ifError(roomManager.submitVote(q4Room.code, id, q4Imps).error));
+  q4Imps.forEach(id => assert.ifError(roomManager.submitVote(q4Room.code, id, q4Inns.slice(0, 4)).error));
+  assert.strictEqual(q4Room.phase, 'results');
+  assert.strictEqual(q4Room.winner, 'innocents');
+  assert.strictEqual(q4Room.voteResults.allImpostersCaught, true);
+  assert.match(q4Room.winReason, /all Imposters/i);
+}
+
+// Generalized top-N cutoff ties for 3-imposter (3rd place) and 4-imposter (4th place)
+{
+  const tie3Room = roomManager.createRoom('t3_0', 'T3_0', '👑');
+  for (let i = 1; i < 9; i++) roomManager.joinRoom(tie3Room.code, `t3_${i}`, `T3_${i}`, '🐶');
+  roomManager.updateSettings(tie3Room.code, 't3_0', { imposterCount: 3, gameMode: 'classic' });
+  roomManager.startGame(tie3Room.code, 't3_0');
+  tie3Room.players.forEach(p => roomManager.playerReady(tie3Room.code, p.id));
+  roomManager.startVoting(tie3Room.code, 't3_0');
+  // Manually craft votes using active voter IDs: t3_0:5, t3_1:4, t3_2:3, t3_3:3 -> 3rd place cutoff tie
+  tie3Room.votes = {
+    t3_4: ['t3_0', 't3_1', 't3_2'],
+    t3_5: ['t3_0', 't3_1', 't3_2'],
+    t3_6: ['t3_0', 't3_1', 't3_2'],
+    t3_7: ['t3_0', 't3_1', 't3_3'],
+    t3_8: ['t3_0', 't3_3', 't3_4'],
+    t3_2: ['t3_3']
+  };
+  roomManager.tallyVotes(tie3Room.code);
+  assert.strictEqual(tie3Room.phase, 'results');
+  assert.strictEqual(tie3Room.winner, 'imposters');
+  assert.strictEqual(tie3Room.voteResults.tied, true, '3rd-place cutoff tie sets tied=true');
+  assert.deepStrictEqual(tie3Room.voteResults.accusedIds, ['t3_0', 't3_1']);
+  assert.deepStrictEqual(tie3Room.voteResults.tiedIds.sort(), ['t3_2', 't3_3']);
+}
+
+{
+  const tie4Room = roomManager.createRoom('t4_0', 'T4_0', '👑');
+  for (let i = 1; i < 12; i++) roomManager.joinRoom(tie4Room.code, `t4_${i}`, `T4_${i}`, '🐱');
+  roomManager.updateSettings(tie4Room.code, 't4_0', { imposterCount: 4, gameMode: 'classic' });
+  roomManager.startGame(tie4Room.code, 't4_0');
+  tie4Room.players.forEach(p => roomManager.playerReady(tie4Room.code, p.id));
+  roomManager.startVoting(tie4Room.code, 't4_0');
+  // t4_0:6, t4_1:5, t4_2:4, t4_3:3, t4_4:3 -> 4th place cutoff tie
+  tie4Room.votes = {
+    t4_5: ['t4_0', 't4_1', 't4_2', 't4_3'],
+    t4_6: ['t4_0', 't4_1', 't4_2', 't4_3'],
+    t4_7: ['t4_0', 't4_1', 't4_2', 't4_3'],
+    t4_8: ['t4_0', 't4_1', 't4_2', 't4_4'],
+    t4_9: ['t4_0', 't4_1', 't4_4'],
+    t4_10: ['t4_0', 't4_4']
+  };
+  roomManager.tallyVotes(tie4Room.code);
+  assert.strictEqual(tie4Room.phase, 'results');
+  assert.strictEqual(tie4Room.winner, 'imposters');
+  assert.strictEqual(tie4Room.voteResults.tied, true, '4th-place cutoff tie sets tied=true');
+  assert.deepStrictEqual(tie4Room.voteResults.accusedIds, ['t4_0', 't4_1', 't4_2']);
+  assert.deepStrictEqual(tie4Room.voteResults.tiedIds.sort(), ['t4_3', 't4_4']);
+}
+
+console.log('✅ 24-player capacity, 1-4 imposter thresholds, teammate reveal, and generalized top-N cutoff ties verified');
+
 console.log('\n🎉 ALL ROOM MANAGER, MULTI-IMPOSTER, QUESTION MODE & CUSTOM QUESTION TESTS PASSED!\n');
 } finally {
   roomManager.lobbyGraceMs = 30000;

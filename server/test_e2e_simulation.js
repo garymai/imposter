@@ -526,7 +526,55 @@ async function runE2ESimulation() {
     assert.strictEqual(latestState.get(afkH).winner, 'innocents');
     console.log('✅ Host AFK recovery E2E controls (kick_player, force_advance, skip_imposter_guess) verified');
 
-    // 19. Per-IP create_room rate limiting
+    // 19. 12-player / 4-imposter Classic E2E (min threshold, teammate reveal, 4-suspect vote, catch all 4)
+    const expClients = [];
+    for (let i = 0; i < 12; i++) expClients.push(await createClient());
+    const expCreate = await emitAck(expClients[0], 'create_room', { playerName: 'Exp0', avatar: '👑' });
+    const expCode = expCreate.roomCode;
+    for (let i = 1; i < 12; i++) {
+      const jr = await emitAck(expClients[i], 'join_room', {
+        roomCode: expCode,
+        playerName: `Exp${i}`,
+        avatar: '🐱'
+      });
+      assert.ok(jr.success);
+    }
+    const set4Res = await emitAck(expClients[0], 'update_settings', {
+      newSettings: { imposterCount: 4, gameMode: 'classic', allowImposterTeammateReveal: true }
+    });
+    assert.ok(set4Res.success);
+    assert.ok((await emitAck(expClients[0], 'start_game', {})).success);
+    await new Promise((r) => setTimeout(r, 120));
+
+    const expImpClients = expClients.filter((c) => latestState.get(c)?.roleInfo?.role === 'imposter');
+    const expInnClients = expClients.filter((c) => latestState.get(c)?.roleInfo?.role === 'innocent');
+    assert.strictEqual(expImpClients.length, 4, 'Must deal 4 imposters');
+    assert.strictEqual(expInnClients.length, 8, 'Must deal 8 innocents');
+    expImpClients.forEach((c) => {
+      assert.strictEqual(latestState.get(c).roleInfo.fellowImposters.length, 3, 'Each imposter sees 3 teammates');
+    });
+    for (const c of expClients) await emitAck(c, 'player_ready', {});
+    await emitAck(expClients[0], 'start_voting', {});
+    await new Promise((r) => setTimeout(r, 80));
+
+    const expImpIds = expImpClients.map((c) => c.id);
+    const expInnIds = expInnClients.map((c) => c.id);
+    for (const c of expInnClients) {
+      assert.ok((await emitAck(c, 'submit_vote', { targetIds: expImpIds })).success);
+    }
+    for (const c of expImpClients) {
+      assert.ok((await emitAck(c, 'submit_vote', { targetIds: expInnIds.slice(0, 4) })).success);
+    }
+    await new Promise((r) => setTimeout(r, 100));
+    assert.strictEqual(latestState.get(expClients[0]).phase, 'imposter_guess');
+    assert.strictEqual(latestState.get(expClients[0]).voteResults.allImpostersCaught, true);
+    await emitAck(expImpClients[0], 'submit_imposter_guess', { guessedWord: 'DefinitelyWrongWordXYZ' });
+    await new Promise((r) => setTimeout(r, 80));
+    assert.strictEqual(latestState.get(expClients[0]).phase, 'results');
+    assert.strictEqual(latestState.get(expClients[0]).winner, 'innocents');
+    console.log('✅ 12-player / 4-imposter Classic E2E verified');
+
+    // 20. Per-IP create_room rate limiting
     let rateLimited = false;
     for (let i = 0; i < 20; i++) {
       const sock = await createClient();
