@@ -614,7 +614,7 @@ export default function Lobby() {
             {error && (
               <div role="alert" aria-live="assertive" className="flex items-center gap-2 p-3.5 bg-rose-500/10 border border-rose-500/20 rounded-2xl text-rose-300 text-sm">
                 <AlertCircle className="w-5 h-5 flex-shrink-0" />
-                <span>{error}</span>
+                <span className="min-w-0 max-w-full break-words">{error}</span>
               </div>
             )}
 
@@ -622,14 +622,14 @@ export default function Lobby() {
             <button
               type="submit"
               disabled={!isConnected || isSubmitting}
-              className={`w-full py-4 rounded-2xl font-bold text-base shadow-lg transition flex items-center justify-center gap-2 ${
+              className={`w-full px-3 sm:px-4 py-4 rounded-2xl font-bold text-base shadow-lg transition flex flex-wrap items-center justify-center gap-2 text-center leading-tight ${
                 !isConnected || isSubmitting
                   ? 'bg-slate-800 text-slate-400 cursor-not-allowed border border-slate-700/50 shadow-none'
                   : 'bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-700 hover:to-pink-700 text-white shadow-rose-500/25 active:scale-[0.99]'
               }`}
             >
               <Sparkles className="w-5 h-5 flex-shrink-0" />
-              <span>
+              <span className="min-w-0 max-w-full break-words">
                 {!isConnected
                   ? 'Connecting...'
                   : isSubmitting
@@ -756,28 +756,28 @@ export default function Lobby() {
                   aria-pressed={effectiveGameMode === 'classic'}
                   disabled={!isRoomReady}
                   onClick={() => handleUpdateSetting({ gameMode: 'classic' })}
-                  className={`flex-auto min-w-0 max-w-full py-2.5 px-3 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 text-center whitespace-normal break-words leading-tight transition disabled:opacity-50 disabled:cursor-not-allowed ${
+                  className={`flex-auto min-w-0 max-w-full py-2.5 px-3 rounded-xl font-bold text-xs sm:text-sm flex flex-wrap items-center justify-center gap-1.5 text-center whitespace-normal break-words leading-tight transition disabled:opacity-50 disabled:cursor-not-allowed ${
                     effectiveGameMode === 'classic'
                       ? 'bg-rose-600 text-white shadow-md shadow-rose-500/25'
                       : 'text-slate-300 hover:text-white'
                   }`}
                 >
-                  <span aria-hidden="true">🕵️</span>
-                  <span>Classic Word</span>
+                  <span aria-hidden="true" className="flex-shrink-0">🕵️</span>
+                  <span className="min-w-0 max-w-full break-words">Classic Word</span>
                 </button>
                 <button
                   type="button"
                   aria-pressed={effectiveGameMode === 'questions'}
                   disabled={!isRoomReady}
                   onClick={() => handleUpdateSetting({ gameMode: 'questions' })}
-                  className={`flex-auto min-w-0 max-w-full py-2.5 px-3 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 text-center whitespace-normal break-words leading-tight transition disabled:opacity-50 disabled:cursor-not-allowed ${
+                  className={`flex-auto min-w-0 max-w-full py-2.5 px-3 rounded-xl font-bold text-xs sm:text-sm flex flex-wrap items-center justify-center gap-1.5 text-center whitespace-normal break-words leading-tight transition disabled:opacity-50 disabled:cursor-not-allowed ${
                     effectiveGameMode === 'questions'
                       ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/25'
                       : 'text-slate-400 hover:text-white'
                   }`}
                 >
-                  <span aria-hidden="true">❓</span>
-                  <span>Question Imposter</span>
+                  <span aria-hidden="true" className="flex-shrink-0">❓</span>
+                  <span className="min-w-0 max-w-full break-words">Question Imposter</span>
                 </button>
               </div>
               <p className="text-[11px] text-slate-400 mt-1.5 px-1">
@@ -953,10 +953,10 @@ export default function Lobby() {
             <button
               type="button"
               onClick={handleOpenCustomModal}
-              className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs shadow-md shadow-amber-500/20 flex items-center justify-center gap-1.5 transition active:scale-[0.98] flex-shrink-0"
+              className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs shadow-md shadow-amber-500/20 flex flex-wrap items-center justify-center gap-1.5 text-center leading-tight transition active:scale-[0.98] flex-shrink-0 max-w-full"
             >
               <PenTool className="w-4 h-4 flex-shrink-0" />
-              <span>Submit Questions</span>
+              <span className="min-w-0 max-w-full break-words">Submit Questions</span>
             </button>
           </div>
         )}
@@ -1026,7 +1026,7 @@ export default function Lobby() {
         {error && (
           <div role="alert" aria-live="assertive" className="mb-2 flex items-center gap-2 p-2.5 bg-rose-500/10 border border-rose-500/20 rounded-xl text-rose-300 text-xs">
             <AlertCircle className="w-4 h-4 flex-shrink-0" />
-            <span>{error}</span>
+            <span className="min-w-0 max-w-full break-words">{error}</span>
           </div>
         )}
         {isHost ? (
@@ -1034,14 +1034,14 @@ export default function Lobby() {
             <button
               onClick={handleStartGame}
               disabled={!canStart || !isRoomReady || isStarting}
-              className={`w-full py-3.5 sm:py-4 rounded-2xl font-bold text-base sm:text-lg flex items-center justify-center gap-3 transition shadow-xl ${
+              className={`w-full px-3 sm:px-4 py-3.5 sm:py-4 rounded-2xl font-bold text-base sm:text-lg flex flex-wrap items-center justify-center gap-3 text-center leading-tight transition shadow-xl ${
                 canStart && isRoomReady && !isStarting
                   ? 'bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-700 hover:to-pink-700 text-white shadow-rose-500/25 active:scale-[0.99]'
                   : 'bg-slate-800 text-slate-400 cursor-not-allowed border border-slate-700/50'
               }`}
             >
               <Play className="w-5 h-5 fill-current flex-shrink-0" />
-              <span>{isStarting ? 'Starting Game...' : 'Start Game'}</span>
+              <span className="min-w-0 max-w-full break-words">{isStarting ? 'Starting Game...' : 'Start Game'}</span>
             </button>
             {!canStart && (
               <p className="text-center text-xs text-amber-400 mt-1.5 font-medium">

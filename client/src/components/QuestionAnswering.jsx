@@ -213,14 +213,14 @@ export default function QuestionAnswering() {
               <button
                 type="submit"
                 disabled={!answerInput.trim() || Boolean(pendingAction) || !isRoomReady}
-                className={`w-full py-3.5 rounded-2xl font-bold text-base flex items-center justify-center gap-2 transition shadow-xl ${
+                className={`w-full px-3 sm:px-4 py-3.5 rounded-2xl font-bold text-base flex flex-wrap items-center justify-center gap-2 text-center leading-tight transition shadow-xl ${
                   answerInput.trim() && !pendingAction && isRoomReady
                     ? 'bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white shadow-indigo-500/25 active:scale-[0.99]'
                     : 'bg-slate-800 text-slate-500 cursor-not-allowed border border-slate-700/60'
                 }`}
               >
                 <Send className="w-4 h-4 flex-shrink-0" />
-                <span>{pendingAction === 'primary' ? 'Submitting...' : 'Submit Answer'}</span>
+                <span className="min-w-0 max-w-full break-words">{pendingAction === 'primary' ? 'Submitting...' : 'Submit Answer'}</span>
               </button>
             </form>
           )}
@@ -228,7 +228,7 @@ export default function QuestionAnswering() {
           {error && (
             <div role="alert" aria-live="assertive" className="mt-3 flex items-center gap-2 p-3 bg-rose-500/10 border border-rose-500/20 rounded-xl text-rose-300 text-xs">
               <AlertCircle className="w-4 h-4 flex-shrink-0" />
-              <span>{error}</span>
+              <span className="min-w-0 max-w-full break-words">{error}</span>
             </div>
           )}
         </div>
@@ -284,7 +284,7 @@ export default function QuestionAnswering() {
               type="button"
               disabled={!isRoomReady || Boolean(pendingAction)}
               onClick={handleForceAdvance}
-              className={`mt-2.5 w-full min-h-[36px] py-2 rounded-xl text-xs font-bold border transition disabled:opacity-40 disabled:cursor-not-allowed ${
+              className={`mt-2.5 w-full min-h-[36px] px-3 sm:px-4 py-2 rounded-xl text-xs font-bold text-center leading-tight break-words border transition disabled:opacity-40 disabled:cursor-not-allowed ${
                 confirmForceAdvance
                   ? 'bg-amber-500 text-slate-950 border-amber-400'
                   : 'bg-slate-950/60 hover:bg-slate-800 text-slate-300 hover:text-amber-300 border-slate-700'

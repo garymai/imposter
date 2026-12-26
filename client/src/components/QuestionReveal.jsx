@@ -198,17 +198,17 @@ export default function QuestionReveal() {
         {error && (
           <div role="alert" aria-live="assertive" className="mb-2 flex items-center gap-2 p-2.5 bg-rose-500/10 border border-rose-500/20 rounded-xl text-rose-300 text-xs">
             <AlertCircle className="w-4 h-4 flex-shrink-0" />
-            <span>{error}</span>
+            <span className="min-w-0 max-w-full break-words">{error}</span>
           </div>
         )}
         {isHost ? (
           <button
             disabled={!isRoomReady || isPending}
             onClick={handleStartVoting}
-            className="w-full py-3.5 sm:py-4 rounded-2xl font-bold text-base bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-700 hover:to-pink-700 disabled:from-slate-800 disabled:to-slate-800 disabled:text-slate-400 text-white shadow-lg shadow-rose-500/25 flex items-center justify-center gap-2 active:scale-[0.99] transition"
+            className="w-full px-3 sm:px-4 py-3.5 sm:py-4 rounded-2xl font-bold text-base bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-700 hover:to-pink-700 disabled:from-slate-800 disabled:to-slate-800 disabled:text-slate-400 text-white shadow-lg shadow-rose-500/25 flex flex-wrap items-center justify-center gap-2 text-center leading-tight active:scale-[0.99] transition"
           >
             <Vote className="w-5 h-5 flex-shrink-0" />
-            <span>{isPending ? 'Starting Voting...' : 'Start Imposter Voting'}</span>
+            <span className="min-w-0 max-w-full break-words">{isPending ? 'Starting Voting...' : 'Start Imposter Voting'}</span>
           </button>
         ) : (
           <div className="text-center py-3 bg-slate-900 border border-slate-800 rounded-2xl animate-pulse">

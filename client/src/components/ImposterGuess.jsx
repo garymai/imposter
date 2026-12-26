@@ -117,7 +117,7 @@ export default function ImposterGuess() {
             type="button"
             disabled={!isRoomReady || isSubmitting}
             onClick={handleSkipGuess}
-            className={`mt-4 px-5 py-2.5 rounded-2xl font-bold text-xs sm:text-sm border transition disabled:opacity-40 disabled:cursor-not-allowed ${
+            className={`mt-4 max-w-full px-4 sm:px-5 py-2.5 rounded-2xl font-bold text-xs sm:text-sm text-center leading-tight break-words border transition disabled:opacity-40 disabled:cursor-not-allowed ${
               confirmSkipGuess
                 ? 'bg-rose-600 hover:bg-rose-700 text-white border-rose-400 shadow-lg shadow-rose-500/25'
                 : gameState?.imposterDisconnected
@@ -138,9 +138,9 @@ export default function ImposterGuess() {
         )}
 
         {error && (
-          <div role="alert" aria-live="assertive" className="mt-4 flex items-center gap-2 p-3 bg-rose-500/10 border border-rose-500/20 rounded-xl text-rose-300 text-xs">
+          <div role="alert" aria-live="assertive" className="mt-4 max-w-full flex items-center gap-2 p-3 bg-rose-500/10 border border-rose-500/20 rounded-xl text-rose-300 text-xs">
             <AlertCircle className="w-4 h-4 flex-shrink-0" />
-            <span>{error}</span>
+            <span className="min-w-0 max-w-full break-words">{error}</span>
           </div>
         )}
       </div>
@@ -233,7 +233,7 @@ export default function ImposterGuess() {
         {error && (
           <div role="alert" aria-live="assertive" className="mt-4 flex items-center gap-2 p-3 bg-rose-500/10 border border-rose-500/20 rounded-xl text-rose-300 text-xs">
             <AlertCircle className="w-4 h-4 flex-shrink-0" />
-            <span>{error}</span>
+            <span className="min-w-0 max-w-full break-words">{error}</span>
           </div>
         )}
       </div>

@@ -225,7 +225,7 @@ export default function ClueRound() {
           {error && (
             <div role="alert" aria-live="assertive" className="flex items-center gap-2 p-2.5 bg-rose-500/10 border border-rose-500/20 rounded-xl text-rose-300 text-xs">
               <AlertCircle className="w-4 h-4 flex-shrink-0" />
-              <span>{error}</span>
+              <span className="min-w-0 max-w-full break-words">{error}</span>
             </div>
           )}
           {(isMyTurn || isHost) && (
@@ -234,16 +234,16 @@ export default function ClueRound() {
               <button
                 disabled={!isRoomReady || Boolean(pendingAction)}
                 onClick={handleNextClue}
-                className="w-full py-2.5 sm:py-3.5 rounded-2xl font-bold text-sm sm:text-base bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-700 hover:to-pink-700 disabled:from-slate-800 disabled:to-slate-800 disabled:text-slate-400 text-white shadow-lg shadow-rose-500/25 flex items-center justify-center gap-2 active:scale-[0.99] transition"
+                className="w-full px-3 sm:px-4 py-2.5 sm:py-3.5 rounded-2xl font-bold text-sm sm:text-base bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-700 hover:to-pink-700 disabled:from-slate-800 disabled:to-slate-800 disabled:text-slate-400 text-white shadow-lg shadow-rose-500/25 flex flex-wrap items-center justify-center gap-2 text-center leading-tight active:scale-[0.99] transition"
               >
                 {isLastSpeaker ? (
                   <>
                     <Vote className="w-5 h-5 flex-shrink-0" />
-                    <span>{pendingAction === 'primary' ? 'Starting Voting...' : 'Finish Clues & Start Voting'}</span>
+                    <span className="min-w-0 max-w-full break-words">{pendingAction === 'primary' ? 'Starting Voting...' : 'Finish Clues & Start Voting'}</span>
                   </>
                 ) : (
                   <>
-                    <span>{pendingAction === 'primary' ? 'Advancing...' : 'Done! Next Player'}</span>
+                    <span className="min-w-0 max-w-full break-words">{pendingAction === 'primary' ? 'Advancing...' : 'Done! Next Player'}</span>
                     <ArrowRight className="w-5 h-5 flex-shrink-0" />
                   </>
                 )}
@@ -254,7 +254,7 @@ export default function ClueRound() {
                 <button
                   disabled={!isRoomReady || Boolean(pendingAction)}
                   onClick={handleStartVoting}
-                  className="w-full py-2.5 rounded-xl text-xs font-semibold text-slate-400 hover:text-white disabled:opacity-50 bg-slate-900 hover:bg-slate-800 border border-slate-800 transition"
+                  className="w-full px-3 sm:px-4 py-2.5 rounded-xl text-xs font-semibold text-center leading-tight break-words text-slate-400 hover:text-white disabled:opacity-50 bg-slate-900 hover:bg-slate-800 border border-slate-800 transition"
                 >
                   {pendingAction === 'secondary'
                     ? 'Starting Voting...'

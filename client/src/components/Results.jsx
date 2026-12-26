@@ -247,17 +247,17 @@ export default function Results() {
         {error && (
           <div role="alert" aria-live="assertive" className="flex items-center gap-2 p-2.5 bg-rose-500/10 border border-rose-500/20 rounded-xl text-rose-300 text-xs">
             <AlertCircle className="w-4 h-4 flex-shrink-0" />
-            <span>{error}</span>
+            <span className="min-w-0 max-w-full break-words">{error}</span>
           </div>
         )}
         {isHost ? (
           <button
             disabled={!isRoomReady || isResetting}
             onClick={handlePlayAgain}
-            className="w-full py-2.5 sm:py-4 rounded-2xl font-bold text-sm sm:text-base bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-700 hover:to-pink-700 disabled:from-slate-800 disabled:to-slate-800 disabled:text-slate-400 text-white shadow-xl shadow-rose-500/25 flex items-center justify-center gap-2 active:scale-[0.99] transition"
+            className="w-full px-3 sm:px-4 py-2.5 sm:py-4 rounded-2xl font-bold text-sm sm:text-base bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-700 hover:to-pink-700 disabled:from-slate-800 disabled:to-slate-800 disabled:text-slate-400 text-white shadow-xl shadow-rose-500/25 flex flex-wrap items-center justify-center gap-2 text-center leading-tight active:scale-[0.99] transition"
           >
             <RotateCcw className="w-5 h-5 flex-shrink-0" />
-            <span>{isResetting ? 'Returning to Lobby...' : 'Play Again (Same Room)'}</span>
+            <span className="min-w-0 max-w-full break-words">{isResetting ? 'Returning to Lobby...' : 'Play Again (Same Room)'}</span>
           </button>
         ) : (
           <div className="text-center py-2.5 sm:py-3 bg-slate-900 border border-slate-800 rounded-2xl animate-pulse">
@@ -269,10 +269,10 @@ export default function Results() {
         <button
           type="button"
           onClick={leaveRoom}
-          className="w-full min-h-[36px] py-2 rounded-xl text-xs font-semibold text-slate-300 hover:text-rose-300 bg-slate-900 hover:bg-slate-800 border border-slate-800 flex items-center justify-center gap-1.5 transition"
+          className="w-full min-h-[36px] px-3 sm:px-4 py-2 rounded-xl text-xs font-semibold text-slate-300 hover:text-rose-300 bg-slate-900 hover:bg-slate-800 border border-slate-800 flex flex-wrap items-center justify-center gap-1.5 text-center leading-tight transition"
         >
           <LogOut className="w-3.5 h-3.5 flex-shrink-0" />
-          <span>Leave Room</span>
+          <span className="min-w-0 max-w-full break-words">Leave Room</span>
         </button>
       </div>
     </div>

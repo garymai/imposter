@@ -334,7 +334,7 @@ export default function Voting() {
         {error && (
           <div role="alert" aria-live="assertive" className="mb-2 flex items-center gap-2 p-2.5 bg-rose-500/10 border border-rose-500/20 rounded-xl text-rose-300 text-xs">
             <AlertCircle className="w-4 h-4 flex-shrink-0" />
-            <span>{error}</span>
+            <span className="min-w-0 max-w-full break-words">{error}</span>
           </div>
         )}
         {submitted ? (
@@ -346,14 +346,14 @@ export default function Voting() {
           <button
             onClick={handleConfirmVote}
             disabled={selectedIds.length !== requiredVotes || Boolean(pendingAction) || !isRoomReady}
-            className={`w-full py-2.5 sm:py-3.5 rounded-2xl font-bold text-sm sm:text-base flex items-center justify-center gap-2 transition shadow-xl ${
+            className={`w-full px-3 sm:px-4 py-2.5 sm:py-3.5 rounded-2xl font-bold text-sm sm:text-base flex flex-wrap items-center justify-center gap-2 text-center leading-tight transition shadow-xl ${
               selectedIds.length === requiredVotes && !pendingAction && isRoomReady
                 ? 'bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-700 hover:to-pink-700 text-white shadow-rose-500/25 active:scale-[0.99]'
                 : 'bg-slate-800 text-slate-400 cursor-not-allowed border border-slate-700/60'
             }`}
           >
             <Vote className="w-5 h-5 flex-shrink-0" />
-            <span>
+            <span className="min-w-0 max-w-full break-words">
               {pendingAction === 'primary'
                 ? 'Submitting Ballot...'
                 : selectedIds.length === requiredVotes
@@ -367,7 +367,7 @@ export default function Voting() {
             type="button"
             disabled={!isRoomReady || Boolean(pendingAction)}
             onClick={handleForceAdvance}
-            className={`mt-1.5 sm:mt-2 w-full min-h-[36px] py-2 rounded-xl text-xs font-bold border transition disabled:opacity-40 disabled:cursor-not-allowed ${
+            className={`mt-1.5 sm:mt-2 w-full min-h-[36px] px-3 sm:px-4 py-2 rounded-xl text-xs font-bold text-center leading-tight break-words border transition disabled:opacity-40 disabled:cursor-not-allowed ${
               confirmForceAdvance
                 ? 'bg-amber-500 text-slate-950 border-amber-400'
                 : 'bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-amber-300 border-slate-700'

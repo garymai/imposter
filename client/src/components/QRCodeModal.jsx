@@ -337,7 +337,7 @@ export default function QRCodeModal({ isOpen, onClose, roomCode, serverIp, retur
           <button
             type="button"
             onClick={handleCopy}
-            className={`w-full py-2.5 sm:py-3 px-4 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 border transition ${
+            className={`w-full py-2.5 sm:py-3 px-4 rounded-xl font-semibold text-sm flex flex-wrap items-center justify-center gap-2 text-center leading-tight border transition ${
               copyStatus === 'failed'
                 ? 'bg-rose-500/15 border-rose-500/40 text-rose-300'
                 : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700'
@@ -346,17 +346,17 @@ export default function QRCodeModal({ isOpen, onClose, roomCode, serverIp, retur
             {copyStatus === 'copied' ? (
               <>
                 <Check className="w-4 h-4 text-emerald-400 flex-shrink-0" />
-                <span className="text-emerald-400">Link Copied!</span>
+                <span className="min-w-0 max-w-full break-words text-emerald-400">Link Copied!</span>
               </>
             ) : copyStatus === 'failed' ? (
               <>
                 <AlertCircle className="w-4 h-4 text-rose-400 flex-shrink-0" />
-                <span>Copy Failed — Select URL Above</span>
+                <span className="min-w-0 max-w-full break-words">Copy Failed — Select URL Above</span>
               </>
             ) : (
               <>
                 <Copy className="w-4 h-4 text-slate-400 flex-shrink-0" />
-                <span>Copy Join Link</span>
+                <span className="min-w-0 max-w-full break-words">Copy Join Link</span>
               </>
             )}
           </button>

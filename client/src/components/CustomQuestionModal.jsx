@@ -325,7 +325,7 @@ export default function CustomQuestionModal({ isOpen, onClose, returnFocusRef })
           {modalError && (
             <div role="alert" aria-live="assertive" className="p-3 bg-rose-500/10 border border-rose-500/20 rounded-2xl text-xs font-semibold text-rose-300 flex items-center gap-2">
               <AlertCircle className="w-4 h-4 flex-shrink-0" />
-              <span className="min-w-0 break-words">{modalError}</span>
+              <span className="min-w-0 max-w-full break-words">{modalError}</span>
             </div>
           )}
 
@@ -397,10 +397,10 @@ export default function CustomQuestionModal({ isOpen, onClose, returnFocusRef })
               <button
                 type="submit"
                 disabled={!normalQuestion.trim() || !imposterQuestion.trim() || isSubmitting || !isRoomReady}
-                className="w-full py-3 sm:py-3.5 [@media(max-height:500px)]:py-2 rounded-2xl font-bold text-sm bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 disabled:from-slate-800 disabled:to-slate-800 disabled:text-slate-500 text-slate-950 shadow-lg shadow-amber-500/20 flex items-center justify-center gap-2 transition active:scale-[0.99]"
+                className="w-full px-3 sm:px-4 py-3 sm:py-3.5 [@media(max-height:500px)]:py-2 rounded-2xl font-bold text-sm bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 disabled:from-slate-800 disabled:to-slate-800 disabled:text-slate-500 text-slate-950 shadow-lg shadow-amber-500/20 flex flex-wrap items-center justify-center gap-2 text-center leading-tight transition active:scale-[0.99]"
               >
                 <Plus className="w-4 h-4 text-slate-950 flex-shrink-0" />
-                <span>{isSubmitting ? 'Adding...' : 'Add Question to Room'}</span>
+                <span className="min-w-0 max-w-full break-words">{isSubmitting ? 'Adding...' : 'Add Question to Room'}</span>
               </button>
             </form>
           )}
@@ -412,14 +412,14 @@ export default function CustomQuestionModal({ isOpen, onClose, returnFocusRef })
                   type="button"
                   disabled={isSubmitting || !isRoomReady}
                   onClick={handleClearAllRoomQuestions}
-                  className={`w-full py-2.5 px-3 rounded-xl text-xs font-bold disabled:opacity-40 border flex items-center justify-center gap-1.5 transition ${
+                  className={`w-full py-2.5 px-3 rounded-xl text-xs font-bold disabled:opacity-40 border flex flex-wrap items-center justify-center gap-1.5 text-center leading-tight transition ${
                     confirmClearAll
                       ? 'bg-rose-600 hover:bg-rose-700 text-white border-rose-400 shadow-md shadow-rose-500/20'
                       : 'text-rose-300 bg-rose-500/10 hover:bg-rose-500/20 border-rose-500/30'
                   }`}
                 >
                   <Trash2 className="w-3.5 h-3.5 flex-shrink-0" />
-                  <span className="min-w-0 break-words">
+                  <span className="min-w-0 max-w-full break-words">
                     {confirmClearAll
                       ? `Tap Again to Confirm Clear All (${roomCount})`
                       : `Host: Clear All Room Custom Questions (${roomCount})`}

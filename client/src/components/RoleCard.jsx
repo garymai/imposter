@@ -239,7 +239,7 @@ export default function RoleCard() {
           type="button"
           aria-pressed={isRevealed}
           onClick={toggleReveal}
-          className={`w-full min-h-[32px] py-1.5 sm:py-3 [@media(max-height:500px)]:py-1.5 rounded-xl sm:rounded-2xl [@media(max-height:500px)]:rounded-xl font-bold text-xs sm:text-sm [@media(max-height:500px)]:text-xs flex items-center justify-center gap-2 border transition active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ${
+          className={`w-full min-h-[32px] px-3 sm:px-4 py-1.5 sm:py-3 [@media(max-height:500px)]:py-1.5 rounded-xl sm:rounded-2xl [@media(max-height:500px)]:rounded-xl font-bold text-xs sm:text-sm [@media(max-height:500px)]:text-xs flex flex-wrap items-center justify-center gap-2 text-center leading-tight border transition active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ${
             isRevealed
               ? 'bg-slate-900 border-slate-800 text-slate-300 hover:text-white'
               : 'bg-rose-600 hover:bg-rose-700 border-rose-400 text-white shadow-lg shadow-rose-500/20'
@@ -248,12 +248,12 @@ export default function RoleCard() {
           {isRevealed ? (
             <>
               <EyeOff className="w-4 h-4 flex-shrink-0" />
-              <span>Hide My Role</span>
+              <span className="min-w-0 max-w-full break-words">Hide My Role</span>
             </>
           ) : (
             <>
               <Eye className="w-4 h-4 flex-shrink-0" />
-              <span>Tap to Reveal Role</span>
+              <span className="min-w-0 max-w-full break-words">Tap to Reveal Role</span>
             </>
           )}
         </button>
@@ -262,13 +262,13 @@ export default function RoleCard() {
         {error && (
           <div role="alert" aria-live="assertive" className="flex items-center gap-2 p-2.5 bg-rose-500/10 border border-rose-500/20 rounded-xl text-rose-300 text-xs">
             <AlertCircle className="w-4 h-4 flex-shrink-0" />
-            <span>{error}</span>
+            <span className="min-w-0 max-w-full break-words">{error}</span>
           </div>
         )}
         <button
           onClick={handleConfirmReady}
           disabled={hasConfirmed || Boolean(pendingAction) || !isRoomReady}
-          className={`w-full min-h-[34px] py-1.5 sm:py-3.5 [@media(max-height:500px)]:py-1.5 rounded-xl sm:rounded-2xl [@media(max-height:500px)]:rounded-xl font-bold text-xs sm:text-base [@media(max-height:500px)]:text-xs flex items-center justify-center gap-2 transition ${
+          className={`w-full min-h-[34px] px-3 sm:px-4 py-1.5 sm:py-3.5 [@media(max-height:500px)]:py-1.5 rounded-xl sm:rounded-2xl [@media(max-height:500px)]:rounded-xl font-bold text-xs sm:text-base [@media(max-height:500px)]:text-xs flex flex-wrap items-center justify-center gap-2 text-center leading-tight transition ${
             hasConfirmed
               ? 'bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 cursor-not-allowed'
               : pendingAction || !isRoomReady
@@ -279,12 +279,12 @@ export default function RoleCard() {
           {hasConfirmed ? (
             <>
               <CheckCircle2 className="w-5 h-5 text-emerald-400 flex-shrink-0" />
-              <span>Ready! Waiting for other players...</span>
+              <span className="min-w-0 max-w-full break-words">Ready! Waiting for other players...</span>
             </>
           ) : pendingAction === 'primary' ? (
-            <span>Confirming...</span>
+            <span className="min-w-0 max-w-full break-words">Confirming...</span>
           ) : (
-            <span>I've Memorized My Role (Ready)</span>
+            <span className="min-w-0 max-w-full break-words">I've Memorized My Role (Ready)</span>
           )}
         </button>
 
@@ -298,7 +298,7 @@ export default function RoleCard() {
               type="button"
               disabled={!isRoomReady || Boolean(pendingAction)}
               onClick={handleForceAdvance}
-              className={`min-h-[32px] max-w-full px-2.5 py-1 rounded-lg text-[11px] font-bold border transition disabled:opacity-40 disabled:cursor-not-allowed ${
+              className={`min-h-[32px] max-w-full px-2.5 py-1 rounded-lg text-[11px] font-bold text-center leading-tight break-words border transition disabled:opacity-40 disabled:cursor-not-allowed ${
                 confirmForceAdvance
                   ? 'bg-amber-500 text-slate-950 border-amber-400'
                   : 'bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-amber-300 border-slate-700'
