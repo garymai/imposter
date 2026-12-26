@@ -88,7 +88,7 @@ export default function Results() {
           </div>
 
           <span
-            className={`text-xs font-black uppercase tracking-widest px-3 py-1 rounded-full border mb-2 inline-block ${
+            className={`text-xs font-black uppercase tracking-widest px-3 py-1 rounded-full border mb-2 inline-block max-w-full break-words ${
               innocentsWon
                 ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
                 : 'bg-rose-500/20 text-rose-300 border-rose-500/40'
@@ -127,9 +127,9 @@ export default function Results() {
 
               {gameState?.questionAuthor && (
                 <div className="text-center pt-1">
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs font-bold">
-                    <span aria-hidden="true">⭐</span>
-                    <span>Prompt written by <bdi>{gameState.questionAuthor}</bdi></span>
+                  <span className="inline-flex flex-wrap items-center justify-center gap-1.5 max-w-full px-3 py-1 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs font-bold">
+                    <span aria-hidden="true" className="flex-shrink-0">⭐</span>
+                    <span className="min-w-0 max-w-full break-words">Prompt written by <bdi>{gameState.questionAuthor}</bdi></span>
                   </span>
                 </div>
               )}
@@ -149,7 +149,7 @@ export default function Results() {
         {/* Players & Roles Breakdown */}
         <div className="mb-6">
           <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3 px-1 flex items-center gap-1.5">
-            <Award className="w-4 h-4 text-slate-400" />
+            <Award className="w-4 h-4 text-slate-400 flex-shrink-0" />
             <span>Players, Roles & Votes</span>
           </h2>
 
@@ -256,7 +256,7 @@ export default function Results() {
             onClick={handlePlayAgain}
             className="w-full py-2.5 sm:py-4 rounded-2xl font-bold text-sm sm:text-base bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-700 hover:to-pink-700 disabled:from-slate-800 disabled:to-slate-800 disabled:text-slate-400 text-white shadow-xl shadow-rose-500/25 flex items-center justify-center gap-2 active:scale-[0.99] transition"
           >
-            <RotateCcw className="w-5 h-5" />
+            <RotateCcw className="w-5 h-5 flex-shrink-0" />
             <span>{isResetting ? 'Returning to Lobby...' : 'Play Again (Same Room)'}</span>
           </button>
         ) : (
@@ -271,7 +271,7 @@ export default function Results() {
           onClick={leaveRoom}
           className="w-full min-h-[36px] py-2 rounded-xl text-xs font-semibold text-slate-300 hover:text-rose-300 bg-slate-900 hover:bg-slate-800 border border-slate-800 flex items-center justify-center gap-1.5 transition"
         >
-          <LogOut className="w-3.5 h-3.5" />
+          <LogOut className="w-3.5 h-3.5 flex-shrink-0" />
           <span>Leave Room</span>
         </button>
       </div>

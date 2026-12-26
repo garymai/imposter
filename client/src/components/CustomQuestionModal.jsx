@@ -325,7 +325,7 @@ export default function CustomQuestionModal({ isOpen, onClose, returnFocusRef })
           {modalError && (
             <div role="alert" aria-live="assertive" className="p-3 bg-rose-500/10 border border-rose-500/20 rounded-2xl text-xs font-semibold text-rose-300 flex items-center gap-2">
               <AlertCircle className="w-4 h-4 flex-shrink-0" />
-              <span>{modalError}</span>
+              <span className="min-w-0 break-words">{modalError}</span>
             </div>
           )}
 
@@ -378,7 +378,7 @@ export default function CustomQuestionModal({ isOpen, onClose, returnFocusRef })
               {/* Strategy Tip */}
               <div className="p-2.5 sm:p-3 [@media(max-height:500px)]:hidden bg-slate-950/60 border border-slate-800/80 rounded-2xl text-xs text-slate-400 space-y-1">
                 <div className="font-bold text-slate-300 flex items-center gap-1.5">
-                  <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                  <Sparkles className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
                   <span>Pro Tip for Great Questions</span>
                 </div>
                 <p>
@@ -388,7 +388,7 @@ export default function CustomQuestionModal({ isOpen, onClose, returnFocusRef })
 
               {feedbackMsg && (
                 <div role="status" aria-live="polite" className="p-3 [@media(max-height:500px)]:p-2 bg-emerald-500/15 border border-emerald-500/30 rounded-2xl text-center text-xs font-bold text-emerald-400 flex items-center justify-center gap-1.5">
-                  <Check className="w-4 h-4" />
+                  <Check className="w-4 h-4 flex-shrink-0" />
                   <span>{feedbackMsg} <span aria-hidden="true">⭐</span></span>
                 </div>
               )}
@@ -399,7 +399,7 @@ export default function CustomQuestionModal({ isOpen, onClose, returnFocusRef })
                 disabled={!normalQuestion.trim() || !imposterQuestion.trim() || isSubmitting || !isRoomReady}
                 className="w-full py-3 sm:py-3.5 [@media(max-height:500px)]:py-2 rounded-2xl font-bold text-sm bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 disabled:from-slate-800 disabled:to-slate-800 disabled:text-slate-500 text-slate-950 shadow-lg shadow-amber-500/20 flex items-center justify-center gap-2 transition active:scale-[0.99]"
               >
-                <Plus className="w-4 h-4 text-slate-950" />
+                <Plus className="w-4 h-4 text-slate-950 flex-shrink-0" />
                 <span>{isSubmitting ? 'Adding...' : 'Add Question to Room'}</span>
               </button>
             </form>
@@ -418,8 +418,8 @@ export default function CustomQuestionModal({ isOpen, onClose, returnFocusRef })
                       : 'text-rose-300 bg-rose-500/10 hover:bg-rose-500/20 border-rose-500/30'
                   }`}
                 >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  <span>
+                  <Trash2 className="w-3.5 h-3.5 flex-shrink-0" />
+                  <span className="min-w-0 break-words">
                     {confirmClearAll
                       ? `Tap Again to Confirm Clear All (${roomCount})`
                       : `Host: Clear All Room Custom Questions (${roomCount})`}

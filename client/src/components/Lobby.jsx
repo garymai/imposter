@@ -37,9 +37,9 @@ function ModalLoadingFallback({ label, closeLabel, onClose, returnFocusRef, shou
           type="button"
           onClick={onClose}
           aria-label={closeLabel}
-          className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold inline-flex items-center gap-1.5 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
+          className="max-w-full px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold inline-flex items-center gap-1.5 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
         >
-          <X className="w-3.5 h-3.5" aria-hidden="true" />
+          <X className="w-3.5 h-3.5 flex-shrink-0" aria-hidden="true" />
           <span>Close</span>
         </button>
       </div>
@@ -101,7 +101,7 @@ function ModalErrorFallback({
             onClick={onRetry}
             className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold flex items-center gap-1.5 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
           >
-            <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+            <RefreshCw className="w-3.5 h-3.5 flex-shrink-0" aria-hidden="true" />
             <span>Retry</span>
           </button>
           <button
@@ -628,7 +628,7 @@ export default function Lobby() {
                   : 'bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-700 hover:to-pink-700 text-white shadow-rose-500/25 active:scale-[0.99]'
               }`}
             >
-              <Sparkles className="w-5 h-5" />
+              <Sparkles className="w-5 h-5 flex-shrink-0" />
               <span>
                 {!isConnected
                   ? 'Connecting...'
@@ -718,9 +718,9 @@ export default function Lobby() {
             </div>
 
             <div className="flex flex-wrap items-center justify-between sm:justify-end gap-3 pt-3 sm:pt-0 border-t sm:border-t-0 border-slate-800">
-              <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-800/80 border border-slate-700/60 text-sm text-slate-300">
-                <Users className="w-4 h-4 text-rose-400" />
-                <span className="font-semibold">
+              <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-800/80 border border-slate-700/60 text-sm text-slate-300 max-w-full">
+                <Users className="w-4 h-4 text-rose-400 flex-shrink-0" />
+                <span className="font-semibold min-w-0 break-words">
                   {connectedPlayers.length} {connectedPlayers.length === 1 ? 'Player' : 'Players'}
                 </span>
               </div>
@@ -741,7 +741,7 @@ export default function Lobby() {
         {isHost ? (
           <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 mb-6 shadow-xl space-y-4">
             <div className="flex items-center gap-2 text-slate-300">
-              <Settings2 className="w-5 h-5 text-rose-400" />
+              <Settings2 className="w-5 h-5 text-rose-400 flex-shrink-0" />
               <h2 className="font-bold text-base">Game Settings (Host)</h2>
             </div>
 
@@ -878,7 +878,7 @@ export default function Lobby() {
                       : 'cursor-pointer'
                   }`}
                 >
-                  <div>
+                  <div className="min-w-0 flex-1">
                     <span className="text-xs font-bold text-slate-200 block">
                       <span aria-hidden="true">🌶️</span> Include After Dark (18+)
                     </span>
@@ -894,7 +894,7 @@ export default function Lobby() {
                     onChange={(e) =>
                       handleUpdateSetting({ includeAdultQuestions: e.target.checked })
                     }
-                    className="w-5 h-5 accent-indigo-500 rounded cursor-pointer disabled:cursor-not-allowed"
+                    className="w-5 h-5 flex-shrink-0 accent-indigo-500 rounded cursor-pointer disabled:cursor-not-allowed"
                   />
                 </label>
               )}
@@ -930,11 +930,11 @@ export default function Lobby() {
         {/* Custom Questions Banner (Question Mode) */}
         {gameState.settings.gameMode === 'questions' && (
           <div className="bg-gradient-to-r from-amber-500/10 via-orange-500/10 to-amber-500/10 border border-amber-500/30 rounded-3xl p-4 mb-6 flex flex-col sm:flex-row items-center justify-between gap-3 shadow-lg">
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-3 min-w-0">
               <div aria-hidden="true" className="w-10 h-10 rounded-2xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-xl flex-shrink-0">
                 ✍️
               </div>
-              <div>
+              <div className="min-w-0">
                 <h2 className="font-bold text-white text-sm">
                   Add Your Own Question Pairs!
                 </h2>
@@ -955,7 +955,7 @@ export default function Lobby() {
               onClick={handleOpenCustomModal}
               className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs shadow-md shadow-amber-500/20 flex items-center justify-center gap-1.5 transition active:scale-[0.98] flex-shrink-0"
             >
-              <PenTool className="w-4 h-4" />
+              <PenTool className="w-4 h-4 flex-shrink-0" />
               <span>Submit Questions</span>
             </button>
           </div>
@@ -1040,7 +1040,7 @@ export default function Lobby() {
                   : 'bg-slate-800 text-slate-400 cursor-not-allowed border border-slate-700/50'
               }`}
             >
-              <Play className="w-5 h-5 fill-current" />
+              <Play className="w-5 h-5 fill-current flex-shrink-0" />
               <span>{isStarting ? 'Starting Game...' : 'Start Game'}</span>
             </button>
             {!canStart && (

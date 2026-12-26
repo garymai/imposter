@@ -84,7 +84,7 @@ export default function RoleCard() {
     <div className="max-w-lg mx-auto w-full px-4 pt-2 pb-0 sm:p-4 flex-1 flex flex-col justify-between select-none">
       {/* Header */}
       <div className="text-center pt-0 sm:pt-2">
-        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 bg-slate-900 border border-slate-800 px-3 py-1 rounded-full inline-block">
+        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 bg-slate-900 border border-slate-800 px-3 py-1 rounded-full inline-block max-w-full break-words">
           Phase 1: Secret Roles
         </span>
         <h1 tabIndex={-1} className="text-lg min-[360px]:text-xl sm:text-2xl font-black text-white mt-1 sm:mt-1.5 focus:outline-none">
@@ -124,7 +124,7 @@ export default function RoleCard() {
               {/* Role Header Badge */}
               <div>
                 <div
-                  className={`inline-flex items-center gap-2 px-3.5 sm:px-4 py-1 sm:py-1.5 rounded-full text-xs sm:text-sm font-black tracking-wide uppercase border shadow-md ${
+                  className={`inline-flex flex-wrap items-center justify-center gap-2 max-w-full px-3.5 sm:px-4 py-1 sm:py-1.5 rounded-2xl text-xs sm:text-sm font-black tracking-wide uppercase border shadow-md ${
                     isImposter
                       ? 'bg-rose-500/20 text-rose-300 border-rose-500/40'
                       : 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
@@ -132,13 +132,13 @@ export default function RoleCard() {
                 >
                   {isImposter ? (
                     <>
-                      <Skull className="w-4 h-4 text-rose-400" />
-                      <span>{imposterCount > 1 ? 'You are an Imposter' : 'You are the Imposter'}</span>
+                      <Skull className="w-4 h-4 text-rose-400 flex-shrink-0" />
+                      <span className="min-w-0 max-w-full break-words">{imposterCount > 1 ? 'You are an Imposter' : 'You are the Imposter'}</span>
                     </>
                   ) : (
                     <>
-                      <ShieldCheck className="w-4 h-4 text-emerald-400" />
-                      <span>You are Innocent</span>
+                      <ShieldCheck className="w-4 h-4 text-emerald-400 flex-shrink-0" />
+                      <span className="min-w-0 max-w-full break-words">You are Innocent</span>
                     </>
                   )}
                 </div>
@@ -148,9 +148,9 @@ export default function RoleCard() {
                   <span className="text-[11px] font-bold text-slate-400 uppercase tracking-widest block mb-0.5">
                     Category
                   </span>
-                  <div className="text-sm sm:text-lg font-bold text-slate-200 flex items-center justify-center gap-2">
-                    <span aria-hidden="true" className="text-lg sm:text-xl">{roleInfo?.category?.icon}</span>
-                    <span>{roleInfo?.category?.name}</span>
+                  <div className="text-sm sm:text-lg font-bold text-slate-200 flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 min-w-0">
+                    <span aria-hidden="true" className="text-lg sm:text-xl flex-shrink-0">{roleInfo?.category?.icon}</span>
+                    <span className="min-w-0 max-w-full break-words">{roleInfo?.category?.name}</span>
                   </div>
                 </div>
               </div>
@@ -178,7 +178,7 @@ export default function RoleCard() {
                     <strong className="text-rose-400 block mb-0.5">Bluff Strategy:</strong>
                     You don't know the word! Listen carefully to earlier clues, stay calm, and give a related hint.
                     {roleInfo?.fellowImposters?.length > 0 && (
-                      <div className="mt-1.5 pt-1.5 border-t border-slate-800 text-amber-300">
+                      <div className="mt-1.5 pt-1.5 border-t border-slate-800 text-amber-300 break-words">
                         <span aria-hidden="true">🤝</span> Fellow {roleInfo.fellowImposters.length > 1 ? 'Imposters' : 'Imposter'}:{' '}
                         <strong>
                           {roleInfo.fellowImposters.map((name, i) => (
@@ -202,9 +202,9 @@ export default function RoleCard() {
 
               {/* Tap to Hide Indicator */}
               <div className="pt-1">
-                <span className="text-[11px] text-slate-400 flex items-center justify-center gap-1.5">
-                  <EyeOff className="w-3.5 h-3.5" />
-                  <span>Tap card anytime to hide</span>
+                <span className="text-[11px] text-slate-400 flex flex-wrap items-center justify-center gap-1.5">
+                  <EyeOff className="w-3.5 h-3.5 flex-shrink-0" />
+                  <span className="min-w-0 break-words">Tap card anytime to hide</span>
                 </span>
               </div>
             </div>
@@ -214,18 +214,18 @@ export default function RoleCard() {
                 <Lock className="w-9 h-9" />
               </div>
               {myPlayer && (
-                <div className="inline-flex items-center gap-1.5 px-3 py-1 mb-2.5 rounded-full bg-slate-800/90 border border-slate-700/70 text-xs font-semibold text-slate-200 max-w-full">
-                  <span aria-hidden="true">{myPlayer.avatar}</span>
-                  <span className="truncate max-w-[180px]"><bdi>{myPlayer.name}</bdi></span>
+                <div className="inline-flex flex-wrap items-center justify-center gap-1.5 px-3 py-1 mb-2.5 rounded-2xl bg-slate-800/90 border border-slate-700/70 text-xs font-semibold text-slate-200 max-w-full min-w-0">
+                  <span aria-hidden="true" className="flex-shrink-0">{myPlayer.avatar}</span>
+                  <span className="min-w-0 max-w-full break-words"><bdi>{myPlayer.name}</bdi></span>
                 </div>
               )}
               <h2 className="text-2xl font-black text-white mb-2">Role Is Hidden</h2>
               <p className="text-xs sm:text-sm text-slate-400 max-w-xs mx-auto mb-6">
                 Tap anywhere on this card to reveal your secret word and role.
               </p>
-              <div className="px-5 py-2.5 rounded-xl bg-rose-600 text-white font-bold text-xs flex items-center gap-2 shadow-lg shadow-rose-500/25">
-                <Eye className="w-4 h-4" />
-                <span>Tap to Reveal</span>
+              <div className="max-w-full px-5 py-2.5 rounded-xl bg-rose-600 text-white font-bold text-xs flex flex-wrap items-center justify-center gap-2 shadow-lg shadow-rose-500/25">
+                <Eye className="w-4 h-4 flex-shrink-0" />
+                <span className="min-w-0 break-words">Tap to Reveal</span>
               </div>
             </div>
           )}
@@ -247,12 +247,12 @@ export default function RoleCard() {
         >
           {isRevealed ? (
             <>
-              <EyeOff className="w-4 h-4" />
+              <EyeOff className="w-4 h-4 flex-shrink-0" />
               <span>Hide My Role</span>
             </>
           ) : (
             <>
-              <Eye className="w-4 h-4" />
+              <Eye className="w-4 h-4 flex-shrink-0" />
               <span>Tap to Reveal Role</span>
             </>
           )}
@@ -278,7 +278,7 @@ export default function RoleCard() {
         >
           {hasConfirmed ? (
             <>
-              <CheckCircle2 className="w-5 h-5 text-emerald-400" />
+              <CheckCircle2 className="w-5 h-5 text-emerald-400 flex-shrink-0" />
               <span>Ready! Waiting for other players...</span>
             </>
           ) : pendingAction === 'primary' ? (

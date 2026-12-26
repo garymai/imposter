@@ -79,7 +79,7 @@ export default class ErrorBoundary extends React.Component {
               onClick={() => window.location.reload()}
               className="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-sm font-bold flex items-center gap-2 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
             >
-              <RefreshCw className="w-4 h-4" aria-hidden="true" />
+              <RefreshCw className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
               <span>Reload Page</span>
             </button>
           </div>

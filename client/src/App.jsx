@@ -57,7 +57,7 @@ function PhaseErrorFallback({ onRetry }) {
             onClick={onRetry}
             className="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-sm font-bold flex items-center gap-2 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
           >
-            <RefreshCw className="w-4 h-4" aria-hidden="true" />
+            <RefreshCw className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
             <span>Retry</span>
           </button>
           <button
@@ -275,7 +275,7 @@ function GameContainer() {
       {(!isConnected || rejoinStatus !== 'idle') && (
         <div
           role="status"
-          className={`px-4 py-2 text-xs font-bold flex items-center justify-center gap-2 sticky top-0 z-[60] ${
+          className={`px-4 py-2 text-xs font-bold flex flex-wrap items-center justify-center gap-2 sticky top-0 z-[60] ${
             rejoinStatus === 'failed'
               ? 'bg-rose-600 text-white'
               : 'bg-amber-500/90 text-slate-950'
@@ -299,7 +299,7 @@ function GameContainer() {
                   : 'bg-slate-950/15 hover:bg-slate-950/25 border-slate-950/30 text-slate-950'
               }`}
             >
-              <RefreshCw className="w-3 h-3" />
+              <RefreshCw className="w-3 h-3 flex-shrink-0" />
               <span>Retry</span>
             </button>
           )}

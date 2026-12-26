@@ -66,8 +66,8 @@ export default function ClueRound() {
     <div className="max-w-lg mx-auto w-full p-4 flex-1 flex flex-col justify-between">
       {/* Header Info */}
       <div className="pb-5">
-        <div className="flex items-center justify-between gap-2 mb-4">
-          <span className="text-xs font-semibold uppercase tracking-wider text-slate-400 bg-slate-900 border border-slate-800 px-3 py-1 rounded-full">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <span className="text-xs font-semibold uppercase tracking-wider text-slate-400 bg-slate-900 border border-slate-800 px-3 py-1 rounded-full max-w-full break-words">
             Phase 2: Clue Round
           </span>
           <div className="text-xs text-slate-400">
@@ -122,7 +122,7 @@ export default function ClueRound() {
           </h1>
 
           {(currentSpeakerHasLeft || currentSpeakerOffline) && (
-            <div className="mt-2 inline-flex items-center px-2.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-200 text-xs font-bold">
+            <div className="mt-2 inline-flex flex-wrap items-center justify-center max-w-full px-2.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-200 text-xs font-bold">
               {currentSpeakerHasLeft ? 'Left' : 'Offline'}
             </div>
           )}
@@ -192,7 +192,7 @@ export default function ClueRound() {
                       </span>
                     ) : (
                       <>
-                        {isPast && <Check className="w-4 h-4 text-emerald-400" />}
+                        {isPast && <Check className="w-4 h-4 text-emerald-400 flex-shrink-0" />}
                         {isCurrent && (
                           <span className="text-xs px-2 py-0.5 rounded-full bg-rose-600 text-white font-semibold">
                             Speaking
@@ -238,13 +238,13 @@ export default function ClueRound() {
               >
                 {isLastSpeaker ? (
                   <>
-                    <Vote className="w-5 h-5" />
+                    <Vote className="w-5 h-5 flex-shrink-0" />
                     <span>{pendingAction === 'primary' ? 'Starting Voting...' : 'Finish Clues & Start Voting'}</span>
                   </>
                 ) : (
                   <>
                     <span>{pendingAction === 'primary' ? 'Advancing...' : 'Done! Next Player'}</span>
-                    <ArrowRight className="w-5 h-5" />
+                    <ArrowRight className="w-5 h-5 flex-shrink-0" />
                   </>
                 )}
               </button>

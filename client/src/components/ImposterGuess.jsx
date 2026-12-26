@@ -86,7 +86,7 @@ export default function ImposterGuess() {
           <AlertTriangle className="w-10 h-10" />
         </div>
 
-        <span className="text-xs font-semibold uppercase tracking-wider text-amber-400 bg-amber-500/10 border border-amber-500/20 px-3 py-1 rounded-full mb-3">
+        <span className="text-xs font-semibold uppercase tracking-wider text-amber-400 bg-amber-500/10 border border-amber-500/20 px-3 py-1 rounded-full mb-3 max-w-full break-words">
           Suspense Round
         </span>
 
@@ -100,7 +100,7 @@ export default function ImposterGuess() {
         </p>
 
         <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl flex items-center gap-3 text-slate-300 text-sm">
-          <div className="w-3 h-3 rounded-full bg-rose-500 animate-ping" />
+          <div className="w-3 h-3 rounded-full bg-rose-500 animate-ping flex-shrink-0" />
           <span>
             {gameState?.imposterDisconnected
               ? isMultiImposter
@@ -156,7 +156,7 @@ export default function ImposterGuess() {
             <Sparkles className="w-8 h-8" />
           </div>
 
-          <span className="text-xs font-semibold uppercase tracking-wider text-rose-400 bg-rose-500/10 border border-rose-500/20 px-3 py-1 rounded-full">
+          <span className="text-xs font-semibold uppercase tracking-wider text-rose-400 bg-rose-500/10 border border-rose-500/20 px-3 py-1 rounded-full inline-block max-w-full break-words">
             Last Chance
           </span>
 
@@ -172,9 +172,9 @@ export default function ImposterGuess() {
           )}
 
           {category && (
-            <div className="mt-3 inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-slate-900 border border-slate-800 text-xs font-semibold text-slate-300">
-              <span aria-hidden="true">{category.icon}</span>
-              <span>Category: {category.name}</span>
+            <div className="mt-3 inline-flex flex-wrap items-center justify-center gap-2 max-w-full px-3 py-1 rounded-xl bg-slate-900 border border-slate-800 text-xs font-semibold text-slate-300">
+              <span aria-hidden="true" className="flex-shrink-0">{category.icon}</span>
+              <span className="min-w-0 max-w-full break-words">Category: {category.name}</span>
             </div>
           )}
         </div>
@@ -192,10 +192,10 @@ export default function ImposterGuess() {
                   type="button"
                   disabled={isSubmitting || !isRoomReady}
                   onClick={() => handleSelectOption(word)}
-                  className="py-3.5 px-5 bg-slate-900 hover:bg-rose-500/20 disabled:opacity-50 disabled:cursor-not-allowed border border-slate-800 hover:border-rose-500/50 rounded-2xl text-left font-bold text-base text-white transition active:scale-[0.99] flex items-center justify-between group"
+                  className="py-3.5 px-5 bg-slate-900 hover:bg-rose-500/20 disabled:opacity-50 disabled:cursor-not-allowed border border-slate-800 hover:border-rose-500/50 rounded-2xl text-left font-bold text-base text-white transition active:scale-[0.99] flex items-center justify-between gap-2 group"
                 >
-                  <span>{word}</span>
-                  <Sparkles className="w-4 h-4 text-slate-600 group-hover:text-rose-400 transition" />
+                  <span className="min-w-0 break-words">{word}</span>
+                  <Sparkles className="w-4 h-4 flex-shrink-0 text-slate-600 group-hover:text-rose-400 transition" />
                 </button>
               ))}
             </div>

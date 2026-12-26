@@ -173,7 +173,7 @@ export default function Voting() {
       {/* Header */}
       <div className="pb-5">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-          <span className="text-xs font-semibold uppercase tracking-wider text-slate-400 bg-slate-900 border border-slate-800 px-3 py-1 rounded-full">
+          <span className="text-xs font-semibold uppercase tracking-wider text-slate-400 bg-slate-900 border border-slate-800 px-3 py-1 rounded-full max-w-full break-words">
             Phase 3: Voting
           </span>
           <div className="text-xs text-slate-400 flex items-center gap-1.5">
@@ -210,7 +210,7 @@ export default function Voting() {
 
           {/* Selection counter badge */}
           {!submitted && (
-            <div className="inline-flex items-center gap-2 mt-3 px-3.5 py-1 rounded-full text-xs font-bold bg-slate-900 border border-slate-800">
+            <div className="inline-flex flex-wrap items-center justify-center gap-2 max-w-full mt-3 px-3.5 py-1 rounded-full text-xs font-bold bg-slate-900 border border-slate-800">
               <span>Selected:</span>
               <span
                 className={
@@ -339,7 +339,7 @@ export default function Voting() {
         )}
         {submitted ? (
           <div className="py-3.5 text-center rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 font-bold flex items-center justify-center gap-2">
-            <CheckCircle className="w-5 h-5" />
+            <CheckCircle className="w-5 h-5 flex-shrink-0" />
             <span>Ballot Submitted! Waiting for results...</span>
           </div>
         ) : (
@@ -352,7 +352,7 @@ export default function Voting() {
                 : 'bg-slate-800 text-slate-400 cursor-not-allowed border border-slate-700/60'
             }`}
           >
-            <Vote className="w-5 h-5" />
+            <Vote className="w-5 h-5 flex-shrink-0" />
             <span>
               {pendingAction === 'primary'
                 ? 'Submitting Ballot...'

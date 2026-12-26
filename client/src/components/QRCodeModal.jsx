@@ -273,9 +273,9 @@ export default function QRCodeModal({ isOpen, onClose, roomCode, serverIp, retur
 
           {/* Display the exact URL with local IP */}
           <div className="mb-2.5 sm:mb-4 [@media(max-height:500px)]:mb-2 p-2 sm:p-2.5 bg-slate-950/80 rounded-xl border border-slate-800/80 text-left">
-            <div className="flex items-center justify-between text-[11px] text-slate-400 mb-1">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 mb-1">
               <span className="flex items-center gap-1">
-                <Wifi className="w-3 h-3 text-emerald-400" />
+                <Wifi className="w-3 h-3 text-emerald-400 flex-shrink-0" />
                 <span>Mobile Join URL</span>
               </span>
               <button
@@ -283,7 +283,7 @@ export default function QRCodeModal({ isOpen, onClose, roomCode, serverIp, retur
                 onClick={() => setIsEditingHost(!isEditingHost)}
                 className="min-h-[32px] px-2 -mr-1 rounded-lg text-rose-400 hover:text-rose-300 hover:bg-slate-800/70 flex items-center gap-1 transition"
               >
-                <Edit2 className="w-3 h-3" />
+                <Edit2 className="w-3 h-3 flex-shrink-0" />
                 <span>{isEditingHost ? 'Close' : 'Change IP'}</span>
               </button>
             </div>
@@ -312,7 +312,7 @@ export default function QRCodeModal({ isOpen, onClose, roomCode, serverIp, retur
                     className="mt-1.5 flex items-center gap-1.5 p-2 rounded-lg bg-amber-500/15 border border-amber-400/40 text-amber-200 text-xs font-medium"
                   >
                     <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
-                    <span>Invalid host or URL — using default LAN URL instead.</span>
+                    <span className="min-w-0 break-words">Invalid host or URL — using default LAN URL instead.</span>
                   </div>
                 )}
                 <p className="text-[11px] font-mono text-slate-300 break-all mt-1.5 select-all">
@@ -345,7 +345,7 @@ export default function QRCodeModal({ isOpen, onClose, roomCode, serverIp, retur
           >
             {copyStatus === 'copied' ? (
               <>
-                <Check className="w-4 h-4 text-emerald-400" />
+                <Check className="w-4 h-4 text-emerald-400 flex-shrink-0" />
                 <span className="text-emerald-400">Link Copied!</span>
               </>
             ) : copyStatus === 'failed' ? (
@@ -355,7 +355,7 @@ export default function QRCodeModal({ isOpen, onClose, roomCode, serverIp, retur
               </>
             ) : (
               <>
-                <Copy className="w-4 h-4 text-slate-400" />
+                <Copy className="w-4 h-4 text-slate-400 flex-shrink-0" />
                 <span>Copy Join Link</span>
               </>
             )}

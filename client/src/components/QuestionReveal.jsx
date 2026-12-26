@@ -47,7 +47,7 @@ export default function QuestionReveal() {
       <div className="pb-5">
         {/* Header */}
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-          <span className="text-xs font-semibold uppercase tracking-wider text-slate-400 bg-slate-900 border border-slate-800 px-3 py-1 rounded-full">
+          <span className="text-xs font-semibold uppercase tracking-wider text-slate-400 bg-slate-900 border border-slate-800 px-3 py-1 rounded-full max-w-full break-words">
             Phase 2: Discussion
           </span>
           <div className="text-xs text-indigo-400 flex items-center gap-1 font-semibold">
@@ -79,14 +79,14 @@ export default function QuestionReveal() {
           {isImposter ? (
             <div className="p-3.5 rounded-2xl bg-rose-500/15 border border-rose-500/40 text-left">
               <div className="flex items-center gap-2 text-rose-400 font-bold text-xs uppercase tracking-wide mb-1">
-                <Skull className="w-4 h-4" />
+                <Skull className="w-4 h-4 flex-shrink-0" />
                 <span>{imposterCount > 1 ? 'You are an Imposter!' : 'You are the Imposter!'}</span>
               </div>
               <p className="text-xs text-slate-300 break-words">
                 Your question was: <strong dir="auto" className="text-white">&ldquo;<bdi dir="auto">{roleInfo?.myQuestion}</bdi>&rdquo;</strong>.
               </p>
               {roleInfo?.fellowImposters?.length > 0 && (
-                <p className="text-xs text-amber-300 mt-1">
+                <p className="text-xs text-amber-300 mt-1 break-words">
                   <span aria-hidden="true">🤝</span> Fellow {roleInfo.fellowImposters.length > 1 ? 'Imposters' : 'Imposter'}:{' '}
                   <strong>
                     {roleInfo.fellowImposters.map((name, i) => (
@@ -105,8 +105,8 @@ export default function QuestionReveal() {
           ) : (
             <div className="p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-between text-xs">
               <div className="flex items-center gap-2 text-emerald-400 font-semibold">
-                <ShieldCheck className="w-4 h-4" />
-                <span>You are Innocent. Find out whose answer is suspicious!</span>
+                <ShieldCheck className="w-4 h-4 flex-shrink-0" />
+                <span className="min-w-0 break-words">You are Innocent. Find out whose answer is suspicious!</span>
               </div>
             </div>
           )}
@@ -207,7 +207,7 @@ export default function QuestionReveal() {
             onClick={handleStartVoting}
             className="w-full py-3.5 sm:py-4 rounded-2xl font-bold text-base bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-700 hover:to-pink-700 disabled:from-slate-800 disabled:to-slate-800 disabled:text-slate-400 text-white shadow-lg shadow-rose-500/25 flex items-center justify-center gap-2 active:scale-[0.99] transition"
           >
-            <Vote className="w-5 h-5" />
+            <Vote className="w-5 h-5 flex-shrink-0" />
             <span>{isPending ? 'Starting Voting...' : 'Start Imposter Voting'}</span>
           </button>
         ) : (

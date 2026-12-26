@@ -93,7 +93,7 @@ export default function QuestionAnswering() {
     <div className="max-w-lg mx-auto w-full p-4 flex-1 flex flex-col justify-between select-none">
       {/* Header */}
       <div className="text-center pt-2">
-        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 bg-slate-900 border border-slate-800 px-3 py-1 rounded-full inline-block">
+        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 bg-slate-900 border border-slate-800 px-3 py-1 rounded-full inline-block max-w-full break-words">
           Phase 1: Question Round
         </span>
         <h1 tabIndex={-1} className="text-xl sm:text-2xl font-black text-white mt-1.5 focus:outline-none">
@@ -116,17 +116,17 @@ export default function QuestionAnswering() {
           {isRevealed ? (
             <div className="flex-1 flex flex-col justify-between text-center space-y-4 animate-in fade-in zoom-in-95 duration-200">
               {/* Category Badge */}
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2 min-w-0">
                 {category ? (
-                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-800/80 border border-slate-700/60 text-xs font-semibold text-slate-300">
-                    <span aria-hidden="true">{category.icon}</span>
-                    <span>{category.name}</span>
+                  <div className="inline-flex flex-wrap items-center gap-1.5 min-w-0 max-w-full px-3 py-1 rounded-2xl bg-slate-800/80 border border-slate-700/60 text-xs font-semibold text-slate-300">
+                    <span aria-hidden="true" className="flex-shrink-0">{category.icon}</span>
+                    <span className="min-w-0 max-w-full break-words">{category.name}</span>
                   </div>
                 ) : <div />}
                 <button
                   type="button"
                   onClick={() => setIsRevealed(false)}
-                  className="min-h-[32px] min-w-[32px] flex items-center justify-center text-slate-300 hover:text-white p-1.5 rounded-lg hover:bg-slate-800 transition"
+                  className="flex-shrink-0 min-h-[32px] min-w-[32px] flex items-center justify-center text-slate-300 hover:text-white p-1.5 rounded-lg hover:bg-slate-800 transition"
                   title="Hide question"
                   aria-label="Hide question"
                 >
@@ -162,9 +162,9 @@ export default function QuestionAnswering() {
               <p className="text-xs text-slate-400 max-w-xs mb-4">
                 Tap anywhere to reveal your secret question
               </p>
-              <div className="px-4 py-2 rounded-xl bg-indigo-600 text-white font-bold text-xs flex items-center gap-1.5 shadow-md shadow-indigo-600/30">
-                <Eye className="w-4 h-4" />
-                <span>Tap to Reveal</span>
+              <div className="max-w-full px-4 py-2 rounded-xl bg-indigo-600 text-white font-bold text-xs flex flex-wrap items-center justify-center gap-1.5 shadow-md shadow-indigo-600/30">
+                <Eye className="w-4 h-4 flex-shrink-0" />
+                <span className="min-w-0 break-words">Tap to Reveal</span>
               </div>
             </button>
           )}
@@ -174,9 +174,9 @@ export default function QuestionAnswering() {
         <div className="mt-4">
           {hasSubmitted ? (
             <div className="p-4 bg-emerald-500/10 border border-emerald-500/30 rounded-2xl text-center space-y-2 animate-in fade-in">
-              <div className="inline-flex items-center gap-2 text-emerald-400 font-bold text-sm">
-                <CheckCircle2 className="w-5 h-5" />
-                <span>Answer Submitted!</span>
+              <div className="inline-flex flex-wrap items-center justify-center gap-2 max-w-full text-emerald-400 font-bold text-sm">
+                <CheckCircle2 className="w-5 h-5 flex-shrink-0" />
+                <span className="min-w-0 break-words">Answer Submitted!</span>
               </div>
               <div dir="auto" className="p-2.5 bg-slate-950/80 border border-slate-800 rounded-xl text-slate-200 font-semibold text-sm break-words">
                 &ldquo;<bdi dir="auto">{submittedAnswer}</bdi>&rdquo;
@@ -219,7 +219,7 @@ export default function QuestionAnswering() {
                     : 'bg-slate-800 text-slate-500 cursor-not-allowed border border-slate-700/60'
                 }`}
               >
-                <Send className="w-4 h-4" />
+                <Send className="w-4 h-4 flex-shrink-0" />
                 <span>{pendingAction === 'primary' ? 'Submitting...' : 'Submit Answer'}</span>
               </button>
             </form>
