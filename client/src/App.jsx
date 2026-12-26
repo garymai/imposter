@@ -1,14 +1,27 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { Suspense, lazy, useState, useEffect, useRef } from 'react';
 import { SocketProvider, useSocket } from './context/SocketContext';
 import Lobby from './components/Lobby';
-import RoleCard from './components/RoleCard';
-import ClueRound from './components/ClueRound';
-import QuestionAnswering from './components/QuestionAnswering';
-import QuestionReveal from './components/QuestionReveal';
-import Voting from './components/Voting';
-import ImposterGuess from './components/ImposterGuess';
-import Results from './components/Results';
 import { WifiOff, LogOut, RotateCcw, RefreshCw } from 'lucide-react';
+
+const RoleCard = lazy(() => import('./components/RoleCard'));
+const ClueRound = lazy(() => import('./components/ClueRound'));
+const QuestionAnswering = lazy(() => import('./components/QuestionAnswering'));
+const QuestionReveal = lazy(() => import('./components/QuestionReveal'));
+const Voting = lazy(() => import('./components/Voting'));
+const ImposterGuess = lazy(() => import('./components/ImposterGuess'));
+const Results = lazy(() => import('./components/Results'));
+
+function PhaseLoadingFallback() {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="flex-1 flex items-center justify-center p-6 text-sm text-slate-400"
+    >
+      Loading phase...
+    </div>
+  );
+}
 
 function GameContainer() {
   const { gameState, isConnected, isRoomReady, rejoinStatus, retryRejoin, leaveRoom, playAgain } = useSocket();
@@ -143,20 +156,46 @@ function GameContainer() {
     prevViewKeyRef.current = viewKey;
     if (isInitialMount || !viewChanged) return;
     if (typeof window === 'undefined') return;
-    const raf = window.requestAnimationFrame(() => {
+    let observer = null;
+    const focusHeading = (onlyIfMainFocused = false) => {
       const mainEl = mainRef.current;
-      if (!mainEl) return;
+      if (!mainEl) return false;
       const heading = mainEl.querySelector('h1');
       if (heading) {
+        if (
+          onlyIfMainFocused &&
+          document.activeElement !== mainEl &&
+          document.activeElement !== document.body
+        ) {
+          return true;
+        }
         if (!heading.hasAttribute('tabindex')) {
           heading.setAttribute('tabindex', '-1');
         }
         heading.focus({ preventScroll: true });
-      } else {
+        return true;
+      }
+      if (!onlyIfMainFocused) {
         mainEl.focus({ preventScroll: true });
       }
+      return false;
+    };
+    const raf = window.requestAnimationFrame(() => {
+      if (focusHeading(false)) return;
+      const mainEl = mainRef.current;
+      if (!mainEl || typeof MutationObserver === 'undefined') return;
+      observer = new MutationObserver(() => {
+        if (focusHeading(true) && observer) {
+          observer.disconnect();
+          observer = null;
+        }
+      });
+      observer.observe(mainEl, { childList: true, subtree: true });
     });
-    return () => window.cancelAnimationFrame(raf);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      if (observer) observer.disconnect();
+    };
   }, [viewKey]);
 
   return (
@@ -252,7 +291,9 @@ function GameContainer() {
 
       {/* Main Game Phase View */}
       <main ref={mainRef} tabIndex={-1} key={viewKey} className="flex-1 w-full flex flex-col focus:outline-none">
-        {renderCurrentPhase()}
+        <Suspense fallback={<PhaseLoadingFallback />}>
+          {renderCurrentPhase()}
+        </Suspense>
       </main>
     </div>
   );

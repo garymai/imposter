@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import { useSocket } from '../context/SocketContext';
-import confetti from 'canvas-confetti';
 import { RotateCcw, ShieldCheck, Skull, Vote, Award, AlertCircle, LogOut } from 'lucide-react';
 
 export default function Results() {
@@ -39,22 +38,30 @@ export default function Results() {
     if (prefersReducedMotion) return;
 
     // Trigger celebratory confetti on victory without spawning a blob: worker (blocked by strict CSP)
+    let cancelled = false;
     let fire = null;
-    try {
-      fire = confetti.create(null, {
-        resize: true,
-        useWorker: false
+    import('canvas-confetti')
+      .then((mod) => {
+        if (cancelled) return;
+        const confetti = mod.default || mod;
+        fire = confetti.create(null, {
+          resize: true,
+          useWorker: false
+        });
+        fire({
+          particleCount: 80,
+          spread: 70,
+          origin: { y: 0.6 },
+          disableForReducedMotion: true
+        });
+      })
+      .catch((e) => {
+        if (import.meta.env.DEV) {
+          console.log('Confetti effect ignored:', e);
+        }
       });
-      fire({
-        particleCount: 80,
-        spread: 70,
-        origin: { y: 0.6 },
-        disableForReducedMotion: true
-      });
-    } catch (e) {
-      console.log('Confetti effect ignored:', e);
-    }
     return () => {
+      cancelled = true;
       try {
         if (fire) {
           fire.reset();

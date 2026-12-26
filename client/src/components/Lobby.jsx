@@ -1,10 +1,11 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { Suspense, lazy, useState, useEffect, useRef } from 'react';
 import { useSocket } from '../context/SocketContext';
 import { Crown, Users, Play, Settings2, QrCode, Copy, Check, Sparkles, AlertCircle, LogOut, PenTool } from 'lucide-react';
-import QRCodeModal from './QRCodeModal';
-import CustomQuestionModal from './CustomQuestionModal';
 import KickPlayerButton, { useKickConfirm } from './KickPlayerButton';
 import { copyToClipboard } from '../utils/clipboard';
+
+const QRCodeModal = lazy(() => import('./QRCodeModal'));
+const CustomQuestionModal = lazy(() => import('./CustomQuestionModal'));
 
 const AVATARS = ['🦊', '🐱', '🐶', '🦁', '🐼', '🐨', '🦄', '🐸', '🐵', '🐙', '🦉', '🐯'];
 const MIN_PLAYERS_BY_IMPOSTERS = { 1: 3, 2: 5, 3: 9, 4: 12 };
@@ -877,18 +878,26 @@ export default function Lobby() {
       </div>
 
       {/* QR Code Modal */}
-      <QRCodeModal
-        isOpen={showQR}
-        onClose={() => setShowQR(false)}
-        roomCode={gameState.code}
-        serverIp={gameState.serverIp}
-      />
+      {showQR && (
+        <Suspense fallback={null}>
+          <QRCodeModal
+            isOpen={showQR}
+            onClose={() => setShowQR(false)}
+            roomCode={gameState.code}
+            serverIp={gameState.serverIp}
+          />
+        </Suspense>
+      )}
 
       {/* Custom Questions Modal */}
-      <CustomQuestionModal
-        isOpen={showCustomModal}
-        onClose={() => setShowCustomModal(false)}
-      />
+      {showCustomModal && (
+        <Suspense fallback={null}>
+          <CustomQuestionModal
+            isOpen={showCustomModal}
+            onClose={() => setShowCustomModal(false)}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }
