@@ -3,7 +3,7 @@ import { useSocket } from '../context/SocketContext';
 import { X, Sparkles, Plus, Trash2, Star, BookmarkCheck, Check, AlertCircle } from 'lucide-react';
 import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
 
-export default function CustomQuestionModal({ isOpen, onClose }) {
+export default function CustomQuestionModal({ isOpen, onClose, returnFocusRef }) {
   const { gameState, addCustomQuestion, removeCustomQuestion, clearCustomQuestions, isRoomReady } = useSocket();
   const [normalQuestion, setNormalQuestion] = useState('');
   const [imposterQuestion, setImposterQuestion] = useState('');
@@ -226,7 +226,7 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
     updateSavedTemplates((prev) => prev.filter((_, i) => i !== index));
   };
 
-  const dialogRef = useModalFocusTrap(isOpen, onClose);
+  const dialogRef = useModalFocusTrap(isOpen, onClose, returnFocusRef);
 
   if (!isOpen) return null;
 

@@ -1,11 +1,47 @@
 import React, { Suspense, lazy, useState, useEffect, useRef } from 'react';
 import { useSocket } from '../context/SocketContext';
-import { Crown, Users, Play, Settings2, QrCode, Copy, Check, Sparkles, AlertCircle, LogOut, PenTool } from 'lucide-react';
+import { Crown, Users, Play, Settings2, QrCode, Copy, Check, Sparkles, AlertCircle, LogOut, PenTool, Loader2 } from 'lucide-react';
 import KickPlayerButton, { useKickConfirm } from './KickPlayerButton';
 import { copyToClipboard } from '../utils/clipboard';
+import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
 
 const QRCodeModal = lazy(() => import('./QRCodeModal'));
 const CustomQuestionModal = lazy(() => import('./CustomQuestionModal'));
+
+function ModalLoadingFallback({ label, onClose, returnFocusRef, shouldRestoreFocus }) {
+  const dialogRef = useModalFocusTrap(true, onClose, returnFocusRef, { shouldRestoreFocus });
+  return (
+    <div
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-sm"
+    >
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={label}
+        tabIndex={-1}
+        className="w-full max-w-xs bg-slate-900 border border-slate-800 rounded-3xl p-6 shadow-2xl text-center space-y-4 focus:outline-none"
+      >
+        <div className="flex items-center justify-center gap-2.5 text-slate-200">
+          <Loader2 className="w-5 h-5 animate-spin text-rose-400 flex-shrink-0" aria-hidden="true" />
+          <span role="status" aria-live="polite" className="text-sm font-medium">
+            {label}...
+          </span>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
+        >
+          Cancel
+        </button>
+      </div>
+    </div>
+  );
+}
 
 const AVATARS = ['🦊', '🐱', '🐶', '🦁', '🐼', '🐨', '🦄', '🐸', '🐵', '🐙', '🦉', '🐯'];
 const MIN_PLAYERS_BY_IMPOSTERS = { 1: 3, 2: 5, 3: 9, 4: 12 };
@@ -57,6 +93,36 @@ export default function Lobby() {
   const pendingSettingsRef = useRef({});
   const settingsSeqRef = useRef({});
   const isMountedRef = useRef(true);
+  const qrTriggerRef = useRef(null);
+  const customTriggerRef = useRef(null);
+  const showQRRef = useRef(showQR);
+  showQRRef.current = showQR;
+  const showCustomModalRef = useRef(showCustomModal);
+  showCustomModalRef.current = showCustomModal;
+
+  const handleOpenQR = (e) => {
+    qrTriggerRef.current =
+      e?.currentTarget instanceof HTMLElement ? e.currentTarget : document.activeElement;
+    showQRRef.current = true;
+    setShowQR(true);
+  };
+
+  const handleCloseQR = () => {
+    showQRRef.current = false;
+    setShowQR(false);
+  };
+
+  const handleOpenCustomModal = (e) => {
+    customTriggerRef.current =
+      e?.currentTarget instanceof HTMLElement ? e.currentTarget : document.activeElement;
+    showCustomModalRef.current = true;
+    setShowCustomModal(true);
+  };
+
+  const handleCloseCustomModal = () => {
+    showCustomModalRef.current = false;
+    setShowCustomModal(false);
+  };
   const { confirmKickId, kickingIds, handleKickClick } = useKickConfirm({
     players: gameState?.players,
     isHost: Boolean(gameState?.isHost),
@@ -529,7 +595,7 @@ export default function Lobby() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setShowQR(true)}
+                    onClick={handleOpenQR}
                     title="Show QR Code"
                     aria-label="Show QR code"
                     className="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 transition"
@@ -775,7 +841,7 @@ export default function Lobby() {
 
             <button
               type="button"
-              onClick={() => setShowCustomModal(true)}
+              onClick={handleOpenCustomModal}
               className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs shadow-md shadow-amber-500/20 flex items-center justify-center gap-1.5 transition active:scale-[0.98] flex-shrink-0"
             >
               <PenTool className="w-4 h-4" />
@@ -879,22 +945,42 @@ export default function Lobby() {
 
       {/* QR Code Modal */}
       {showQR && (
-        <Suspense fallback={null}>
+        <Suspense
+          fallback={
+            <ModalLoadingFallback
+              label="Loading QR code"
+              onClose={handleCloseQR}
+              returnFocusRef={qrTriggerRef}
+              shouldRestoreFocus={() => !showQRRef.current}
+            />
+          }
+        >
           <QRCodeModal
             isOpen={showQR}
-            onClose={() => setShowQR(false)}
+            onClose={handleCloseQR}
             roomCode={gameState.code}
             serverIp={gameState.serverIp}
+            returnFocusRef={qrTriggerRef}
           />
         </Suspense>
       )}
 
       {/* Custom Questions Modal */}
       {showCustomModal && (
-        <Suspense fallback={null}>
+        <Suspense
+          fallback={
+            <ModalLoadingFallback
+              label="Loading custom questions"
+              onClose={handleCloseCustomModal}
+              returnFocusRef={customTriggerRef}
+              shouldRestoreFocus={() => !showCustomModalRef.current}
+            />
+          }
+        >
           <CustomQuestionModal
             isOpen={showCustomModal}
-            onClose={() => setShowCustomModal(false)}
+            onClose={handleCloseCustomModal}
+            returnFocusRef={customTriggerRef}
           />
         </Suspense>
       )}

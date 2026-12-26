@@ -9,11 +9,13 @@ const FOCUSABLE_SELECTOR = [
   '[tabindex]:not([tabindex="-1"])'
 ].join(', ');
 
-export function useModalFocusTrap(isOpen, onClose) {
+export function useModalFocusTrap(isOpen, onClose, returnFocusRef, options) {
   const dialogRef = useRef(null);
   const previousFocusRef = useRef(null);
   const onCloseRef = useRef(onClose);
+  const optionsRef = useRef(options);
   onCloseRef.current = onClose;
+  optionsRef.current = options;
 
   useEffect(() => {
     if (!isOpen) return;
@@ -80,8 +82,18 @@ export function useModalFocusTrap(isOpen, onClose) {
       window.removeEventListener('keydown', handleKeyDown);
       const prev = previousFocusRef.current;
       previousFocusRef.current = null;
-      if (prev && typeof prev.focus === 'function' && prev.isConnected !== false) {
-        prev.focus();
+      const shouldRestore =
+        typeof optionsRef.current?.shouldRestoreFocus === 'function'
+          ? optionsRef.current.shouldRestoreFocus()
+          : true;
+      if (!shouldRestore) return;
+      const preferred = returnFocusRef?.current;
+      const target =
+        preferred && typeof preferred.focus === 'function' && preferred.isConnected !== false
+          ? preferred
+          : prev;
+      if (target && typeof target.focus === 'function' && target.isConnected !== false) {
+        target.focus();
       }
     };
   }, [isOpen]);

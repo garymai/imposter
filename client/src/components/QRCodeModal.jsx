@@ -4,7 +4,7 @@ import { X, Smartphone, Copy, Check, Edit2, Wifi, AlertCircle } from 'lucide-rea
 import { copyToClipboard } from '../utils/clipboard';
 import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
 
-export default function QRCodeModal({ isOpen, onClose, roomCode, serverIp }) {
+export default function QRCodeModal({ isOpen, onClose, roomCode, serverIp, returnFocusRef }) {
   const canvasRef = useRef(null);
   const copyTimerRef = useRef(null);
   const cleanServerIp = serverIp && serverIp !== 'localhost' ? serverIp : null;
@@ -65,7 +65,7 @@ export default function QRCodeModal({ isOpen, onClose, roomCode, serverIp }) {
   }, [isOpen, detectedIp]);
 
   // Close on Escape, trap focus inside modal, and restore focus on close
-  const dialogRef = useModalFocusTrap(isOpen, onClose);
+  const dialogRef = useModalFocusTrap(isOpen, onClose, returnFocusRef);
 
   // Determine the effective host for the QR code
   const hostname = typeof window !== 'undefined' ? window.location.hostname : 'localhost';
