@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useSocket } from '../context/SocketContext';
 import { Sparkles, Send, AlertTriangle, AlertCircle } from 'lucide-react';
+import ScrollFadeBar from './ScrollFadeBar';
 
 export default function ImposterGuess() {
   const { gameState, submitImposterGuess, skipImposterGuess, isRoomReady, error, errorId } = useSocket();
@@ -10,6 +11,8 @@ export default function ImposterGuess() {
   const skipTimerRef = useRef(null);
 
   const isImposter = gameState?.roleInfo?.role === 'imposter';
+  const isDoubleBlind = Boolean(gameState?.settings?.doubleBlind);
+  const decoyWord = gameState?.roleInfo?.decoyWord;
   const guessOptions = gameState?.guessOptions || [];
   const category = gameState?.roleInfo?.category;
   const isMultiImposter = (gameState?.settings?.imposterCount || 1) > 1;
@@ -94,7 +97,11 @@ export default function ImposterGuess() {
           {isMultiImposter ? 'Imposters Were Caught!' : 'Imposter Was Caught!'}
         </h1>
         <p className="text-slate-400 text-sm max-w-sm mb-6">
-          {isMultiImposter
+          {isDoubleBlind
+            ? isMultiImposter
+              ? 'The Innocents correctly identified all Imposters. They just learned they had a decoy word and now get one shared last-chance attempt to guess the real secret word and steal the victory!'
+              : 'The Innocents correctly identified the Imposter. They just learned they had a decoy word and now get one last-chance attempt to guess the real secret word and steal the victory!'
+            : isMultiImposter
             ? 'The Innocents correctly identified all Imposters. However, they get one shared last-chance attempt to guess the secret word and steal the victory!'
             : 'The Innocents correctly identified the Imposter. However, the Imposter gets one last-chance attempt to guess the secret word and steal the victory!'}
         </p>
@@ -102,11 +109,7 @@ export default function ImposterGuess() {
         <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl flex items-center gap-3 text-slate-300 text-sm">
           <div className="w-3 h-3 rounded-full bg-rose-500 animate-ping flex-shrink-0" />
           <span>
-            {gameState?.imposterDisconnected
-              ? isMultiImposter
-                ? 'Imposters disconnected! Waiting for reconnect...'
-                : 'Imposter disconnected! Waiting for reconnect...'
-              : isMultiImposter
+            {isMultiImposter
               ? "Waiting for Imposters' secret guess..."
               : "Waiting for Imposter's secret guess..."}
           </span>
@@ -120,17 +123,11 @@ export default function ImposterGuess() {
             className={`mt-4 max-w-full px-4 sm:px-5 py-2.5 rounded-2xl font-bold text-xs sm:text-sm text-center leading-tight break-words border transition disabled:opacity-40 disabled:cursor-not-allowed ${
               confirmSkipGuess
                 ? 'bg-rose-600 hover:bg-rose-700 text-white border-rose-400 shadow-lg shadow-rose-500/25'
-                : gameState?.imposterDisconnected
-                ? 'bg-rose-600 hover:bg-rose-700 text-white border-rose-400 shadow-lg shadow-rose-500/20'
                 : 'bg-slate-900 hover:bg-slate-800 text-slate-200 border-slate-700'
             }`}
           >
             {confirmSkipGuess
               ? 'Tap Again to Confirm Skip'
-              : gameState?.imposterDisconnected
-              ? isMultiImposter
-                ? "Skip Disconnected Imposters' Guess"
-                : "Skip Disconnected Imposter's Guess"
               : isMultiImposter
               ? "Host: Skip Imposters' Guess (AFK)"
               : "Host: Skip Imposter's Guess (AFK)"}
@@ -143,6 +140,7 @@ export default function ImposterGuess() {
             <span className="min-w-0 max-w-full break-words">{error}</span>
           </div>
         )}
+        <ScrollFadeBar variant="fixed" />
       </div>
     );
   }
@@ -160,10 +158,23 @@ export default function ImposterGuess() {
             Last Chance
           </span>
 
-          <h1 tabIndex={-1} className="text-3xl font-black text-white mt-2 focus:outline-none">Steal the Win!</h1>
+          <h1 tabIndex={-1} className="text-3xl font-black text-white mt-2 focus:outline-none">
+            {isDoubleBlind ? 'Plot Twist — Steal the Win!' : 'Steal the Win!'}
+          </h1>
           <p className="text-xs text-slate-400 mt-1">
-            You were accused! If you guess the secret word correctly, you win!
+            {isDoubleBlind
+              ? "Surprise — you were the Imposter! Guess the Innocents' real secret word to steal the victory!"
+              : 'You were accused! If you guess the secret word correctly, you win!'}
           </p>
+
+          {isDoubleBlind && decoyWord && (
+            <div className="mt-3 p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-200 text-xs break-words">
+              Your decoy word was:{' '}
+              <strong dir="auto" className="text-white break-words">
+                &ldquo;<bdi dir="auto">{decoyWord}</bdi>&rdquo;
+              </strong>
+            </div>
+          )}
 
           {isMultiImposter && (
             <div className="mt-3 p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-semibold">
@@ -241,6 +252,7 @@ export default function ImposterGuess() {
       <div className="pb-4 text-center text-xs text-slate-400">
         Carefully recall the clues given during the round!
       </div>
+      <ScrollFadeBar variant="fixed" />
     </div>
   );
 }

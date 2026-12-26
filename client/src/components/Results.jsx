@@ -1,6 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { useSocket } from '../context/SocketContext';
 import { RotateCcw, ShieldCheck, Skull, Vote, Award, AlertCircle, LogOut } from 'lucide-react';
+import PlayerAvatar from './PlayerAvatar';
+import ScrollFadeBar from './ScrollFadeBar';
+import { sortSelfFirst } from '../utils/playerOrder';
 
 export default function Results() {
   const { gameState, playAgain, leaveRoom, isRoomReady, error, errorId } = useSocket();
@@ -12,6 +15,17 @@ export default function Results() {
   const winReason = gameState?.winReason;
   const secretWord = gameState?.secretWord;
   const players = gameState?.players || [];
+  const sortedPlayers = sortSelfFirst(players, (p) => p.id, gameState?.myPlayerId);
+  const winningGroup = innocentsWon
+    ? (() => {
+        const activeInnocents = players.filter((p) => p.role !== 'imposter' && !p.hasLeft);
+        return activeInnocents.length > 0
+          ? activeInnocents
+          : players.filter((p) => p.role !== 'imposter');
+      })()
+    : players.filter((p) => p.role === 'imposter');
+  const winnerAvatarSize =
+    winningGroup.length <= 1 ? '2xl' : winningGroup.length <= 4 ? 'xl' : 'md';
   const voteResults = gameState?.voteResults;
   const voteCounts = voteResults?.voteCounts || {};
 
@@ -83,9 +97,34 @@ export default function Results() {
               : 'bg-gradient-to-b from-rose-950/80 to-slate-900 border-rose-500/50 shadow-rose-950/50'
           }`}
         >
-          <div aria-hidden="true" className="w-20 h-20 mx-auto mb-3 rounded-3xl bg-slate-900/60 border border-slate-700/50 flex items-center justify-center text-4xl shadow-inner animate-float">
-            {innocentsWon ? '🎉' : '🕵️‍♂️'}
-          </div>
+          {winningGroup.length > 0 ? (
+            <div
+              aria-hidden="true"
+              data-testid="results-winner-avatars"
+              className="flex flex-wrap items-center justify-center gap-3 mb-4 pt-2"
+            >
+              {winningGroup.map((winner) => (
+                <div
+                  key={winner.id}
+                  className={`p-2 rounded-3xl ring-2 shadow-lg animate-float ${
+                    innocentsWon
+                      ? 'bg-emerald-500/10 ring-emerald-400/60 shadow-emerald-950/60'
+                      : 'bg-rose-500/10 ring-rose-400/60 shadow-rose-950/60'
+                  }`}
+                >
+                  <PlayerAvatar
+                    avatar={winner.avatar}
+                    avatarCustom={winner.avatarCustom}
+                    size={winnerAvatarSize}
+                  />
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div aria-hidden="true" className="w-20 h-20 mx-auto mb-3 rounded-3xl bg-slate-900/60 border border-slate-700/50 flex items-center justify-center text-4xl shadow-inner animate-float">
+              {innocentsWon ? '🎉' : '🕵️‍♂️'}
+            </div>
+          )}
 
           <span
             className={`text-xs font-black uppercase tracking-widest px-3 py-1 rounded-full border mb-2 inline-block max-w-full break-words ${
@@ -134,6 +173,25 @@ export default function Results() {
                 </div>
               )}
             </div>
+          ) : gameState?.imposterWord ? (
+            <div className="mt-5 space-y-2.5 text-left">
+              <div className="p-3.5 bg-slate-950/90 border border-slate-800 rounded-2xl">
+                <span className="text-[11px] uppercase tracking-widest font-black text-emerald-400 block mb-0.5">
+                  <span aria-hidden="true">🛡️</span> Innocent Word
+                </span>
+                <span dir="auto" className="text-xl sm:text-2xl font-black text-white tracking-wider break-words block">
+                  <bdi dir="auto">{secretWord}</bdi>
+                </span>
+              </div>
+              <div className="p-3.5 bg-slate-950/90 border border-rose-500/40 rounded-2xl">
+                <span className="text-[11px] uppercase tracking-widest font-black text-rose-400 block mb-0.5">
+                  <span aria-hidden="true">🕵️‍♂️</span> Imposter Decoy Word
+                </span>
+                <span dir="auto" className="text-xl sm:text-2xl font-black text-rose-200 tracking-wider break-words block">
+                  <bdi dir="auto">{gameState.imposterWord}</bdi>
+                </span>
+              </div>
+            </div>
           ) : (
             <div className="mt-5 p-3.5 bg-slate-950/80 border border-slate-800 rounded-2xl inline-block w-full">
               <span className="text-xs uppercase tracking-widest font-semibold text-slate-400 block mb-1">
@@ -154,20 +212,19 @@ export default function Results() {
           </h2>
 
           <div className="space-y-2">
-            {players.map((player) => {
+            {sortedPlayers.map((player) => {
               const isImp = player.role === 'imposter';
               const votesReceived = voteCounts[player.id] || 0;
               const isAccused = voteResults?.accusedIds?.includes(player.id);
               const isTied = voteResults?.tied && voteResults?.tiedIds?.includes(player.id);
 
               const hasLeft = Boolean(player.hasLeft);
-              const isOffline = !hasLeft && player.isConnected === false;
 
               return (
                 <div
                   key={player.id}
-                  className={`p-3.5 rounded-2xl border flex flex-col gap-2 transition ${
-                    hasLeft || isOffline
+                  className={`p-2.5 sm:p-3 rounded-2xl border flex flex-col gap-1.5 transition ${
+                    hasLeft
                       ? 'bg-slate-950/80 border-slate-800/80'
                       : isImp
                       ? 'bg-rose-950/20 border-rose-500/40'
@@ -175,8 +232,8 @@ export default function Results() {
                   }`}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
-                    <div className="flex items-center gap-2.5 sm:gap-3 flex-1 min-w-[min(100%,10rem)]">
-                      <span aria-hidden="true" className="text-2xl flex-shrink-0">{player.avatar}</span>
+                    <div className="flex items-center gap-2.5 flex-1 min-w-[min(100%,10rem)]">
+                      <PlayerAvatar avatar={player.avatar} avatarCustom={player.avatarCustom} size="md" />
                       <div className="flex-1 min-w-0">
                         <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 min-w-0">
                           <h3 className="font-bold text-white text-sm min-w-0 max-w-full break-words">
@@ -187,15 +244,11 @@ export default function Results() {
                               You
                             </span>
                           )}
-                          {hasLeft ? (
+                          {hasLeft && (
                             <span className="text-xs px-1.5 py-0.5 rounded bg-slate-800 text-slate-200 flex-shrink-0">
                               Left
                             </span>
-                          ) : isOffline ? (
-                            <span className="text-xs px-1.5 py-0.5 rounded bg-slate-800 text-slate-200 flex-shrink-0">
-                              Offline
-                            </span>
-                          ) : null}
+                          )}
                         </div>
                         <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 mt-0.5">
                           {isImp ? (
@@ -244,6 +297,7 @@ export default function Results() {
 
       {/* Host Rematch Button (Sticky at bottom so always visible) */}
       <div className="sticky bottom-0 z-20 bg-slate-950/95 backdrop-blur-md pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] sm:pt-3 sm:pb-[calc(1rem+env(safe-area-inset-bottom))] border-t border-slate-800/80 -mx-3 px-3 sm:-mx-4 sm:px-4 space-y-1.5 sm:space-y-2 shadow-[0_-10px_25px_rgba(0,0,0,0.6)]">
+        <ScrollFadeBar variant="sticky" />
         {error && (
           <div role="alert" aria-live="assertive" className="flex items-center gap-2 p-2.5 bg-rose-500/10 border border-rose-500/20 rounded-xl text-rose-300 text-xs">
             <AlertCircle className="w-4 h-4 flex-shrink-0" />

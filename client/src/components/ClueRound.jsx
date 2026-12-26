@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { useSocket } from '../context/SocketContext';
 import { Mic, ArrowRight, Vote, Check, Sparkles, Eye, EyeOff, AlertCircle } from 'lucide-react';
 import KickPlayerButton, { useKickConfirm } from './KickPlayerButton';
+import PlayerAvatar from './PlayerAvatar';
+import ScrollFadeBar from './ScrollFadeBar';
 
 export default function ClueRound() {
   const { gameState, nextClue, startVoting, kickPlayer, isRoomReady, error, errorId } = useSocket();
@@ -14,18 +16,17 @@ export default function ClueRound() {
   const currentIndex = gameState?.currentClueIndex || 0;
   const currentSpeakerId = clueOrder[currentIndex];
   const isMyTurn = currentSpeakerId === gameState?.myPlayerId;
-  const hasRemainingConnectedSpeaker = clueOrder
+  const hasRemainingActiveSpeaker = clueOrder
     .slice(currentIndex + 1)
     .some((pid) => {
       const speaker = players.find((p) => p.id === pid);
-      return Boolean(speaker && speaker.isConnected && !speaker.hasLeft);
+      return Boolean(speaker && !speaker.hasLeft);
     });
-  const isLastSpeaker = !hasRemainingConnectedSpeaker;
+  const isLastSpeaker = !hasRemainingActiveSpeaker;
 
   const currentSpeaker = players.find((p) => p.id === currentSpeakerId);
   const currentSpeakerName = currentSpeaker?.name || 'Player';
   const currentSpeakerHasLeft = Boolean(currentSpeaker?.hasLeft);
-  const currentSpeakerOffline = !currentSpeakerHasLeft && currentSpeaker?.isConnected === false;
   const roleInfo = gameState?.roleInfo;
   const { confirmKickId, kickingIds, handleKickClick } = useKickConfirm({
     players,
@@ -67,9 +68,16 @@ export default function ClueRound() {
       {/* Header Info */}
       <div className="pb-5">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-          <span className="text-xs font-semibold uppercase tracking-wider text-slate-400 bg-slate-900 border border-slate-800 px-3 py-1 rounded-full max-w-full break-words">
-            Phase 2: Clue Round
-          </span>
+          <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
+            <span className="text-xs font-semibold uppercase tracking-wider text-slate-400 bg-slate-900 border border-slate-800 px-3 py-1 rounded-full max-w-full break-words">
+              Phase 2: Clue Round
+            </span>
+            {Boolean(gameState?.settings?.doubleBlind) && (
+              <span className="text-xs font-bold text-indigo-200 bg-indigo-500/20 border border-indigo-500/40 px-2.5 py-1 rounded-full max-w-full break-words">
+                <span aria-hidden="true">🙈</span> Double Blind
+              </span>
+            )}
+          </div>
           <div className="text-xs text-slate-400">
             Turn <strong className="text-white">{currentIndex + 1}</strong> of {clueOrder.length}
           </div>
@@ -82,8 +90,8 @@ export default function ClueRound() {
             <span className="text-slate-300 font-semibold min-w-0 break-words">{roleInfo?.category?.name}</span>
           </div>
 
-          {/* Quick Word Reminder (Innocents only) */}
-          {roleInfo?.role === 'innocent' && (
+          {/* Quick Word Reminder (anyone holding a word — Innocents & Double Blind players) */}
+          {Boolean(roleInfo?.word) && (
             <button
               type="button"
               aria-pressed={showWordReminder}
@@ -99,14 +107,18 @@ export default function ClueRound() {
         {/* Current Turn Hero Card */}
         <div
           aria-live="polite"
-          className={`text-center p-8 rounded-3xl border transition-all duration-300 shadow-2xl mb-6 ${
+          className={`text-center p-5 sm:p-6 rounded-3xl border transition-all duration-300 shadow-2xl mb-4 ${
             isMyTurn
               ? 'bg-gradient-to-b from-rose-950/70 to-slate-900 border-rose-500 shadow-rose-900/30 ring-2 ring-rose-500/50 animate-pulse-glow'
               : 'bg-slate-900/90 border-slate-800'
           }`}
         >
-          <div aria-hidden="true" className="text-6xl mb-3 animate-float inline-block">
-            {currentSpeaker?.avatar || '🗣️'}
+          <div className="mb-2.5 animate-float inline-flex justify-center">
+            <PlayerAvatar
+              avatar={currentSpeaker?.avatar || '🗣️'}
+              avatarCustom={currentSpeaker?.avatarCustom}
+              size="2xl"
+            />
           </div>
 
           <div className="text-xs font-bold uppercase tracking-widest text-slate-400 mb-1">
@@ -117,23 +129,21 @@ export default function ClueRound() {
             )}
           </div>
 
-          <h1 tabIndex={-1} className="text-3xl font-black text-white tracking-tight break-words focus:outline-none">
+          <h1 tabIndex={-1} className="text-2xl sm:text-3xl font-black text-white tracking-tight break-words focus:outline-none">
             {isMyTurn ? 'Say Your Clue!' : <><bdi>{currentSpeakerName}</bdi>&apos;s Turn</>}
           </h1>
 
-          {(currentSpeakerHasLeft || currentSpeakerOffline) && (
+          {currentSpeakerHasLeft && (
             <div className="mt-2 inline-flex flex-wrap items-center justify-center max-w-full px-2.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-200 text-xs font-bold">
-              {currentSpeakerHasLeft ? 'Left' : 'Offline'}
+              Left
             </div>
           )}
 
-          <p className="text-xs text-slate-300 mt-2 max-w-xs mx-auto break-words">
+          <p className="text-xs text-slate-300 mt-1.5 max-w-xs mx-auto break-words">
             {isMyTurn ? (
               'Give a 1-word or short clue out loud to the group!'
             ) : currentSpeakerHasLeft ? (
               <><bdi>{currentSpeakerName}</bdi> has left the game.</>
-            ) : currentSpeakerOffline ? (
-              <><bdi>{currentSpeakerName}</bdi> is temporarily offline — waiting for reconnect...</>
             ) : (
               <>Listen carefully to <bdi>{currentSpeakerName}</bdi>&apos;s clue to spot any suspicion.</>
             )}
@@ -149,15 +159,14 @@ export default function ClueRound() {
             {clueOrder.map((pid, idx) => {
               const player = gameState?.players.find((p) => p.id === pid);
               const hasLeft = Boolean(player?.hasLeft);
-              const isOffline = !hasLeft && player?.isConnected === false;
               const isPast = idx < currentIndex;
               const isCurrent = idx === currentIndex;
 
               return (
                 <div
                   key={pid}
-                  className={`flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl border text-sm transition ${
-                    hasLeft || isOffline
+                  className={`flex flex-wrap items-center justify-between gap-2 p-2 sm:p-2.5 rounded-xl border text-sm transition ${
+                    hasLeft
                       ? 'bg-slate-950/70 border-slate-800/70 text-slate-300'
                       : isCurrent
                       ? 'bg-rose-500/10 border-rose-500/50 text-white font-bold'
@@ -170,7 +179,7 @@ export default function ClueRound() {
                     <span className="w-5 text-center text-xs font-mono text-slate-300 flex-shrink-0">
                       {idx + 1}.
                     </span>
-                    <span aria-hidden="true" className="text-base flex-shrink-0">{player?.avatar}</span>
+                    <PlayerAvatar avatar={player?.avatar} avatarCustom={player?.avatarCustom} size="sm" />
                     <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 min-w-0 flex-1">
                       <span className="min-w-0 max-w-full break-words"><bdi>{player?.name || 'Player'}</bdi></span>
                       {player?.id === gameState.myPlayerId && (
@@ -185,10 +194,6 @@ export default function ClueRound() {
                     {hasLeft ? (
                       <span className="text-xs px-1.5 py-0.5 rounded bg-slate-800 text-slate-200">
                         Left
-                      </span>
-                    ) : isOffline ? (
-                      <span className="text-xs px-1.5 py-0.5 rounded bg-slate-800 text-slate-200">
-                        Offline
                       </span>
                     ) : (
                       <>
@@ -220,8 +225,9 @@ export default function ClueRound() {
       </div>
 
       {/* Control Actions (Sticky at bottom so always visible) */}
-      {(isMyTurn || isHost || error) && (
+      {(isMyTurn || isHost || error) ? (
         <div className="sticky bottom-0 z-20 bg-slate-950/95 backdrop-blur-md pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] sm:pt-3 sm:pb-[calc(1rem+env(safe-area-inset-bottom))] border-t border-slate-800/80 -mx-4 px-4 space-y-1.5 sm:space-y-2 shadow-[0_-10px_25px_rgba(0,0,0,0.6)]">
+          <ScrollFadeBar variant="sticky" />
           {error && (
             <div role="alert" aria-live="assertive" className="flex items-center gap-2 p-2.5 bg-rose-500/10 border border-rose-500/20 rounded-xl text-rose-300 text-xs">
               <AlertCircle className="w-4 h-4 flex-shrink-0" />
@@ -264,6 +270,8 @@ export default function ClueRound() {
             </>
           )}
         </div>
+      ) : (
+        <ScrollFadeBar variant="fixed" />
       )}
     </div>
   );

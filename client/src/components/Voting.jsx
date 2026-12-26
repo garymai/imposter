@@ -2,6 +2,9 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useSocket } from '../context/SocketContext';
 import { Vote, CheckCircle, AlertCircle, Clock } from 'lucide-react';
 import KickPlayerButton, { useKickConfirm } from './KickPlayerButton';
+import PlayerAvatar from './PlayerAvatar';
+import ScrollFadeBar from './ScrollFadeBar';
+import { sortSelfFirst } from '../utils/playerOrder';
 
 const EMPTY_PLAYERS = [];
 
@@ -19,7 +22,8 @@ export default function Voting() {
   const myPlayerId = gameState?.myPlayerId;
   const players = gameState?.players || EMPTY_PLAYERS;
   const isHost = Boolean(gameState?.isHost);
-  const connectedPlayers = players.filter((p) => p.isConnected !== false && !p.hasLeft);
+  const activePlayers = players.filter((p) => !p.hasLeft);
+  const sortedPlayers = sortSelfFirst(players, (p) => p.id, myPlayerId);
   const myPlayer = players.find((p) => p.id === myPlayerId);
   const submitted = Boolean(myPlayer?.hasVoted);
   const { confirmKickId, kickingIds, handleKickClick } = useKickConfirm({
@@ -157,8 +161,8 @@ export default function Voting() {
     });
   };
 
-  const votedCount = connectedPlayers.filter((p) => p.hasVoted).length;
-  const totalPlayers = connectedPlayers.length;
+  const votedCount = activePlayers.filter((p) => p.hasVoted).length;
+  const totalPlayers = activePlayers.length;
 
   useEffect(() => {
     setConfirmForceAdvance(false);
@@ -198,6 +202,16 @@ export default function Voting() {
             )}
           </p>
 
+          {/* Double Blind indicator */}
+          {Boolean(gameState?.settings?.doubleBlind) && (
+            <div className="mt-2.5">
+              <span className="inline-flex flex-wrap items-center justify-center gap-1.5 max-w-full px-3 py-1 rounded-2xl text-xs font-bold bg-indigo-500/20 text-indigo-200 border border-indigo-500/40 break-words">
+                <span aria-hidden="true" className="flex-shrink-0">🙈</span>
+                <span className="min-w-0 max-w-full break-words">Double Blind — Roles stay hidden until results</span>
+              </span>
+            </div>
+          )}
+
           {/* If Question Mode, show reminder of revealed question */}
           {gameState?.revealedQuestion && (
             <div className="mt-3 p-2.5 bg-slate-900 border border-slate-800 rounded-xl text-xs text-indigo-300">
@@ -226,7 +240,13 @@ export default function Voting() {
         </div>
 
         {/* Suspect Candidate Cards */}
-        <div className={`grid grid-cols-1 ${isQuestionMode ? '' : 'sm:grid-cols-2 '}gap-3 mb-6`}>
+        <div
+          className={`grid gap-2 mb-5 ${
+            isQuestionMode
+              ? 'grid-cols-1'
+              : 'grid-cols-[repeat(auto-fill,minmax(min(100%,9rem),1fr))]'
+          }`}
+        >
           {candidates.map((player) => {
             const isSelected = selectedIds.includes(player.id);
 
@@ -237,7 +257,9 @@ export default function Voting() {
                 aria-pressed={isSelected}
                 disabled={submitted || Boolean(pendingAction)}
                 onClick={() => handleToggleSelect(player.id)}
-                className={`min-w-0 p-4 rounded-2xl border text-left flex flex-wrap items-center justify-between gap-2 transition-all duration-200 ${
+                className={`min-w-0 ${
+                  isQuestionMode ? 'p-3' : 'p-2.5 sm:p-3'
+                } rounded-2xl border text-left flex flex-wrap items-center justify-between gap-2 transition-all duration-200 ${
                   submitted || pendingAction ? 'cursor-default opacity-80' : 'active:scale-[0.98]'
                 } ${
                   isSelected
@@ -245,25 +267,20 @@ export default function Voting() {
                     : 'bg-slate-900 border-slate-800 hover:border-slate-700'
                 }`}
               >
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 flex-1 min-w-[min(100%,6rem)]">
-                  <span aria-hidden="true" className="text-3xl flex-shrink-0">{player.avatar}</span>
-                  <div className="flex-1 min-w-[min(100%,5rem)]">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 flex-1 min-w-0">
+                  <PlayerAvatar avatar={player.avatar} avatarCustom={player.avatarCustom} size="md" />
+                  <div className="flex-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 min-w-0">
-                      <span className="font-bold text-white text-base leading-tight min-w-0 max-w-full break-words">
+                      <span className="font-bold text-white text-sm sm:text-base leading-tight min-w-0 max-w-full break-words">
                         <bdi>{player.name}</bdi>
                       </span>
-                      {player.isConnected === false && (
-                        <span className="text-xs px-1.5 py-0.5 rounded bg-slate-800 text-slate-200 flex-shrink-0">
-                          Offline
-                        </span>
-                      )}
                     </div>
                     {player.answer ? (
                       <div dir="auto" className="mt-1 px-2 py-1 bg-slate-950/80 rounded-lg border border-slate-800 text-xs text-slate-200 break-words whitespace-normal">
                         &ldquo;<bdi dir="auto">{player.answer}</bdi>&rdquo;
                       </div>
                     ) : (
-                      <span className="text-xs text-slate-400">Suspect</span>
+                      <span className="text-[11px] text-slate-400">Suspect</span>
                     )}
                   </div>
                 </div>
@@ -283,33 +300,31 @@ export default function Voting() {
         </div>
 
         {/* Live Voting Progress */}
-        <div className="p-4 bg-slate-900/60 border border-slate-800/80 rounded-2xl">
-          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs text-slate-400 mb-3">
+        <div className="p-3 sm:p-4 bg-slate-900/60 border border-slate-800/80 rounded-2xl">
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs text-slate-400 mb-2.5">
             <span>Votes Submitted</span>
             <strong className="text-slate-200">
               {votedCount} / {totalPlayers} {totalPlayers === 1 ? 'player' : 'players'}
             </strong>
           </div>
 
-          <div className="flex flex-wrap gap-2">
-            {players.map((p) => {
+          <div className="flex flex-wrap gap-1.5">
+            {sortedPlayers.map((p) => {
               const hasLeft = Boolean(p.hasLeft);
-              const isOffline = !hasLeft && p.isConnected === false;
               return (
                 <div
                   key={p.id}
-                  className={`text-xs px-2.5 py-1 rounded-lg flex flex-wrap items-center gap-1.5 max-w-full border ${
-                    hasLeft || isOffline
+                  className={`text-xs px-2 py-1 rounded-lg flex flex-wrap items-center gap-1 max-w-full border ${
+                    hasLeft
                       ? 'bg-slate-950/80 border-slate-800/80 text-slate-300'
                       : p.hasVoted
                       ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
                       : 'bg-slate-950 border-slate-800 text-slate-300'
                   }`}
                 >
-                  <span aria-hidden="true" className="flex-shrink-0">{p.avatar}</span>
+                  <PlayerAvatar avatar={p.avatar} avatarCustom={p.avatarCustom} size="xs" />
                   <span className="min-w-0 max-w-full break-words"><bdi>{p.name}</bdi></span>
                   {hasLeft && <span className="text-xs text-slate-300 flex-shrink-0">(Left)</span>}
-                  {isOffline && <span className="text-xs text-slate-300 flex-shrink-0">(Offline)</span>}
                   {!hasLeft && p.hasVoted && <CheckCircle className="w-3 h-3 text-emerald-400 flex-shrink-0" />}
                   {isHost && p.id !== myPlayerId && !hasLeft && (
                     <KickPlayerButton
@@ -331,6 +346,7 @@ export default function Voting() {
 
       {/* Submit Action (Sticky at bottom so always visible) */}
       <div className="sticky bottom-0 z-20 bg-slate-950/95 backdrop-blur-md pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] sm:pt-3 sm:pb-[calc(1rem+env(safe-area-inset-bottom))] border-t border-slate-800/80 -mx-4 px-4 shadow-[0_-10px_25px_rgba(0,0,0,0.6)]">
+        <ScrollFadeBar variant="sticky" />
         {error && (
           <div role="alert" aria-live="assertive" className="mb-2 flex items-center gap-2 p-2.5 bg-rose-500/10 border border-rose-500/20 rounded-xl text-rose-300 text-xs">
             <AlertCircle className="w-4 h-4 flex-shrink-0" />

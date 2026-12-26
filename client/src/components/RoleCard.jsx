@@ -1,6 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useSocket } from '../context/SocketContext';
-import { Eye, EyeOff, ShieldCheck, Skull, CheckCircle2, Lock, AlertCircle } from 'lucide-react';
+import { Eye, EyeOff, ShieldCheck, Skull, Sparkles, CheckCircle2, Lock, AlertCircle } from 'lucide-react';
+import PlayerAvatar from './PlayerAvatar';
+import ScrollFadeBar from './ScrollFadeBar';
+
+const HINT_LEVEL_NAMES = { 1: 'Vague', 2: 'Balanced', 3: 'Close' };
 
 export default function RoleCard() {
   const { gameState, playerReady, forceAdvance, isRoomReady, error, errorId } = useSocket();
@@ -10,14 +14,17 @@ export default function RoleCard() {
   const forceTimerRef = useRef(null);
 
   const roleInfo = gameState?.roleInfo;
-  const isImposter = roleInfo?.role === 'imposter';
+  const isDoubleBlind = Boolean(gameState?.settings?.doubleBlind) || roleInfo?.role === 'player';
+  const isImposter = !isDoubleBlind && roleInfo?.role === 'imposter';
   const imposterCount = gameState?.settings?.imposterCount || 1;
   const players = gameState?.players || [];
-  const connectedPlayers = players.filter((p) => p.isConnected !== false && !p.hasLeft);
+  const activePlayers = players.filter((p) => !p.hasLeft);
   const myPlayer = players.find((p) => p.id === gameState?.myPlayerId);
   const hasConfirmed = Boolean(myPlayer?.ready);
-  const readyCount = connectedPlayers.filter((p) => p.ready).length;
-  const totalPlayers = connectedPlayers.length;
+  const readyCount = activePlayers.filter((p) => p.ready).length;
+  const totalPlayers = activePlayers.length;
+  const clueHint = !isDoubleBlind && isImposter && roleInfo?.hint ? roleInfo.hint : null;
+  const clueHintLevelLabel = HINT_LEVEL_NAMES[roleInfo?.hintLevel] || null;
 
   useEffect(() => {
     if (hasConfirmed || !isRoomReady || error) {
@@ -103,7 +110,11 @@ export default function RoleCard() {
           role="button"
           tabIndex={0}
           aria-pressed={isRevealed}
-          aria-label={isRevealed ? 'Hide secret role' : 'Reveal secret role'}
+          aria-label={
+            isDoubleBlind
+              ? isRevealed ? 'Hide secret word' : 'Reveal secret word'
+              : isRevealed ? 'Hide secret role' : 'Reveal secret role'
+          }
           onClick={toggleReveal}
           onKeyDown={(e) => {
             if (e.key === 'Enter' || e.key === ' ') {
@@ -113,7 +124,9 @@ export default function RoleCard() {
           }}
           className={`cursor-pointer rounded-3xl p-4 sm:p-6 transition-all duration-300 border shadow-2xl relative overflow-hidden min-h-[220px] sm:min-h-[250px] flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ${
             isRevealed
-              ? isImposter
+              ? isDoubleBlind
+                ? 'bg-gradient-to-b from-indigo-950/90 via-slate-900 to-slate-950 border-indigo-500/60 shadow-indigo-950/60 ring-2 ring-indigo-500/30'
+                : isImposter
                 ? 'bg-gradient-to-b from-rose-950/90 via-slate-900 to-slate-950 border-rose-500/60 shadow-rose-950/60 ring-2 ring-rose-500/30'
                 : 'bg-gradient-to-b from-emerald-950/90 via-slate-900 to-slate-950 border-emerald-500/60 shadow-emerald-950/60 ring-2 ring-emerald-500/30'
               : 'bg-slate-900/90 hover:bg-slate-900 border-slate-800 hover:border-slate-700'
@@ -125,12 +138,19 @@ export default function RoleCard() {
               <div>
                 <div
                   className={`inline-flex flex-wrap items-center justify-center gap-2 max-w-full px-3.5 sm:px-4 py-1 sm:py-1.5 rounded-2xl text-xs sm:text-sm font-black tracking-wide uppercase border shadow-md ${
-                    isImposter
+                    isDoubleBlind
+                      ? 'bg-indigo-500/20 text-indigo-200 border-indigo-500/40'
+                      : isImposter
                       ? 'bg-rose-500/20 text-rose-300 border-rose-500/40'
                       : 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
                   }`}
                 >
-                  {isImposter ? (
+                  {isDoubleBlind ? (
+                    <>
+                      <Sparkles className="w-4 h-4 text-indigo-300 flex-shrink-0" />
+                      <span className="min-w-0 max-w-full break-words">Double Blind — Secret Word</span>
+                    </>
+                  ) : isImposter ? (
                     <>
                       <Skull className="w-4 h-4 text-rose-400 flex-shrink-0" />
                       <span className="min-w-0 max-w-full break-words">{imposterCount > 1 ? 'You are an Imposter' : 'You are the Imposter'}</span>
@@ -158,22 +178,44 @@ export default function RoleCard() {
               {/* Secret Word Display Box */}
               <div className="py-3 sm:py-5 px-3 sm:px-4 rounded-2xl bg-slate-950/90 border border-slate-800 shadow-inner my-auto">
                 <span className="text-[11px] font-bold text-slate-400 uppercase tracking-widest block mb-1">
-                  {isImposter ? 'Secret Word' : 'The Secret Word Is'}
+                  {isDoubleBlind ? 'Your Assigned Word' : isImposter ? 'Secret Word' : 'The Secret Word Is'}
                 </span>
                 {isImposter ? (
                   <div className="text-xl min-[360px]:text-2xl sm:text-3xl font-black text-rose-400 tracking-wider break-words">
                     ??? HIDDEN ???
                   </div>
                 ) : (
-                  <div className="text-2xl min-[360px]:text-3xl sm:text-4xl font-black text-emerald-300 tracking-wider break-words">
+                  <div
+                    className={`text-2xl min-[360px]:text-3xl sm:text-4xl font-black tracking-wider break-words ${
+                      isDoubleBlind ? 'text-indigo-200' : 'text-emerald-300'
+                    }`}
+                  >
                     {roleInfo?.word}
+                  </div>
+                )}
+                {clueHint && (
+                  <div className="mt-3 pt-3 border-t border-slate-800/90">
+                    <div className="inline-flex flex-wrap items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/15 border border-amber-400/40 text-amber-200 max-w-full">
+                      <span aria-hidden="true" className="text-sm flex-shrink-0">💡</span>
+                      <span className="text-[11px] font-bold uppercase tracking-wider">
+                        Clue Hint{clueHintLevelLabel ? ` (${clueHintLevelLabel})` : ''}:
+                      </span>
+                      <strong className="text-sm sm:text-base font-black text-amber-100 break-words">
+                        {clueHint}
+                      </strong>
+                    </div>
                   </div>
                 )}
               </div>
 
               {/* Strategy / Bluff Tips */}
               <div className="p-2.5 sm:p-3 bg-slate-900/90 border border-slate-800 rounded-2xl text-[11px] sm:text-xs text-left text-slate-300 leading-snug">
-                {isImposter ? (
+                {isDoubleBlind ? (
+                  <div>
+                    <strong className="text-indigo-300 block mb-0.5">Double Blind Strategy:</strong>
+                    You don&apos;t know if you&apos;re Innocent or an Imposter with a decoy word! Give a clue that fits your word and listen closely to everyone else.
+                  </div>
+                ) : isImposter ? (
                   <div>
                     <strong className="text-rose-400 block mb-0.5">Bluff Strategy:</strong>
                     You don't know the word! Listen carefully to earlier clues, stay calm, and give a related hint.
@@ -215,13 +257,17 @@ export default function RoleCard() {
               </div>
               {myPlayer && (
                 <div className="inline-flex flex-wrap items-center justify-center gap-1.5 px-3 py-1 mb-2.5 rounded-2xl bg-slate-800/90 border border-slate-700/70 text-xs font-semibold text-slate-200 max-w-full min-w-0">
-                  <span aria-hidden="true" className="flex-shrink-0">{myPlayer.avatar}</span>
+                  <PlayerAvatar avatar={myPlayer.avatar} avatarCustom={myPlayer.avatarCustom} size="xs" />
                   <span className="min-w-0 max-w-full break-words"><bdi>{myPlayer.name}</bdi></span>
                 </div>
               )}
-              <h2 className="text-2xl font-black text-white mb-2">Role Is Hidden</h2>
+              <h2 className="text-2xl font-black text-white mb-2">
+                {isDoubleBlind ? 'Word Is Hidden' : 'Role Is Hidden'}
+              </h2>
               <p className="text-xs sm:text-sm text-slate-400 max-w-xs mx-auto mb-6">
-                Tap anywhere on this card to reveal your secret word and role.
+                {isDoubleBlind
+                  ? 'Tap anywhere on this card to reveal your secret word.'
+                  : 'Tap anywhere on this card to reveal your secret word and role.'}
               </p>
               <div className="max-w-full px-5 py-2.5 rounded-xl bg-rose-600 text-white font-bold text-xs flex flex-wrap items-center justify-center gap-2 shadow-lg shadow-rose-500/25">
                 <Eye className="w-4 h-4 flex-shrink-0" />
@@ -233,30 +279,8 @@ export default function RoleCard() {
       </div>
 
       {/* Action Footer (Sticky at bottom so always visible) */}
-      <div className="sticky bottom-0 z-20 bg-slate-950/95 backdrop-blur-md pt-1.5 pb-[calc(0.25rem+env(safe-area-inset-bottom))] sm:pt-3 sm:pb-[calc(1rem+env(safe-area-inset-bottom))] [@media(max-height:500px)]:pt-1.5 [@media(max-height:500px)]:pb-[calc(0.25rem+env(safe-area-inset-bottom))] border-t border-slate-800/80 -mx-4 px-4 space-y-1 sm:space-y-2 [@media(max-height:500px)]:space-y-1 shadow-[0_-10px_25px_rgba(0,0,0,0.6)]">
-        {/* Toggle Button */}
-        <button
-          type="button"
-          aria-pressed={isRevealed}
-          onClick={toggleReveal}
-          className={`w-full min-h-[32px] px-3 sm:px-4 py-1.5 sm:py-3 [@media(max-height:500px)]:py-1.5 rounded-xl sm:rounded-2xl [@media(max-height:500px)]:rounded-xl font-bold text-xs sm:text-sm [@media(max-height:500px)]:text-xs flex flex-wrap items-center justify-center gap-2 text-center leading-tight border transition active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ${
-            isRevealed
-              ? 'bg-slate-900 border-slate-800 text-slate-300 hover:text-white'
-              : 'bg-rose-600 hover:bg-rose-700 border-rose-400 text-white shadow-lg shadow-rose-500/20'
-          }`}
-        >
-          {isRevealed ? (
-            <>
-              <EyeOff className="w-4 h-4 flex-shrink-0" />
-              <span className="min-w-0 max-w-full break-words">Hide My Role</span>
-            </>
-          ) : (
-            <>
-              <Eye className="w-4 h-4 flex-shrink-0" />
-              <span className="min-w-0 max-w-full break-words">Tap to Reveal Role</span>
-            </>
-          )}
-        </button>
+      <div className="sticky bottom-0 z-20 bg-slate-950/95 backdrop-blur-md pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] sm:pt-3 sm:pb-[calc(1rem+env(safe-area-inset-bottom))] [@media(max-height:500px)]:pt-1.5 [@media(max-height:500px)]:pb-[calc(0.25rem+env(safe-area-inset-bottom))] border-t border-slate-800/80 -mx-4 px-4 space-y-1.5 sm:space-y-2 [@media(max-height:500px)]:space-y-1 shadow-[0_-10px_25px_rgba(0,0,0,0.6)]">
+        <ScrollFadeBar variant="sticky" />
 
         {/* Ready Button */}
         {error && (
@@ -268,23 +292,23 @@ export default function RoleCard() {
         <button
           onClick={handleConfirmReady}
           disabled={hasConfirmed || Boolean(pendingAction) || !isRoomReady}
-          className={`w-full min-h-[34px] px-3 sm:px-4 py-1.5 sm:py-3.5 [@media(max-height:500px)]:py-1.5 rounded-xl sm:rounded-2xl [@media(max-height:500px)]:rounded-xl font-bold text-xs sm:text-base [@media(max-height:500px)]:text-xs flex flex-wrap items-center justify-center gap-2 text-center leading-tight transition ${
+          className={`w-full min-h-[44px] px-3 sm:px-4 py-3 sm:py-3.5 [@media(max-height:500px)]:py-2 rounded-2xl font-black text-base [@media(max-height:500px)]:text-sm flex flex-wrap items-center justify-center gap-2 text-center leading-tight transition shadow-xl ${
             hasConfirmed
-              ? 'bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 cursor-not-allowed'
+              ? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 cursor-not-allowed shadow-none'
               : pendingAction || !isRoomReady
-              ? 'bg-slate-800 text-slate-400 border border-slate-700 cursor-not-allowed'
-              : 'bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white active:scale-[0.99]'
+              ? 'bg-slate-800 text-slate-400 border border-slate-700 cursor-not-allowed shadow-none'
+              : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-emerald-500/25 active:scale-[0.99]'
           }`}
         >
           {hasConfirmed ? (
             <>
               <CheckCircle2 className="w-5 h-5 text-emerald-400 flex-shrink-0" />
-              <span className="min-w-0 max-w-full break-words">Ready! Waiting for other players...</span>
+              <span className="min-w-0 max-w-full break-words">Ready! Waiting for others...</span>
             </>
           ) : pendingAction === 'primary' ? (
             <span className="min-w-0 max-w-full break-words">Confirming...</span>
           ) : (
-            <span className="min-w-0 max-w-full break-words">I've Memorized My Role (Ready)</span>
+            <span className="min-w-0 max-w-full break-words">Ready</span>
           )}
         </button>
 

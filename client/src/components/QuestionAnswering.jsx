@@ -2,6 +2,9 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useSocket } from '../context/SocketContext';
 import { Send, CheckCircle2, Eye, EyeOff, Lock, Users, AlertCircle } from 'lucide-react';
 import KickPlayerButton, { useKickConfirm } from './KickPlayerButton';
+import PlayerAvatar from './PlayerAvatar';
+import ScrollFadeBar from './ScrollFadeBar';
+import { sortSelfFirst } from '../utils/playerOrder';
 
 export default function QuestionAnswering() {
   const { gameState, submitAnswer, forceAdvance, kickPlayer, isRoomReady, error, errorId } = useSocket();
@@ -15,12 +18,13 @@ export default function QuestionAnswering() {
   const question = roleInfo?.question;
   const category = roleInfo?.category;
   const players = gameState?.players || [];
-  const connectedPlayers = players.filter((p) => p.isConnected !== false && !p.hasLeft);
+  const activePlayers = players.filter((p) => !p.hasLeft);
+  const sortedPlayers = sortSelfFirst(players, (p) => p.id, gameState?.myPlayerId);
   const myPlayer = players.find((p) => p.id === gameState?.myPlayerId);
   const hasSubmitted = Boolean(myPlayer?.hasAnswered);
   const submittedAnswer = roleInfo?.myAnswer || answerInput.trim();
-  const answeredCount = connectedPlayers.filter((p) => p.hasAnswered).length;
-  const totalPlayers = connectedPlayers.length;
+  const answeredCount = activePlayers.filter((p) => p.hasAnswered).length;
+  const totalPlayers = activePlayers.length;
   const isHost = Boolean(gameState?.isHost);
   const { confirmKickId, kickingIds, handleKickClick } = useKickConfirm({
     players,
@@ -246,24 +250,22 @@ export default function QuestionAnswering() {
           </div>
 
           <div className="flex flex-wrap gap-1.5">
-            {players.map((p) => {
+            {sortedPlayers.map((p) => {
               const hasLeft = Boolean(p.hasLeft);
-              const isOffline = !hasLeft && p.isConnected === false;
               return (
                 <div
                   key={p.id}
                   className={`text-xs px-2 py-1 rounded-lg flex flex-wrap items-center gap-1 max-w-full border transition ${
-                    hasLeft || isOffline
+                    hasLeft
                       ? 'bg-slate-950/80 border-slate-800/80 text-slate-300'
                       : p.hasAnswered
                       ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
                       : 'bg-slate-950 border-slate-800 text-slate-300'
                   }`}
                 >
-                  <span aria-hidden="true" className="flex-shrink-0">{p.avatar}</span>
+                  <PlayerAvatar avatar={p.avatar} avatarCustom={p.avatarCustom} size="xs" />
                   <span className="min-w-0 max-w-full break-words"><bdi>{p.name}</bdi></span>
                   {hasLeft && <span className="text-xs text-slate-300 flex-shrink-0">(Left)</span>}
-                  {isOffline && <span className="text-xs text-slate-300 flex-shrink-0">(Offline)</span>}
                   {!hasLeft && p.hasAnswered && <CheckCircle2 className="w-3 h-3 text-emerald-400 flex-shrink-0" />}
                   {isHost && p.id !== gameState?.myPlayerId && !hasLeft && (
                     <KickPlayerButton
@@ -302,8 +304,11 @@ export default function QuestionAnswering() {
 
       {/* Footer info */}
       <div className="text-center text-[11px] text-slate-400 py-1">
-        Once everyone answers, the question and answers will be revealed for group debate!
+        {Boolean(gameState?.settings?.doubleBlind)
+          ? 'Once everyone answers, all answers will be revealed — roles and the majority question stay hidden!'
+          : 'Once everyone answers, the question and answers will be revealed for group debate!'}
       </div>
+      <ScrollFadeBar variant="fixed" />
     </div>
   );
 }
