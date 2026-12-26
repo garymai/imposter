@@ -27,6 +27,9 @@ export default function Lobby() {
     gameState,
     isConnected,
     isRoomReady,
+    suspendedSession,
+    rejoinSuspendedSession,
+    dismissSuspendedSession,
     createRoom,
     joinRoom,
     updateSettings,
@@ -50,17 +53,25 @@ export default function Lobby() {
   const copyTimerRef = useRef(null);
   const kickTimerRef = useRef(null);
 
-  // Check URL query parameters for ?room=ABCD
+  // Check URL query parameters for ?room=ABCD (and resync on bfcache restore)
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const codeParam = params.get('room');
-    if (codeParam) {
-      const sanitized = codeParam.trim().slice(0, 4).toUpperCase();
-      if (sanitized) {
-        setRoomCode(sanitized);
-        setTab('join');
+    const syncRoomParam = () => {
+      const params = new URLSearchParams(window.location.search);
+      const codeParam = params.get('room');
+      if (codeParam) {
+        const sanitized = codeParam.trim().slice(0, 4).toUpperCase();
+        if (sanitized) {
+          setRoomCode(sanitized);
+          setTab('join');
+        }
       }
-    }
+    };
+    syncRoomParam();
+    const handlePageShow = (e) => {
+      if (e?.persisted) syncRoomParam();
+    };
+    window.addEventListener('pageshow', handlePageShow);
+    return () => window.removeEventListener('pageshow', handlePageShow);
   }, []);
 
   useEffect(() => {
@@ -234,6 +245,41 @@ export default function Lobby() {
             Find the imposter among your friends — or bluff your way to victory!
           </p>
         </div>
+
+        {/* Active session switch notice */}
+        {suspendedSession && (
+          <div
+            role="status"
+            className="w-full max-w-md mb-4 p-3.5 bg-amber-500/10 border border-amber-500/40 rounded-2xl flex flex-col gap-2.5 text-amber-100 shadow-lg"
+          >
+            <p className="text-xs sm:text-sm leading-snug">
+              Active session in{' '}
+              <strong className="font-mono tracking-wider text-amber-300">
+                {suspendedSession.roomCode}
+              </strong>
+              {roomCode
+                ? ` — rejoin it, or enter ${roomCode} to switch.`
+                : ' — rejoin it, or join/create a room to switch.'}
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={!isConnected}
+                onClick={rejoinSuspendedSession}
+                className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 disabled:cursor-not-allowed text-slate-950 font-bold text-xs transition"
+              >
+                Rejoin {suspendedSession.roomCode}
+              </button>
+              <button
+                type="button"
+                onClick={dismissSuspendedSession}
+                className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 hover:text-white font-semibold text-xs transition"
+              >
+                Dismiss
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Auth / Entry Card */}
         <div className="w-full max-w-md bg-slate-900/90 border border-slate-800 rounded-3xl p-5 sm:p-6 shadow-2xl backdrop-blur-xl">

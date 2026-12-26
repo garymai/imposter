@@ -20,37 +20,58 @@ function stripRoomParamFromUrl() {
   }
 }
 
-function readStoredSession() {
+function getUrlRoomParam() {
   try {
-    if (typeof window === 'undefined' || !window.sessionStorage) return null;
-    const raw = window.sessionStorage.getItem(SESSION_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (!parsed || !parsed.roomCode || !parsed.playerName) return null;
+    if (typeof window === 'undefined') return null;
+    const raw = new URLSearchParams(window.location.search).get('room');
+    const cleaned = raw?.trim().toUpperCase();
+    return cleaned || null;
+  } catch {
+    return null;
+  }
+}
 
-    const urlRoom = new URLSearchParams(window.location.search).get('room')?.trim().toUpperCase();
-    if (urlRoom && urlRoom !== String(parsed.roomCode).trim().toUpperCase()) {
-      window.sessionStorage.removeItem(SESSION_STORAGE_KEY);
-      return null;
+function inspectStoredSession() {
+  try {
+    if (typeof window === 'undefined' || !window.sessionStorage) {
+      return { activeSession: null, conflictSession: null, urlRoom: getUrlRoomParam() };
     }
-    return parsed;
+    const urlRoom = getUrlRoomParam();
+    const raw = window.sessionStorage.getItem(SESSION_STORAGE_KEY);
+    if (!raw) return { activeSession: null, conflictSession: null, urlRoom };
+    const parsed = JSON.parse(raw);
+    if (!parsed || !parsed.roomCode || !parsed.playerName) {
+      return { activeSession: null, conflictSession: null, urlRoom };
+    }
+
+    if (urlRoom && urlRoom !== String(parsed.roomCode).trim().toUpperCase()) {
+      // Keep the existing session intact in sessionStorage until the user
+      // explicitly rejoins, dismisses, or joins/creates a different room.
+      return { activeSession: null, conflictSession: parsed, urlRoom };
+    }
+    return { activeSession: parsed, conflictSession: null, urlRoom };
   } catch {
     // Ignore sessionStorage read errors
   }
-  return null;
+  return { activeSession: null, conflictSession: null, urlRoom: null };
 }
 
 export const SocketProvider = ({ children }) => {
+  const initialSessionRef = useRef(undefined);
+  if (initialSessionRef.current === undefined) {
+    initialSessionRef.current = inspectStoredSession();
+  }
   const [socket, setSocket] = useState(null);
   const [gameState, setGameState] = useState(null);
   const [isConnected, setIsConnected] = useState(false);
   const [rejoinStatus, setRejoinStatus] = useState('idle'); // 'idle' | 'rejoining' | 'failed'
+  const [suspendedSession, setSuspendedSession] = useState(
+    () => initialSessionRef.current.conflictSession
+  );
   const [errorState, setErrorState] = useState(null);
   const rejoinStatusRef = useRef('idle');
-  const sessionRef = useRef(undefined);
-  if (sessionRef.current === undefined) {
-    sessionRef.current = readStoredSession();
-  }
+  const sessionRef = useRef(initialSessionRef.current.activeSession);
+  const suspendedSessionRef = useRef(initialSessionRef.current.conflictSession);
   const joinSeqRef = useRef(0);
   const pendingRoomCodeRef = useRef(null);
   const pendingActionRef = useRef(null);
@@ -83,6 +104,11 @@ export const SocketProvider = ({ children }) => {
     setGameState(next);
   }, []);
 
+  const updateSuspendedSession = useCallback((next) => {
+    suspendedSessionRef.current = next;
+    setSuspendedSession(next);
+  }, []);
+
   const reportError = useCallback((msg) => {
     if (!msg) {
       setErrorState(null);
@@ -103,6 +129,7 @@ export const SocketProvider = ({ children }) => {
 
   const saveSession = useCallback((session) => {
     sessionRef.current = session;
+    updateSuspendedSession(null);
     try {
       if (typeof window !== 'undefined' && window.sessionStorage) {
         window.sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session));
@@ -111,7 +138,7 @@ export const SocketProvider = ({ children }) => {
       // Ignore sessionStorage write errors
     }
     stripRoomParamFromUrl();
-  }, []);
+  }, [updateSuspendedSession]);
 
   const clearSession = useCallback(() => {
     sessionRef.current = null;
@@ -261,15 +288,78 @@ export const SocketProvider = ({ children }) => {
         s.connect();
       }
     };
+    const handlePageHide = () => {
+      if (unmounted) return;
+      isBoundRef.current = false;
+      inFlightAutoRejoinRef.current = false;
+      clearRejoinTimer();
+      s.disconnect();
+    };
+    const handlePageShow = (e) => {
+      if (unmounted) return;
+      if (!e?.persisted) {
+        if (!s.connected && !s.active) {
+          s.connect();
+        }
+        return;
+      }
+      const { activeSession, conflictSession } = inspectStoredSession();
+      if (conflictSession) {
+        joinSeqRef.current += 1;
+        pendingActionRef.current = null;
+        pendingRoomCodeRef.current = null;
+        isBoundRef.current = false;
+        inFlightAutoRejoinRef.current = false;
+        clearRejoinTimer();
+        sessionRef.current = null;
+        updateSuspendedSession(conflictSession);
+        updateGameState(null);
+        updateRejoinStatus('idle');
+      } else if (activeSession) {
+        updateSuspendedSession(null);
+        const prevCode = sessionRef.current?.roomCode;
+        sessionRef.current = activeSession;
+        if (prevCode && prevCode !== activeSession.roomCode) {
+          isBoundRef.current = false;
+          inFlightAutoRejoinRef.current = false;
+          clearRejoinTimer();
+        }
+        if (!s.connected) {
+          updateRejoinStatus('rejoining');
+        }
+      } else {
+        joinSeqRef.current += 1;
+        pendingActionRef.current = null;
+        pendingRoomCodeRef.current = null;
+        isBoundRef.current = false;
+        inFlightAutoRejoinRef.current = false;
+        clearRejoinTimer();
+        sessionRef.current = null;
+        updateSuspendedSession(null);
+        updateGameState(null);
+        updateRejoinStatus('idle');
+      }
+      if (s.connected) {
+        if (activeSession && !isBoundRef.current && !inFlightAutoRejoinRef.current) {
+          attemptAutoRejoin(s, 0);
+        }
+      } else {
+        s.connect();
+      }
+    };
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', handleWakeReconnect);
     }
     if (typeof window !== 'undefined') {
       window.addEventListener('online', handleWakeReconnect);
+      window.addEventListener('pagehide', handlePageHide);
+      window.addEventListener('pageshow', handlePageShow);
     }
 
     s.on('connect', () => {
-      console.log('🔌 Connected to game server:', s.id);
+      if (import.meta.env.DEV) {
+        console.log('🔌 Connected to game server:', s.id);
+      }
       isBoundRef.current = false;
       inFlightAutoRejoinRef.current = false;
       clearRejoinTimer();
@@ -282,7 +372,9 @@ export const SocketProvider = ({ children }) => {
     });
 
     s.on('kicked', (payload) => {
-      console.log('🚫 Removed from room:', payload);
+      if (import.meta.env.DEV) {
+        console.log('🚫 Removed from room:', payload);
+      }
       wasKickedRef.current = true;
       if (sessionRef.current?.roomCode) {
         excludedRoomCodesRef.current.add(String(sessionRef.current.roomCode).trim().toUpperCase());
@@ -297,13 +389,16 @@ export const SocketProvider = ({ children }) => {
       inFlightAutoRejoinRef.current = false;
       clearRejoinTimer();
       updateRejoinStatus('idle');
+      updateSuspendedSession(null);
       clearSession();
       updateGameState(null);
       reportError(payload?.reason || 'You were removed from the room by the host.');
     });
 
     s.on('disconnect', (reason) => {
-      console.log('❌ Disconnected from game server:', reason);
+      if (import.meta.env.DEV) {
+        console.log('❌ Disconnected from game server:', reason);
+      }
       const wasKicked = wasKickedRef.current;
       wasKickedRef.current = false;
       pendingRoomCodeRef.current = null;
@@ -360,7 +455,9 @@ export const SocketProvider = ({ children }) => {
           avatar: myPlayer?.avatar || pending.avatar,
           reconnectToken: state.myReconnectToken || null
         });
-        console.log('🔄 Room state reconciled session:', state);
+        if (import.meta.env.DEV) {
+          console.log('🔄 Room state reconciled session:', state);
+        }
         updateGameState(state);
         return;
       }
@@ -387,7 +484,9 @@ export const SocketProvider = ({ children }) => {
         }
       }
 
-      console.log('🔄 Room state updated:', state);
+      if (import.meta.env.DEV) {
+        console.log('🔄 Room state updated:', state);
+      }
       updateGameState(state);
     });
 
@@ -408,10 +507,12 @@ export const SocketProvider = ({ children }) => {
       }
       if (typeof window !== 'undefined') {
         window.removeEventListener('online', handleWakeReconnect);
+        window.removeEventListener('pagehide', handlePageHide);
+        window.removeEventListener('pageshow', handlePageShow);
       }
       s.disconnect();
     };
-  }, [clearRejoinTimer, clearSession, emitWithAck, reportError, saveSession, updateGameState, updateRejoinStatus]);
+  }, [clearRejoinTimer, clearSession, emitWithAck, reportError, saveSession, updateGameState, updateRejoinStatus, updateSuspendedSession]);
 
   // Clear error after 4 seconds (each new error gets a unique id so repeats reset timer)
   useEffect(() => {
@@ -865,6 +966,32 @@ export const SocketProvider = ({ children }) => {
     });
   }, [socket, emitWithAck, reportError, reportErrorIfSamePhase]);
 
+  const rejoinSuspendedSession = useCallback(() => {
+    const target = suspendedSessionRef.current;
+    if (!target) return;
+    wasKickedRef.current = false;
+    reportError(null);
+    excludedRoomCodesRef.current.delete(String(target.roomCode || '').trim().toUpperCase());
+    sessionRef.current = target;
+    updateSuspendedSession(null);
+    stripRoomParamFromUrl();
+    const s = socketRef.current;
+    if (!s) return;
+    if (s.connected) {
+      if (typeof attemptAutoRejoinRef.current === 'function') {
+        attemptAutoRejoinRef.current(s, 0);
+      }
+    } else {
+      updateRejoinStatus('rejoining');
+      s.connect();
+    }
+  }, [reportError, updateRejoinStatus, updateSuspendedSession]);
+
+  const dismissSuspendedSession = useCallback(() => {
+    updateSuspendedSession(null);
+    clearSession();
+  }, [clearSession, updateSuspendedSession]);
+
   const leaveRoom = useCallback(() => {
     wasKickedRef.current = false;
     if (sessionRef.current?.roomCode) {
@@ -880,6 +1007,7 @@ export const SocketProvider = ({ children }) => {
     inFlightAutoRejoinRef.current = false;
     clearRejoinTimer();
     updateRejoinStatus('idle');
+    updateSuspendedSession(null);
     clearSession();
     stripRoomParamFromUrl();
     updateGameState(null);
@@ -887,7 +1015,7 @@ export const SocketProvider = ({ children }) => {
     if (socket && socket.connected) {
       socket.emit('leave_room');
     }
-  }, [socket, clearRejoinTimer, clearSession, reportError, updateGameState, updateRejoinStatus]);
+  }, [socket, clearRejoinTimer, clearSession, reportError, updateGameState, updateRejoinStatus, updateSuspendedSession]);
 
   const isRoomReady = isConnected && rejoinStatus === 'idle';
 
@@ -902,6 +1030,9 @@ export const SocketProvider = ({ children }) => {
         isRejoining: rejoinStatus === 'rejoining',
         rejoinFailed: rejoinStatus === 'failed',
         retryRejoin,
+        suspendedSession,
+        rejoinSuspendedSession,
+        dismissSuspendedSession,
         error: errorState?.text || null,
         setError: reportError,
         createRoom,
