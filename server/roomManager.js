@@ -394,6 +394,7 @@ class RoomManager {
     this.lobbyDisconnectTimers = new Map(); // `${roomCode}:${lowerName}` -> Timeout
     this.clueDisconnectTimers = new Map(); // roomCode -> { timer, speakerId }
     this.onRoomUpdated = null;
+    this.onRoomDeletedListeners = new Set();
     this.lobbyGraceMs = 30000;
     this.clueDisconnectGraceMs = 15000;
     this.clueAdvanceGuardMs = 500;
@@ -408,6 +409,24 @@ class RoomManager {
 
   setOnRoomUpdated(fn) {
     this.onRoomUpdated = typeof fn === 'function' ? fn : null;
+  }
+
+  onRoomDeleted(fn) {
+    if (typeof fn !== 'function') return () => {};
+    this.onRoomDeletedListeners.add(fn);
+    return () => {
+      this.onRoomDeletedListeners.delete(fn);
+    };
+  }
+
+  deleteRoom(code) {
+    const existed = this.rooms.delete(code);
+    if (existed) {
+      for (const listener of this.onRoomDeletedListeners) {
+        listener(code);
+      }
+    }
+    return existed;
   }
 
   generateReconnectToken() {
@@ -470,7 +489,7 @@ class RoomManager {
       if (currentRoom.players.length === 0) {
         this.cancelRoomCleanup(code);
         this.clearRoomLobbyTimers(code);
-        this.rooms.delete(code);
+        this.deleteRoom(code);
         return;
       }
       if (remainingConnected.length === 0) {
@@ -480,7 +499,7 @@ class RoomManager {
         if (!hasPendingGrace) {
           this.cancelRoomCleanup(code);
           this.clearRoomLobbyTimers(code);
-          this.rooms.delete(code);
+          this.deleteRoom(code);
         }
         return;
       }
@@ -518,7 +537,7 @@ class RoomManager {
       const room = this.rooms.get(code);
       if (room && !room.players.some(p => p.isConnected)) {
         this.clearRoomLobbyTimers(code);
-        this.rooms.delete(code);
+        this.deleteRoom(code);
       }
     }, delayMs);
     if (timer.unref) timer.unref();
@@ -780,7 +799,7 @@ class RoomManager {
         this.socketToRoom.delete(sid);
       }
     }
-    this.rooms.delete(code);
+    this.deleteRoom(code);
   }
 
   createRoom(hostSocketId, playerName, avatar = '🦊') {
@@ -1094,7 +1113,7 @@ class RoomManager {
         if (room.players.length === 0) {
           this.cancelRoomCleanup(code);
           this.clearRoomLobbyTimers(code);
-          this.rooms.delete(code);
+          this.deleteRoom(code);
           return { roomCode: code, deleted: true };
         }
 
@@ -1105,7 +1124,7 @@ class RoomManager {
           if (!hasPendingGrace) {
             this.cancelRoomCleanup(code);
             this.clearRoomLobbyTimers(code);
-            this.rooms.delete(code);
+            this.deleteRoom(code);
             return { roomCode: code, deleted: true };
           }
           return { roomCode: code, room, deleted: false };
@@ -1183,7 +1202,7 @@ class RoomManager {
       ) {
         this.cancelRoomCleanup(code);
         this.clearRoomLobbyTimers(code);
-        this.rooms.delete(code);
+        this.deleteRoom(code);
         return { roomCode: code, deleted: true };
       } else {
         this.clearClueDisconnectTimer(code);

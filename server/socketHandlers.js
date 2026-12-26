@@ -50,6 +50,8 @@ function clearPendingBroadcasts(roomCode) {
   lastBroadcastPhase.clear();
 }
 
+roomManager.onRoomDeleted(clearPendingBroadcasts);
+
 function emitRoomStateNow(io, room) {
   if (!io || !room || !room.code) return;
   const liveRoom = roomManager.rooms.get(room.code);
@@ -290,6 +292,7 @@ function registerSocketHandlers(io, socket) {
   if (registeredIo !== io) {
     registeredIo = io;
     roomManager.setOnRoomUpdated((room) => broadcastRoomState(io, room));
+    roomManager.onRoomDeleted(clearPendingBroadcasts);
   }
 
   let socketEventTimestamps = [];

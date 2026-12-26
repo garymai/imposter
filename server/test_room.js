@@ -2997,6 +2997,216 @@ console.log('✅ Round 9 Commit 1 persistence, dedup, eviction, usedQuestions & 
 }
 console.log('✅ Round 9 Commit 3 HTTP security headers and 16KB JSON payload limit verified');
 
+// Round 13 B1: coalesced broadcast state (lastBroadcastPhase & pendingBroadcastTimers) cleared on all room deletion paths
+{
+  const {
+    registerSocketHandlers,
+    broadcastRoomState,
+    clearPendingBroadcasts
+  } = require('./socketHandlers');
+
+  const origLobbyGrace = roomManager.lobbyGraceMs;
+  const origRoomCleanup = roomManager.roomCleanupMs;
+  const origMaxRooms = roomManager.maxRooms;
+  const origOnUpdated = roomManager.onRoomUpdated;
+
+  const makeFakeIo = () => {
+    const events = [];
+    return {
+      events,
+      to(id) {
+        return {
+          emit(event, payload) {
+            events.push({ id, event, phase: payload && payload.phase });
+          }
+        };
+      }
+    };
+  };
+
+  const makeFakeSocket = (id) => ({
+    id,
+    handlers: new Map(),
+    on(event, fn) {
+      this.handlers.set(event, fn);
+    },
+    join() {},
+    leave() {},
+    disconnect() {},
+    handshake: { address: '127.0.0.1', headers: {} }
+  });
+
+  const makeProbeRoom = (code, phase) => ({
+    code,
+    phase,
+    players: [{ id: `probe_${code}`, name: 'Probe', avatar: '🦊', isConnected: true, isHost: true }],
+    hostId: `probe_${code}`,
+    settings: { gameMode: 'classic', imposterCount: 1, categoryId: 'all', questionCategoryId: 'all', includeAdultQuestions: false, discussionTime: 90, allowImposterTeammateReveal: true },
+    imposterIds: [],
+    clueOrder: [],
+    clues: [],
+    answers: {},
+    votes: {},
+    readyPlayers: new Set(),
+    customQuestions: [],
+    guessOptions: [],
+    usedWords: new Set(),
+    usedQuestions: new Set()
+  });
+
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  const assertBroadcastStateCleared = async (label, runDeletion, expectedPhase) => {
+    // 1. Verify lastBroadcastPhase is cleared when no coalescing timer is pending
+    const origIo = makeFakeIo();
+    const { code } = await runDeletion(origIo, false);
+    assert.strictEqual(roomManager.rooms.has(code), false, `${label}: room must be deleted`);
+    const probeIo = makeFakeIo();
+    const probeRoom = makeProbeRoom(code, expectedPhase);
+    roomManager.rooms.set(code, probeRoom);
+    broadcastRoomState(probeIo, probeRoom);
+    const immediateEmits = probeIo.events.length;
+    clearPendingBroadcasts(code);
+    roomManager.rooms.delete(code);
+    assert.ok(immediateEmits > 0, `${label}: lastBroadcastPhase leaked (non-immediate broadcast was coalesced)`);
+
+    // 2. Verify pendingBroadcastTimers is cleared when a 20ms coalescing timer is armed at deletion time
+    const pendingIo = makeFakeIo();
+    const deletedCodes = [];
+    let reinsertedCode = null;
+    const unsub = roomManager.onRoomDeleted((c) => {
+      deletedCodes.push(c);
+      if (reinsertedCode === null) {
+        reinsertedCode = c;
+        // Reinsert synchronously on deletion so any leaked pending timer would fire against pendingIo
+        roomManager.rooms.set(c, makeProbeRoom(c, expectedPhase));
+      }
+    });
+    let pendingResult;
+    try {
+      pendingResult = await runDeletion(pendingIo, true);
+    } finally {
+      unsub();
+    }
+    const pCode = pendingResult.code;
+    assert.ok(deletedCodes.includes(pCode), `${label}: onRoomDeleted hook must fire with deleted code`);
+    assert.strictEqual(reinsertedCode, pCode, `${label}: expected first deleted room to match target code`);
+    const emitsAtDelete = pendingIo.events.length;
+    await wait(45);
+    assert.strictEqual(
+      pendingIo.events.length,
+      emitsAtDelete,
+      `${label}: pendingBroadcastTimers leaked and fired stale emit after room deletion`
+    );
+    const freshIo = makeFakeIo();
+    broadcastRoomState(freshIo, roomManager.rooms.get(pCode));
+    assert.ok(freshIo.events.length > 0, `${label}: lastBroadcastPhase must also be cleared when deleting with pending timer`);
+    clearPendingBroadcasts(pCode);
+    roomManager.rooms.delete(pCode);
+  };
+
+  try {
+    // Idempotent onRoomDeleted listener registration across repeated registerSocketHandlers calls
+    const baseListenerCount = roomManager.onRoomDeletedListeners.size;
+    assert.ok(baseListenerCount >= 1, 'socketHandlers must register clearPendingBroadcasts via onRoomDeleted on load');
+    registerSocketHandlers(makeFakeIo(), makeFakeSocket('r13_idemp_1'));
+    registerSocketHandlers(makeFakeIo(), makeFakeSocket('r13_idemp_2'));
+    registerSocketHandlers(makeFakeIo(), makeFakeSocket('r13_idemp_3'));
+    assert.strictEqual(
+      roomManager.onRoomDeletedListeners.size,
+      baseListenerCount,
+      'Repeated registerSocketHandlers calls must not accumulate duplicate onRoomDeleted listeners'
+    );
+
+    const customDeleted = [];
+    const unsubCustom = roomManager.onRoomDeleted((c) => customDeleted.push(c));
+    const customRoom = roomManager.createRoom('r13_unsub_h', 'UnsubHost', '🦊');
+    const customCode = customRoom.code;
+    roomManager.leaveRoom('r13_unsub_h', { explicit: true });
+    assert.deepStrictEqual(customDeleted, [customCode], 'onRoomDeleted listener must fire on explicit leave deletion');
+    unsubCustom();
+    const customRoom2 = roomManager.createRoom('r13_unsub_h2', 'UnsubHost2', '🐱');
+    roomManager.leaveRoom('r13_unsub_h2', { explicit: true });
+    assert.deepStrictEqual(customDeleted, [customCode], 'Unsubscribed onRoomDeleted listener must not fire again');
+
+    // Path 1: scheduleLobbyDisconnectTimer (30s lobby grace expiry)
+    await assertBroadcastStateCleared('scheduleLobbyDisconnectTimer', async (io, armPending) => {
+      roomManager.lobbyGraceMs = 5;
+      const r = roomManager.createRoom('r13_lobby_1', 'LobbyHost', '🦊');
+      const code = r.code;
+      broadcastRoomState(io, r, { immediate: true });
+      const leaveRes = roomManager.leaveRoom('r13_lobby_1');
+      assert.strictEqual(leaveRes.deleted, false);
+      broadcastRoomState(io, leaveRes.room, { immediate: true });
+      if (armPending) {
+        // Arm 20ms coalescing timer while 5ms lobby grace timer is about to delete the room
+        broadcastRoomState(io, leaveRes.room);
+      }
+      await wait(40);
+      return { code, room: r };
+    }, 'lobby');
+
+    // Path 2: scheduleRoomCleanup (5m empty-room expiry in active game)
+    await assertBroadcastStateCleared('scheduleRoomCleanup', async (io, armPending) => {
+      roomManager.roomCleanupMs = 5;
+      const r = roomManager.createRoom('r13_game_1', 'P1', '🦊');
+      const code = r.code;
+      roomManager.joinRoom(code, 'r13_game_2', 'P2', '🐱');
+      roomManager.joinRoom(code, 'r13_game_3', 'P3', '🐶');
+      const started = roomManager.startGame(code, 'r13_game_1');
+      assert.ifError(started.error);
+      broadcastRoomState(io, started.room, { immediate: true });
+      roomManager.leaveRoom('r13_game_1');
+      roomManager.leaveRoom('r13_game_2');
+      roomManager.leaveRoom('r13_game_3');
+      if (armPending) {
+        broadcastRoomState(io, started.room);
+      }
+      await wait(40);
+      return { code, room: started.room };
+    }, 'role_reveal');
+
+    // Path 3: evictRoom (MAX_ROOMS eviction)
+    await assertBroadcastStateCleared('evictRoom', async (io, armPending) => {
+      const savedRooms = new Map(roomManager.rooms);
+      roomManager.rooms.clear();
+      try {
+        roomManager.maxRooms = 1;
+        const r1 = roomManager.createRoom('r13_ev_1', 'Ev1', '🦊');
+        const code1 = r1.code;
+        roomManager.joinRoom(code1, 'r13_ev_2', 'Ev2', '🐱');
+        roomManager.joinRoom(code1, 'r13_ev_3', 'Ev3', '🐶');
+        const started = roomManager.startGame(code1, 'r13_ev_1');
+        assert.ifError(started.error);
+        broadcastRoomState(io, started.room, { immediate: true });
+        roomManager.leaveRoom('r13_ev_1');
+        roomManager.leaveRoom('r13_ev_2');
+        roomManager.leaveRoom('r13_ev_3');
+        if (armPending) {
+          broadcastRoomState(io, started.room);
+        }
+        // Creating a second room evicts r1 synchronously via evictRoom(code1)
+        const r2 = roomManager.createRoom('r13_ev_new', 'EvNew', '🐼');
+        roomManager.leaveRoom('r13_ev_new', { explicit: true });
+        clearPendingBroadcasts(r2.code);
+        return { code: code1, room: started.room };
+      } finally {
+        const kept = new Map(roomManager.rooms);
+        for (const [k, v] of savedRooms.entries()) {
+          if (!kept.has(k)) roomManager.rooms.set(k, v);
+        }
+      }
+    }, 'role_reveal');
+  } finally {
+    roomManager.lobbyGraceMs = origLobbyGrace;
+    roomManager.roomCleanupMs = origRoomCleanup;
+    roomManager.maxRooms = origMaxRooms;
+    roomManager.setOnRoomUpdated(origOnUpdated);
+    clearPendingBroadcasts();
+  }
+}
+console.log('✅ Round 13 B1 coalesced broadcast cleanup on all room deletion paths verified');
+
 console.log('\n🎉 ALL ROOM MANAGER, MULTI-IMPOSTER, QUESTION MODE & CUSTOM QUESTION TESTS PASSED!\n');
 } finally {
   roomManager.lobbyGraceMs = 30000;
