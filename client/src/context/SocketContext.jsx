@@ -261,6 +261,7 @@ export const SocketProvider = ({ children }) => {
             roomCode: res.roomCode || res.state.code,
             playerName: myPlayer?.name || activeSession.playerName,
             avatar: myPlayer?.avatar || activeSession.avatar,
+            avatarCustom: myPlayer && 'avatarCustom' in myPlayer ? (myPlayer.avatarCustom ?? null) : (activeSession.avatarCustom ?? null),
             reconnectToken: res.reconnectToken || res.state.myReconnectToken || activeSession.reconnectToken || null
           });
           updateGameState(res.state);
@@ -274,7 +275,11 @@ export const SocketProvider = ({ children }) => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       if (s.connected) {
         s.io?.engine?._hasPingExpired?.();
-        if (sessionRef.current && !isBoundRef.current && !inFlightAutoRejoinRef.current) {
+        if (
+          sessionRef.current &&
+          (!isBoundRef.current || rejoinStatusRef.current === 'failed') &&
+          !inFlightAutoRejoinRef.current
+        ) {
           attemptAutoRejoin(s, 0);
         }
         return;
@@ -453,6 +458,7 @@ export const SocketProvider = ({ children }) => {
           roomCode: state.code,
           playerName: myPlayer?.name || pending.playerName,
           avatar: myPlayer?.avatar || pending.avatar,
+          avatarCustom: myPlayer && 'avatarCustom' in myPlayer ? (myPlayer.avatarCustom ?? null) : (pending.avatarCustom ?? null),
           reconnectToken: state.myReconnectToken || null
         });
         if (import.meta.env.DEV) {
@@ -540,7 +546,11 @@ export const SocketProvider = ({ children }) => {
     }
   }, []);
 
-  const createRoom = useCallback((playerName, avatar, callback) => {
+  const createRoom = useCallback((playerName, avatar, avatarCustomOrCallback, maybeCallback) => {
+    const avatarCustom =
+      typeof avatarCustomOrCallback === 'function' ? undefined : avatarCustomOrCallback;
+    const callback =
+      typeof avatarCustomOrCallback === 'function' ? avatarCustomOrCallback : maybeCallback;
     if (!socket || !socket.connected) {
       const msg = 'Not connected to server — please wait a moment and try again.';
       reportError(msg);
@@ -572,8 +582,15 @@ export const SocketProvider = ({ children }) => {
 
     const reqSeq = ++joinSeqRef.current;
     pendingRoomCodeRef.current = '*';
-    pendingActionRef.current = { type: 'create', roomCode: null, playerName, avatar, reqSeq };
-    emitWithAck(socket, 'create_room', { playerName, avatar }, (res) => {
+    pendingActionRef.current = {
+      type: 'create',
+      roomCode: null,
+      playerName,
+      avatar,
+      avatarCustom: avatarCustom ?? null,
+      reqSeq
+    };
+    emitWithAck(socket, 'create_room', { playerName, avatar, avatarCustom: avatarCustom ?? null }, (res) => {
       if (joinSeqRef.current !== reqSeq) return;
       if (res?.error) {
         if (
@@ -634,6 +651,7 @@ export const SocketProvider = ({ children }) => {
           roomCode: res.roomCode || res.state.code,
           playerName: myPlayer?.name || playerName,
           avatar: myPlayer?.avatar || avatar,
+          avatarCustom: myPlayer && 'avatarCustom' in myPlayer ? (myPlayer.avatarCustom ?? null) : (avatarCustom ?? null),
           reconnectToken: res.reconnectToken || res.state.myReconnectToken || null
         });
         updateGameState(res.state);
@@ -642,7 +660,11 @@ export const SocketProvider = ({ children }) => {
     });
   }, [socket, clearRejoinTimer, emitWithAck, reportError, saveSession, updateGameState, updateRejoinStatus]);
 
-  const joinRoom = useCallback((roomCode, playerName, avatar, callback) => {
+  const joinRoom = useCallback((roomCode, playerName, avatar, avatarCustomOrCallback, maybeCallback) => {
+    const avatarCustom =
+      typeof avatarCustomOrCallback === 'function' ? undefined : avatarCustomOrCallback;
+    const callback =
+      typeof avatarCustomOrCallback === 'function' ? avatarCustomOrCallback : maybeCallback;
     if (!socket || !socket.connected) {
       const msg = 'Not connected to server — please wait a moment and try again.';
       reportError(msg);
@@ -667,8 +689,15 @@ export const SocketProvider = ({ children }) => {
     }
     const reqSeq = ++joinSeqRef.current;
     pendingRoomCodeRef.current = normalizedCode;
-    pendingActionRef.current = { type: 'join', roomCode: normalizedCode, playerName, avatar, reqSeq };
-    emitWithAck(socket, 'join_room', { roomCode, playerName, avatar }, (res) => {
+    pendingActionRef.current = {
+      type: 'join',
+      roomCode: normalizedCode,
+      playerName,
+      avatar,
+      avatarCustom: avatarCustom ?? null,
+      reqSeq
+    };
+    emitWithAck(socket, 'join_room', { roomCode, playerName, avatar, avatarCustom: avatarCustom ?? null }, (res) => {
       if (joinSeqRef.current !== reqSeq) return;
       if (res?.error) {
         if (
@@ -729,6 +758,7 @@ export const SocketProvider = ({ children }) => {
           roomCode: res.roomCode || res.state.code,
           playerName: myPlayer?.name || playerName,
           avatar: myPlayer?.avatar || avatar,
+          avatarCustom: myPlayer && 'avatarCustom' in myPlayer ? (myPlayer.avatarCustom ?? null) : (avatarCustom ?? null),
           reconnectToken: res.reconnectToken || res.state.myReconnectToken || null
         });
         updateGameState(res.state);
@@ -736,6 +766,50 @@ export const SocketProvider = ({ children }) => {
       if (typeof callback === 'function') callback(res);
     });
   }, [socket, clearRejoinTimer, emitWithAck, reportError, saveSession, updateGameState, updateRejoinStatus]);
+
+  const updateAvatar = useCallback((avatar, avatarCustom, callback) => {
+    if (rejoinStatusRef.current !== 'idle') {
+      const res = { error: REJOIN_GUARD_MSG };
+      if (typeof callback === 'function') callback(res);
+      return res;
+    }
+    const sentCode = gameStateRef.current?.code;
+    const sentPhase = gameStateRef.current?.phase;
+    emitWithAck(socket, 'update_avatar', { avatar, avatarCustom: avatarCustom ?? null }, (res) => {
+      if (res?.error) {
+        reportErrorIfSamePhase(res.error, sentCode, sentPhase);
+      } else if (res?.success) {
+        const nextAvatar = res.avatar || avatar;
+        const nextCustom = res.avatarCustom ?? null;
+        if (sessionRef.current) {
+          saveSession({
+            ...sessionRef.current,
+            avatar: nextAvatar,
+            avatarCustom: nextCustom
+          });
+        }
+        const cur = gameStateRef.current;
+        if (
+          cur &&
+          cur.code === sentCode &&
+          cur.phase === 'lobby' &&
+          cur.myPlayerId &&
+          Array.isArray(cur.players)
+        ) {
+          let changed = false;
+          const nextPlayers = cur.players.map((p) => {
+            if (p.id !== cur.myPlayerId) return p;
+            changed = true;
+            return { ...p, avatar: nextAvatar, avatarCustom: nextCustom };
+          });
+          if (changed) {
+            updateGameState({ ...cur, players: nextPlayers });
+          }
+        }
+      }
+      if (typeof callback === 'function') callback(res);
+    });
+  }, [socket, emitWithAck, reportErrorIfSamePhase, saveSession, updateGameState]);
 
   const updateSettings = useCallback((newSettings, callback) => {
     if (rejoinStatusRef.current !== 'idle') {
@@ -1041,6 +1115,7 @@ export const SocketProvider = ({ children }) => {
         setError: reportError,
         createRoom,
         joinRoom,
+        updateAvatar,
         updateSettings,
         startGame,
         playerReady,
