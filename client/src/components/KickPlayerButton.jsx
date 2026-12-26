@@ -28,7 +28,7 @@ export function useKickConfirm({ players, isHost, isRoomReady, error, kickPlayer
     };
   }, [clearTimer]);
 
-  // Reset armed kick confirmation and prune in-flight IDs on disconnect/rejoin, error, host loss, or target removal
+  // Reset armed kick confirmation and prune in-flight IDs on disconnect/rejoin, host loss, or target removal
   useEffect(() => {
     if (!isRoomReady || !isHost) {
       resetConfirmKick();
@@ -37,9 +37,6 @@ export function useKickConfirm({ players, isHost, isRoomReady, error, kickPlayer
         setKickingIds(new Set());
       }
       return;
-    }
-    if (error) {
-      resetConfirmKick();
     }
     const list = players || [];
     if (confirmKickId) {
@@ -63,7 +60,14 @@ export function useKickConfirm({ players, isHost, isRoomReady, error, kickPlayer
         setKickingIds(next);
       }
     }
-  }, [isRoomReady, error, isHost, players, confirmKickId, resetConfirmKick]);
+  }, [isRoomReady, isHost, players, confirmKickId, resetConfirmKick]);
+
+  // Disarm kick confirmation only when a new error arrives (not when arming while an existing toast is visible)
+  useEffect(() => {
+    if (error) {
+      resetConfirmKick();
+    }
+  }, [error, resetConfirmKick]);
 
   useEffect(() => {
     resetConfirmKick();
