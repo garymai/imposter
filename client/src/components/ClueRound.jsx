@@ -38,7 +38,13 @@ export default function ClueRound() {
 
   useEffect(() => {
     setPendingAction(null);
-  }, [currentIndex, isRoomReady, error, errorId, gameState?.phase]);
+  }, [currentIndex, gameState?.phase]);
+
+  useEffect(() => {
+    if (!isRoomReady || error) {
+      setPendingAction(null);
+    }
+  }, [isRoomReady, error, errorId]);
 
   const handleNextClue = () => {
     if (!isRoomReady || pendingAction) return;

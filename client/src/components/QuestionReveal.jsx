@@ -26,7 +26,13 @@ export default function QuestionReveal() {
 
   useEffect(() => {
     setIsPending(false);
-  }, [isRoomReady, error, errorId, gameState?.phase]);
+  }, [gameState?.phase]);
+
+  useEffect(() => {
+    if (!isRoomReady || error) {
+      setIsPending(false);
+    }
+  }, [isRoomReady, error, errorId]);
 
   const handleStartVoting = () => {
     if (!isRoomReady || isPending) return;
