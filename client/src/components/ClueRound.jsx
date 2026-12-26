@@ -156,7 +156,7 @@ export default function ClueRound() {
               return (
                 <div
                   key={pid}
-                  className={`flex items-center justify-between gap-2 p-2.5 rounded-xl border text-sm transition ${
+                  className={`flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl border text-sm transition ${
                     hasLeft || isOffline
                       ? 'bg-slate-950/70 border-slate-800/70 text-slate-300'
                       : isCurrent
@@ -166,20 +166,22 @@ export default function ClueRound() {
                       : 'bg-slate-900/40 border-slate-800/60 text-slate-300'
                   }`}
                 >
-                  <div className="flex items-center gap-2 min-w-0 flex-1">
+                  <div className="flex items-center gap-2 min-w-[min(100%,9rem)] flex-1">
                     <span className="w-5 text-center text-xs font-mono text-slate-300 flex-shrink-0">
                       {idx + 1}.
                     </span>
                     <span aria-hidden="true" className="text-base flex-shrink-0">{player?.avatar}</span>
-                    <span className="truncate min-w-0"><bdi>{player?.name || 'Player'}</bdi></span>
-                    {player?.id === gameState.myPlayerId && (
-                      <span className="text-xs px-1.5 py-0.5 rounded bg-slate-800 text-slate-200 flex-shrink-0">
-                        You
-                      </span>
-                    )}
+                    <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 min-w-0 flex-1">
+                      <span className="min-w-0 max-w-full break-words"><bdi>{player?.name || 'Player'}</bdi></span>
+                      {player?.id === gameState.myPlayerId && (
+                        <span className="text-xs px-1.5 py-0.5 rounded bg-slate-800 text-slate-200 flex-shrink-0">
+                          You
+                        </span>
+                      )}
+                    </div>
                   </div>
 
-                  <div className="flex items-center gap-1.5 flex-shrink-0">
+                  <div className="flex flex-wrap items-center gap-1.5 flex-shrink-0 ml-auto max-w-full">
                     {hasLeft ? (
                       <span className="text-xs px-1.5 py-0.5 rounded bg-slate-800 text-slate-200">
                         Left

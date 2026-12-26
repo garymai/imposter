@@ -174,12 +174,12 @@ export default function Results() {
                       : 'bg-slate-900 border-slate-800'
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-2 min-w-0">
-                    <div className="flex items-center gap-3 flex-1 min-w-0">
+                  <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
+                    <div className="flex items-center gap-2.5 sm:gap-3 flex-1 min-w-[min(100%,10rem)]">
                       <span aria-hidden="true" className="text-2xl flex-shrink-0">{player.avatar}</span>
                       <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <h3 className="font-bold text-white text-sm truncate">
+                        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 min-w-0">
+                          <h3 className="font-bold text-white text-sm min-w-0 max-w-full break-words">
                             <bdi>{player.name}</bdi>
                           </h3>
                           {player.id === gameState.myPlayerId && (
@@ -222,9 +222,9 @@ export default function Results() {
                     </div>
 
                     {/* Vote Count Badge */}
-                    <div className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-xl bg-slate-950 border border-slate-800 text-xs font-bold flex-shrink-0">
+                    <div className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-xl bg-slate-950 border border-slate-800 text-xs font-bold flex-shrink-0 max-w-full ml-auto">
                       <Vote className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
-                      <span className="text-slate-200 whitespace-nowrap">{votesReceived} vote{votesReceived !== 1 ? 's' : ''}</span>
+                      <span className="text-slate-200 min-w-0 break-words">{votesReceived} vote{votesReceived !== 1 ? 's' : ''}</span>
                     </div>
                   </div>
 
