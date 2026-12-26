@@ -110,16 +110,22 @@ function selectContentEncoding(acceptEncodingHeader) {
     if (!name) continue;
     let q = 1;
     let invalid = false;
+    let seenQ = false;
     for (const p of params) {
       const trimmed = p.trim();
       if (!/^q\s*=/i.test(trimmed)) continue;
-      // RFC 9110 §12.4.2 qvalue: leading 0 (optional "." digits) or 1 (optional "." zeros)
-      const m = trimmed.match(/^q\s*=\s*(0(?:\.[0-9]*)?|1(?:\.0*)?)$/i);
+      if (seenQ) {
+        invalid = true;
+        break;
+      }
+      // RFC 9110 §12.4.2 qvalue: "q=" followed by 0 (optional "." 0..3 digits) or 1 (optional "." 0..3 zeros)
+      const m = trimmed.match(/^q=(0(?:\.[0-9]{0,3})?|1(?:\.0{0,3})?)$/i);
       if (!m) {
         invalid = true;
         break;
       }
       q = Number(m[1]);
+      seenQ = true;
     }
     if (invalid) continue;
     if (name === '*') wildcardQ = q;
@@ -135,14 +141,13 @@ function selectContentEncoding(acceptEncodingHeader) {
 function httpCompressionMiddleware(req, res, next) {
   if (
     req.method === 'OPTIONS' ||
-    req.headers.range ||
     (req.path && req.path.startsWith('/socket.io'))
   ) {
     return next();
   }
 
-  // Keep HEAD uncompressed while still emitting Vary: Accept-Encoding on compressible responses
-  const chosenEncoding = req.method === 'HEAD'
+  // Keep HEAD and Range requests uncompressed while still emitting Vary: Accept-Encoding on compressible responses
+  const chosenEncoding = (req.method === 'HEAD' || req.headers.range)
     ? null
     : selectContentEncoding(req.headers['accept-encoding']);
   const origWrite = res.write.bind(res);
@@ -177,7 +182,7 @@ function httpCompressionMiddleware(req, res, next) {
 
   function isResponseCompressible() {
     if (res.headersSent) return false;
-    if (res.statusCode < 200 || res.statusCode === 204 || res.statusCode === 205 || res.statusCode === 304) {
+    if (res.statusCode < 200 || res.statusCode === 204 || res.statusCode === 205 || res.statusCode === 206 || res.statusCode === 304) {
       return false;
     }
     if (res.getHeader('Content-Encoding')) return false;
