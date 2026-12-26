@@ -508,19 +508,19 @@ export default function Lobby() {
         )}
 
         {/* Auth / Entry Card */}
-        <div className="w-full max-w-md bg-slate-900/90 border border-slate-800 rounded-3xl p-5 sm:p-6 shadow-2xl backdrop-blur-xl">
+        <div className="w-full max-w-md bg-slate-900/90 border border-slate-800 rounded-3xl p-4 sm:p-6 shadow-2xl backdrop-blur-xl">
           {/* Tab Switcher */}
           <div
             role="tablist"
             aria-label="Join or host a game"
-            className="grid grid-cols-2 p-1.5 bg-slate-950 rounded-2xl mb-5 border border-slate-800/80"
+            className="flex flex-wrap gap-1.5 p-1.5 bg-slate-950 rounded-2xl mb-5 border border-slate-800/80"
           >
             <button
               type="button"
               role="tab"
               aria-selected={tab === 'join'}
               onClick={() => handleTabSwitch('join')}
-              className={`py-2.5 font-bold text-sm rounded-xl transition ${
+              className={`flex-1 min-w-[min(100%,6rem)] max-w-full px-2.5 py-2.5 font-bold text-sm rounded-xl text-center whitespace-normal break-words leading-tight transition ${
                 tab === 'join'
                   ? 'bg-rose-600 text-white shadow-lg shadow-rose-500/25'
                   : 'text-slate-300 hover:text-white'
@@ -533,7 +533,7 @@ export default function Lobby() {
               role="tab"
               aria-selected={tab === 'create'}
               onClick={() => handleTabSwitch('create')}
-              className={`py-2.5 font-bold text-sm rounded-xl transition ${
+              className={`flex-1 min-w-[min(100%,6rem)] max-w-full px-2.5 py-2.5 font-bold text-sm rounded-xl text-center whitespace-normal break-words leading-tight transition ${
                 tab === 'create'
                   ? 'bg-rose-600 text-white shadow-lg shadow-rose-500/25'
                   : 'text-slate-300 hover:text-white'
@@ -576,7 +576,7 @@ export default function Lobby() {
                   placeholder="e.g. GAME"
                   value={roomCode}
                   onChange={(e) => setRoomCode(e.target.value.toUpperCase())}
-                  className="w-full px-4 py-3.5 bg-slate-950/80 border border-slate-800 rounded-2xl text-white text-center font-mono font-bold tracking-widest text-2xl placeholder-slate-400 focus:outline-none focus:border-rose-400 focus:ring-2 focus:ring-indigo-400 transition uppercase"
+                  className="w-full px-2 sm:px-4 py-3.5 bg-slate-950/80 border border-slate-800 rounded-2xl text-white text-center font-mono font-bold tracking-widest text-[clamp(1.125rem,7.5vw,1.5rem)] placeholder-slate-400 focus:outline-none focus:border-rose-400 focus:ring-2 focus:ring-indigo-400 transition uppercase"
                 />
               </div>
             )}
