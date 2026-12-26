@@ -13,6 +13,11 @@
     "test:unit": "node server/test_room.js",
     "test:e2e": "node server/test_e2e_simulation.js",
     "test:browser": "node server/test_browser_e2e.js",
+    "test:visual": "playwright test",
+    "test:visual:update": "playwright test --update-snapshots && node tests/visual/build-gallery.js",
+    "test:visual:gallery": "node tests/visual/build-gallery.js",
+    "test:visual:serve": "node tests/visual/serve-gallery.js",
+    "test:visual:report": "playwright show-report",
     "test": "npm run test:unit && npm run test:e2e"
   },
   "dependencies": {
@@ -21,6 +26,7 @@
     "socket.io": "^4.8.1"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "concurrently": "^9.1.2"
   }
 }

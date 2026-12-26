@@ -1,0 +1,8 @@
+.sticky.bottom-0 {
+  position: relative !important;
+}
+
+[data-scroll-fade="sticky"],
+[data-scroll-fade="fixed"] {
+  display: none !important;
+}

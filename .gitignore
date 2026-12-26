@@ -19,3 +19,8 @@ yarn-error.log*
 # OS files
 .DS_Store
 Thumbs.db
+
+# Playwright artifacts
+playwright-report/
+test-results/
+tests/visual/visual-gallery.html

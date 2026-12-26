@@ -127,6 +127,11 @@ To look up your local IP manually:
 | `npm run test:e2e` | Run the **27-section** full-stack Socket.IO simulation (`server/test_e2e_simulation.js`, incl. 12p/4-imposter, 24p LAN join, 24p burst coalescing, Question Mode + custom questions, Double Blind Classic & Question Mode, custom avatar sync/lock, Imposter clue hints, AFK recovery, `TRUST_PROXY`, rate limits, and `player_ready` suppression). |
 | `npm test` | Run `test:unit` followed by `test:e2e`. |
 | `npm run test:browser` | Run the zero-dep headless browser E2E, CSP, a11y, focus-trap & 150–200% zoom suite (`server/test_browser_e2e.js`). Requires `client/dist` to be built and a Chromium/Chrome/Edge binary (auto-detected or set via `BROWSER_PATH`). |
+| `npm run test:visual` | Run local Playwright visual screenshot tests across **25 screens × 3 devices** (`Mobile Safari` WebKit, `Mobile Chrome`, `Desktop Chrome` = 75 baselines in `tests/visual/screenshots.spec.mjs`). Not CI-enforced (font/emoji rendering differs between Windows and Linux). |
+| `npm run test:visual:update` | Capture/update all 75 local screenshot baselines and rebuild `tests/visual/visual-gallery.html`. |
+| `npm run test:visual:gallery` | Rebuild the self-contained interactive side-by-side HTML review board (`tests/visual/visual-gallery.html`) with inlined PNGs. |
+| `npm run test:visual:serve` | Serve `tests/visual/visual-gallery.html` locally at `http://localhost:3109/`. |
+| `npm run test:visual:report` | Open the generated Playwright HTML diff report. |
 
 ---
 
