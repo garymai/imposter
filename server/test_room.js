@@ -3207,6 +3207,219 @@ console.log('✅ Round 9 Commit 3 HTTP security headers and 16KB JSON payload li
 }
 console.log('✅ Round 13 B1 coalesced broadcast cleanup on all room deletion paths verified');
 
+// Round 13 B2 & B3: preserve Vary: Accept-Encoding on 304 and guard res.headersSent in httpCompressionMiddleware
+{
+  const http = require('http');
+  const vm = require('vm');
+  const zlib = require('zlib');
+  const express = require('express');
+  const cors = require('cors');
+
+  const indexSrc = fs.readFileSync(path.join(__dirname, 'index.js'), 'utf8');
+  const startIdx = indexSrc.indexOf('const MIN_COMPRESS_BYTES = 1024;');
+  const endIdx = indexSrc.indexOf('// Apply HTTP security headers');
+  assert.ok(startIdx !== -1 && endIdx !== -1, 'Could not extract httpCompressionMiddleware from server/index.js');
+  const snippet = indexSrc.slice(startIdx, endIdx) + '\nmodule.exports = { httpCompressionMiddleware };';
+  const sandbox = { zlib, Buffer, module: { exports: {} } };
+  vm.runInNewContext(snippet, sandbox);
+  const { httpCompressionMiddleware } = sandbox.module.exports;
+
+  const tmpStaticDir = fs.mkdtempSync(path.join(os.tmpdir(), 'r13_b2_static_'));
+  const htmlBody = '<!doctype html><html><body>' + 'hello '.repeat(300) + '</body></html>';
+  const jsBody = 'console.log("' + 'x'.repeat(2048) + '");\n';
+  // Minimal valid 1x1 PNG bytes
+  const pngBytes = Buffer.from(
+    '89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000a49444154789c63000100000500010d0a2db40000000049454e44ae426082',
+    'hex'
+  );
+  const binBytes = Buffer.alloc(2048, 0xab);
+  fs.writeFileSync(path.join(tmpStaticDir, 'index.html'), htmlBody, 'utf8');
+  fs.writeFileSync(path.join(tmpStaticDir, 'app.js'), jsBody, 'utf8');
+  fs.writeFileSync(path.join(tmpStaticDir, 'pixel.png'), pngBytes);
+  fs.writeFileSync(path.join(tmpStaticDir, 'blob.bin'), binBytes);
+
+  const app = express();
+  app.use(httpCompressionMiddleware);
+  app.use(cors({ origin: true }));
+
+  const bigJson = { data: 'compressible-'.repeat(150) };
+  app.get('/json-big', (req, res) => res.json(bigJson));
+  app.get('/json-small', (req, res) => res.json({ ok: true }));
+  app.get('/bare-304', (req, res) => res.status(304).end());
+  app.get('/override-to-png-304', (req, res) => {
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Content-Type', 'image/png');
+    res.removeHeader('Content-Type');
+    res.status(304).end();
+  });
+  app.get('/removed-ct-200', (req, res) => {
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.removeHeader('Content-Type');
+    res.statusCode = 200;
+    res.end('ok');
+  });
+  app.get('/no-transform', (req, res) => {
+    res.setHeader('Cache-Control', 'no-transform');
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.end('a'.repeat(2048));
+  });
+
+  const routeErrors = {};
+  app.get('/write-after-writehead', (req, res) => {
+    res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
+    try {
+      res.write('hello world');
+      res.end();
+      routeErrors.writeAfterWriteHead = null;
+    } catch (err) {
+      routeErrors.writeAfterWriteHead = err;
+      try { res.socket && res.socket.destroy(); } catch {}
+    }
+  });
+  app.get('/end-after-flush', (req, res) => {
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.flushHeaders();
+    try {
+      res.end('hello world');
+      routeErrors.endAfterFlush = null;
+    } catch (err) {
+      routeErrors.endAfterFlush = err;
+      try { res.socket && res.socket.destroy(); } catch {}
+    }
+  });
+  app.get('/end-304-after-writehead', (req, res) => {
+    res.setHeader('Content-Type', 'application/json');
+    res.writeHead(304);
+    try {
+      res.end();
+      routeErrors.end304AfterWriteHead = null;
+    } catch (err) {
+      routeErrors.end304AfterWriteHead = err;
+      try { res.socket && res.socket.destroy(); } catch {}
+    }
+  });
+
+  app.use(express.static(tmpStaticDir));
+
+  const srv = http.createServer(app);
+  await new Promise((resolve) => srv.listen(0, '127.0.0.1', resolve));
+  const port = srv.address().port;
+
+  const reqBuf = (urlPath, headers = {}, method = 'GET') => new Promise((resolve, reject) => {
+    const req = http.request(
+      { hostname: '127.0.0.1', port, path: urlPath, method, agent: false, headers: { Connection: 'close', ...headers } },
+      (res) => {
+        const chunks = [];
+        res.on('data', (c) => chunks.push(c));
+        res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks) }));
+        res.on('error', reject);
+      }
+    );
+    req.on('error', reject);
+    req.end();
+  });
+
+  const hasVaryToken = (varyHeader, token) =>
+    typeof varyHeader === 'string' &&
+    varyHeader.split(',').some((t) => t.trim().toLowerCase() === token.toLowerCase());
+
+  try {
+    // B2: Compressible static files (with and without Origin, with and without Accept-Encoding)
+    for (const staticPath of ['/', '/app.js']) {
+      const r200 = await reqBuf(staticPath, { 'Accept-Encoding': 'br', Origin: 'http://localhost:3000' });
+      assert.strictEqual(r200.status, 200);
+      assert.strictEqual(r200.headers['content-encoding'], 'br');
+      assert.ok(String(r200.headers.etag).startsWith('W/'), `${staticPath}: strong ETag must rewrite to weak W/`);
+      assert.ok(hasVaryToken(r200.headers.vary, 'Origin') && hasVaryToken(r200.headers.vary, 'Accept-Encoding'));
+
+      const r304 = await reqBuf(staticPath, {
+        'Accept-Encoding': 'br',
+        Origin: 'http://localhost:3000',
+        'If-None-Match': r200.headers.etag
+      });
+      assert.strictEqual(r304.status, 304, `${staticPath}: matching ETag must return 304`);
+      assert.ok(hasVaryToken(r304.headers.vary, 'Origin'), `${staticPath}: 304 must preserve Vary: Origin`);
+      assert.ok(hasVaryToken(r304.headers.vary, 'Accept-Encoding'), `${staticPath}: 304 must preserve Vary: Accept-Encoding`);
+
+      const r304NoAe = await reqBuf(staticPath, { 'If-None-Match': r200.headers.etag });
+      assert.strictEqual(r304NoAe.status, 304);
+      assert.ok(hasVaryToken(r304NoAe.headers.vary, 'Accept-Encoding'), `${staticPath}: 304 without Accept-Encoding must still set Vary: Accept-Encoding`);
+
+      const headRes = await reqBuf(staticPath, { 'Accept-Encoding': 'br' }, 'HEAD');
+      assert.strictEqual(headRes.status, 200);
+      assert.strictEqual(headRes.headers['content-encoding'], undefined);
+      assert.strictEqual(headRes.body.length, 0);
+
+      const rangeRes = await reqBuf(staticPath, { 'Accept-Encoding': 'br', Range: 'bytes=0-15' });
+      assert.strictEqual(rangeRes.status, 206);
+      assert.strictEqual(rangeRes.headers['content-encoding'], undefined);
+    }
+
+    // B2: Compressible Express res.json() (>=1024B and <1024B)
+    for (const jsonPath of ['/json-big', '/json-small']) {
+      const r200 = await reqBuf(jsonPath, { 'Accept-Encoding': 'br' });
+      assert.strictEqual(r200.status, 200);
+      assert.ok(hasVaryToken(r200.headers.vary, 'Accept-Encoding'), `${jsonPath}: 200 must vary on Accept-Encoding`);
+      if (jsonPath === '/json-big') {
+        assert.strictEqual(r200.headers['content-encoding'], 'br');
+      } else {
+        assert.strictEqual(r200.headers['content-encoding'], undefined);
+      }
+      const r304 = await reqBuf(jsonPath, { 'Accept-Encoding': 'br', 'If-None-Match': r200.headers.etag });
+      assert.strictEqual(r304.status, 304);
+      assert.ok(hasVaryToken(r304.headers.vary, 'Accept-Encoding'), `${jsonPath}: 304 must preserve Vary: Accept-Encoding`);
+    }
+
+    // B2: Incompressible static binaries (.png, .bin) must NOT add Vary: Accept-Encoding on 200 or 304
+    for (const binPath of ['/pixel.png', '/blob.bin']) {
+      const r200 = await reqBuf(binPath, { 'Accept-Encoding': 'br' });
+      assert.strictEqual(r200.status, 200);
+      assert.strictEqual(r200.headers['content-encoding'], undefined);
+      assert.ok(!hasVaryToken(r200.headers.vary, 'Accept-Encoding'), `${binPath}: 200 binary must not vary on Accept-Encoding`);
+      const r304 = await reqBuf(binPath, { 'Accept-Encoding': 'br', 'If-None-Match': r200.headers.etag });
+      assert.strictEqual(r304.status, 304);
+      assert.ok(!hasVaryToken(r304.headers.vary, 'Accept-Encoding'), `${binPath}: 304 binary must not vary on Accept-Encoding`);
+    }
+
+    // B2: Edge cases (bare 304, overwritten Content-Type before 304, removed Content-Type on 200, no-transform)
+    const bare304 = await reqBuf('/bare-304', { 'Accept-Encoding': 'br' });
+    assert.strictEqual(bare304.status, 304);
+    assert.ok(!hasVaryToken(bare304.headers.vary, 'Accept-Encoding'), 'Bare 304 without Content-Type must not add Vary: Accept-Encoding');
+
+    const override304 = await reqBuf('/override-to-png-304', { 'Accept-Encoding': 'br' });
+    assert.strictEqual(override304.status, 304);
+    assert.ok(!hasVaryToken(override304.headers.vary, 'Accept-Encoding'), '304 whose latest Content-Type was image/png must not add Vary: Accept-Encoding');
+
+    const removedCt200 = await reqBuf('/removed-ct-200', { 'Accept-Encoding': 'br' });
+    assert.strictEqual(removedCt200.status, 200);
+    assert.ok(!hasVaryToken(removedCt200.headers.vary, 'Accept-Encoding'), 'Non-304 response with Content-Type removed must not fall back to lastContentType');
+
+    const noTransform = await reqBuf('/no-transform', { 'Accept-Encoding': 'br' });
+    assert.strictEqual(noTransform.status, 200);
+    assert.strictEqual(noTransform.headers['content-encoding'], undefined, 'no-transform must skip compression');
+
+    // B3: headersSent === true must never throw ERR_HTTP_HEADERS_SENT
+    const wRes = await reqBuf('/write-after-writehead', { 'Accept-Encoding': 'br' });
+    assert.strictEqual(routeErrors.writeAfterWriteHead, null, 'writeHead + write must not throw ERR_HTTP_HEADERS_SENT');
+    assert.strictEqual(wRes.status, 200);
+    assert.strictEqual(wRes.body.toString('utf8'), 'hello world');
+
+    const fRes = await reqBuf('/end-after-flush', { 'Accept-Encoding': 'br' });
+    assert.strictEqual(routeErrors.endAfterFlush, null, 'flushHeaders + end must not throw ERR_HTTP_HEADERS_SENT');
+    assert.strictEqual(fRes.status, 200);
+    assert.strictEqual(fRes.body.toString('utf8'), 'hello world');
+
+    const r304Wh = await reqBuf('/end-304-after-writehead', { 'Accept-Encoding': 'br' });
+    assert.strictEqual(routeErrors.end304AfterWriteHead, null, 'writeHead(304) + end must not throw ERR_HTTP_HEADERS_SENT');
+    assert.strictEqual(r304Wh.status, 304);
+  } finally {
+    if (typeof srv.closeAllConnections === 'function') srv.closeAllConnections();
+    await new Promise((resolve) => srv.close(resolve));
+    fs.rmSync(tmpStaticDir, { recursive: true, force: true });
+  }
+}
+console.log('✅ Round 13 B2 (304 Vary: Accept-Encoding) & B3 (headersSent guard) verified');
+
 console.log('\n🎉 ALL ROOM MANAGER, MULTI-IMPOSTER, QUESTION MODE & CUSTOM QUESTION TESTS PASSED!\n');
 } finally {
   roomManager.lobbyGraceMs = 30000;

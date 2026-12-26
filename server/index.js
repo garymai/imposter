@@ -140,11 +140,21 @@ function httpCompressionMiddleware(req, res, next) {
   const chosenEncoding = selectContentEncoding(req.headers['accept-encoding']);
   const origWrite = res.write.bind(res);
   const origEnd = res.end.bind(res);
+  const origSetHeader = res.setHeader.bind(res);
+  let lastContentType = res.getHeader('Content-Type') || null;
   let decided = false;
   let compressing = false;
   let zlibStream = null;
   let pendingChunks = [];
   let pendingBytes = 0;
+
+  res.setHeader = function trackContentTypeSetHeader(name, value) {
+    const result = origSetHeader(name, value);
+    if (typeof name === 'string' && name.toLowerCase() === 'content-type') {
+      lastContentType = value;
+    }
+    return result;
+  };
 
   function toBuffer(chunk, encoding) {
     if (chunk === undefined || chunk === null) return null;
@@ -155,6 +165,7 @@ function httpCompressionMiddleware(req, res, next) {
   function restoreMethods() {
     res.write = origWrite;
     res.end = origEnd;
+    res.setHeader = origSetHeader;
   }
 
   function isResponseCompressible() {
@@ -171,7 +182,8 @@ function httpCompressionMiddleware(req, res, next) {
   }
 
   function shouldVaryOnEncoding() {
-    const ct = res.getHeader('Content-Type');
+    if (res.headersSent) return false;
+    const ct = res.getHeader('Content-Type') || (res.statusCode === 304 ? lastContentType : null);
     return Boolean(ct && COMPRESSIBLE_CONTENT_TYPE.test(String(ct).trim()));
   }
 
@@ -205,6 +217,7 @@ function httpCompressionMiddleware(req, res, next) {
   function startZlibStream() {
     decided = true;
     compressing = true;
+    res.setHeader = origSetHeader;
     prepareCompressedHeaders();
     zlibStream = chosenEncoding === 'br'
       ? zlib.createBrotliCompress({
