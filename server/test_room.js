@@ -920,9 +920,10 @@ roomManager.submitVote(secRoom.code, secInnIds[1], [secImpId]);
 roomManager.submitVote(secRoom.code, secImpId, [secInnIds[0]]);
 assert.strictEqual(secRoom.phase, 'imposter_guess');
 const guessPhaseImpState = roomManager.getClientState(secRoom, secImpId);
-assert.ok(
-  guessPhaseImpState.guessOptions.length > 0,
-  'guessOptions is populated for imposter during imposter_guess'
+assert.deepStrictEqual(
+  guessPhaseImpState.guessOptions,
+  [],
+  'guessOptions stays empty in typed-only imposter_guess'
 );
 const badGuessRes = roomManager.submitImposterGuess(secRoom.code, secImpId, {});
 assert.ok(badGuessRes.error, 'Non-string imposter guess returns error without throwing');
@@ -933,9 +934,10 @@ assert.ok(disconnectedGuessRes.error, 'Disconnected imposter cannot submit guess
 roomManager.joinRoom(secRoom.code, secImpId, secImpPlayer.name, secImpPlayer.avatar, secImpPlayer.reconnectToken);
 roomManager.submitImposterGuess(secRoom.code, secImpId, 'DefinitelyNotTheWordXYZ');
 assert.strictEqual(secRoom.phase, 'results');
-assert.ok(
-  roomManager.getClientState(secRoom, secInnIds[0]).guessOptions.length > 0,
-  'guessOptions visible in results'
+assert.deepStrictEqual(
+  roomManager.getClientState(secRoom, secInnIds[0]).guessOptions,
+  [],
+  'guessOptions stays empty in results (typed-only)'
 );
 
 // Question mode category ID does not leak chosenPair.id & non-string answer returns error
@@ -4024,10 +4026,7 @@ console.log('✅ Round 15 Bug 2 (selectContentEncoding RFC 9110 qvalue syntax & 
       const isPrimaryReal = foodEntries.some(e => e.word === tierRoom.currentWord);
       if (isPrimaryReal) primaryAsReal += 1;
       else decoyAsReal += 1;
-      assert.strictEqual(tierRoom.guessOptions.length, 5);
-      assert.ok(tierRoom.guessOptions.includes(tierRoom.currentWord));
-      assert.ok(!tierRoom.guessOptions.some(w => w.toLowerCase() === tierRoom.imposterWord.toLowerCase()));
-      assert.strictEqual(new Set(tierRoom.guessOptions.map(w => w.toLowerCase())).size, 5);
+      assert.deepStrictEqual(tierRoom.guessOptions, []);
       for (const p of tierRoom.players) {
         assertZeroBlindLeak(roomManager.getClientState(tierRoom, p.id), `db-level-${lvl}-${p.id}`, false);
       }
@@ -4047,13 +4046,7 @@ console.log('✅ Round 15 Bug 2 (selectContentEncoding RFC 9110 qvalue syntax & 
   assert.strictEqual(dbRoom.phase, 'role_reveal');
   assert.ok(dbRoom.currentWord && dbRoom.imposterWord);
   assert.notStrictEqual(dbRoom.currentWord.toLowerCase(), dbRoom.imposterWord.toLowerCase());
-  assert.strictEqual(dbRoom.guessOptions.length, 5);
-  assert.ok(dbRoom.guessOptions.includes(dbRoom.currentWord), 'guessOptions must include real word');
-  assert.ok(
-    !dbRoom.guessOptions.some(w => w.toLowerCase() === dbRoom.imposterWord.toLowerCase()),
-    'guessOptions must exclude imposter decoy word'
-  );
-  assert.strictEqual(new Set(dbRoom.guessOptions.map(w => w.toLowerCase())).size, 5, 'guessOptions must be unique');
+  assert.deepStrictEqual(dbRoom.guessOptions, [], 'Typed-only Last Stand keeps guessOptions empty');
 
   // Check zero leak across role_reveal
   for (const p of dbRoom.players) {
@@ -4103,7 +4096,7 @@ console.log('✅ Round 15 Bug 2 (selectContentEncoding RFC 9110 qvalue syntax & 
       assert.strictEqual(st.roleInfo.decoyWord, dbRoom.imposterWord);
       assert.strictEqual(st.roleInfo.hint, undefined, 'Double Blind imposter_guess must not leak hint');
       assert.strictEqual(st.roleInfo.hintLevel, undefined, 'Double Blind imposter_guess must not leak hintLevel');
-      assert.strictEqual(st.guessOptions.length, 5);
+      assert.deepStrictEqual(st.guessOptions, []);
       assert.strictEqual(st.roleInfo.fellowImposters.length, 1);
     } else {
       assert.strictEqual(st.roleInfo.role, 'innocent');
@@ -4152,8 +4145,7 @@ console.log('✅ Round 15 Bug 2 (selectContentEncoding RFC 9110 qvalue syntax & 
   assert.ok(!roomManager.startGame(dbRandRoom.code, 'dbr_h').error);
   assert.ok(dbRandRoom.currentWord && dbRandRoom.imposterWord);
   assert.notStrictEqual(dbRandRoom.currentWord.toLowerCase(), dbRandRoom.imposterWord.toLowerCase());
-  assert.strictEqual(dbRandRoom.guessOptions.length, 5);
-  assert.ok(!dbRandRoom.guessOptions.some(w => w.toLowerCase() === dbRandRoom.imposterWord.toLowerCase()));
+  assert.deepStrictEqual(dbRandRoom.guessOptions, []);
   assert.ok(
     animalDbPool.has(dbRandRoom.currentWord) && animalDbPool.has(dbRandRoom.imposterWord),
     'Double Blind Random must draw both words from the Double Blind unique word pool'

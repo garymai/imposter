@@ -1920,20 +1920,8 @@ class RoomManager {
         [chosenWord, imposterWord] = Math.random() < 0.5 ? [w1, w2] : [w2, w1];
       }
 
-      // Build 5 unique guess options combining Double Blind category pool + words.json, excluding both real & decoy words
-      const chosenLower = chosenWord.toLowerCase();
-      const imposterLower = imposterWord.toLowerCase();
-      const seenLower = new Set();
-      const distractorPool = [];
-      const dbCategoryWords = doubleBlindWordPoolByCategoryId.get(chosenCat.id) || [];
-      for (const candidate of [...dbCategoryWords, ...chosenCat.words]) {
-        const lower = candidate.toLowerCase();
-        if (lower === chosenLower || lower === imposterLower || seenLower.has(lower)) continue;
-        seenLower.add(lower);
-        distractorPool.push(candidate);
-      }
-      const distractors = shuffleArray(distractorPool).slice(0, 4);
-      guessOptions = shuffleArray([chosenWord, ...distractors]);
+      // Typed-only Last Stand: never send multiple-choice word options
+      guessOptions = [];
     } else {
       const wordPool = categoryPool.flatMap(cat =>
         cat.words.map(word => ({ category: cat, word, key: `${cat.id}:${word}` }))
@@ -1949,10 +1937,8 @@ class RoomManager {
       chosenCat = chosenEntry.category;
       chosenWord = chosenEntry.word;
 
-      // Generate Multiple Choice Guess Options for Imposters (Real word + 4 distractors from same category)
-      const otherWords = chosenCat.words.filter(w => w !== chosenWord);
-      const distractors = shuffleArray(otherWords).slice(0, 4);
-      guessOptions = shuffleArray([chosenWord, ...distractors]);
+      // Typed-only Last Stand: never send multiple-choice word options
+      guessOptions = [];
     }
 
     // Randomize Clue Turn Order
@@ -2654,10 +2640,7 @@ class RoomManager {
       clueOrder: room.clueOrder,
       currentClueIndex: room.currentClueIndex,
       currentCluePlayerId: room.clueOrder[room.currentClueIndex] || null,
-      guessOptions:
-        (room.phase === 'imposter_guess' && isImposter) || showAllSecrets
-          ? room.guessOptions
-          : [],
+      guessOptions: [],
       imposterDisconnected: false,
       voteResults: room.voteResults,
       secretWord: showAllSecrets ? room.currentWord : null,

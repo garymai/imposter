@@ -1,6 +1,6 @@
 import React, { Suspense, lazy, useState, useEffect, useRef } from 'react';
 import { useSocket } from '../context/SocketContext';
-import { Crown, Users, Play, Settings2, QrCode, Copy, Check, Sparkles, AlertCircle, LogOut, PenTool, Loader2, RefreshCw, X, Palette, ChevronDown, Search } from 'lucide-react';
+import { Crown, Users, Play, Settings2, QrCode, Copy, Check, Sparkles, AlertCircle, LogOut, PenTool, Loader2, RefreshCw, X, Pencil, ChevronDown, Search } from 'lucide-react';
 import KickPlayerButton, { useKickConfirm } from './KickPlayerButton';
 import ErrorBoundary from './ErrorBoundary';
 import PlayerAvatar, { AVATARS, AVATAR_LABELS } from './PlayerAvatar';
@@ -753,23 +753,25 @@ export default function Lobby() {
 
             {/* Avatar Picker & Customizer */}
             <div className="space-y-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span id="lobby-avatar-label" className="block text-xs font-semibold text-slate-400 uppercase tracking-wider">
-                  Choose Avatar
-                </span>
+              <span id="lobby-avatar-label" className="block text-xs font-semibold text-slate-400 uppercase tracking-wider">
+                Choose Avatar
+              </span>
+              <div className="flex items-center gap-3.5 p-2.5 bg-slate-950/60 rounded-2xl border border-slate-800/80">
                 <button
                   type="button"
                   onClick={handleOpenAvatarModal}
-                  className="px-2.5 py-1.5 rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-400/40 text-indigo-200 text-xs font-bold inline-flex items-center gap-1.5 transition"
+                  aria-label="Customize avatar"
+                  title="Customize avatar"
+                  className="relative p-1.5 rounded-2xl bg-slate-900 hover:bg-slate-800 border border-slate-700 hover:border-indigo-400/60 flex-shrink-0 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
                 >
-                  <Palette className="w-3.5 h-3.5 flex-shrink-0" aria-hidden="true" />
-                  <span>Customize (Hats &amp; Draw)</span>
-                </button>
-              </div>
-              <div className="flex items-center gap-3 p-2.5 bg-slate-950/60 rounded-2xl border border-slate-800/80">
-                <div className="p-1.5 rounded-2xl bg-slate-900 border border-slate-800 flex-shrink-0">
                   <PlayerAvatar avatar={avatar} avatarCustom={avatarCustom} size="lg" />
-                </div>
+                  <span
+                    aria-hidden="true"
+                    className="absolute -bottom-1.5 -right-1.5 w-6 h-6 rounded-full bg-indigo-500 border-2 border-slate-950 text-white flex items-center justify-center shadow-md"
+                  >
+                    <Pencil className="w-3 h-3" />
+                  </span>
+                </button>
                 <div className="min-w-0 flex-1 space-y-0.5">
                   <div className="text-xs font-bold text-white break-words">
                     {AVATAR_LABELS[avatar] || 'Avatar'}
@@ -777,8 +779,8 @@ export default function Lobby() {
                   </div>
                   <p className="text-[11px] text-slate-400 leading-snug">
                     {avatarCustom?.drawing
-                      ? 'Custom drawing applied · Tap Customize to edit.'
-                      : 'Tap Customize to add hats or draw on your emoji.'}
+                      ? 'Custom drawing applied · Tap icon to edit.'
+                      : 'Tap icon to add hats or draw on your emoji.'}
                   </p>
                 </div>
               </div>

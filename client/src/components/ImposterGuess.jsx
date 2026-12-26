@@ -13,7 +13,6 @@ export default function ImposterGuess() {
   const isImposter = gameState?.roleInfo?.role === 'imposter';
   const isDoubleBlind = Boolean(gameState?.settings?.doubleBlind);
   const decoyWord = gameState?.roleInfo?.decoyWord;
-  const guessOptions = gameState?.guessOptions || [];
   const category = gameState?.roleInfo?.category;
   const isMultiImposter = (gameState?.settings?.imposterCount || 1) > 1;
 
@@ -41,14 +40,6 @@ export default function ImposterGuess() {
       if (skipTimerRef.current) clearTimeout(skipTimerRef.current);
     };
   }, []);
-
-  const handleSelectOption = (word) => {
-    if (!isRoomReady || isSubmitting) return;
-    setIsSubmitting(true);
-    submitImposterGuess(word, () => {
-      setIsSubmitting(false);
-    });
-  };
 
   const handleCustomSubmit = (e) => {
     e.preventDefault();
@@ -178,7 +169,7 @@ export default function ImposterGuess() {
 
           {isMultiImposter && (
             <div className="mt-3 p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-semibold">
-              <span aria-hidden="true">🤝</span> All imposters share ONE guess — coordinate before tapping!
+              <span aria-hidden="true">🤝</span> All imposters share ONE guess — coordinate before submitting!
             </div>
           )}
 
@@ -190,55 +181,34 @@ export default function ImposterGuess() {
           )}
         </div>
 
-        {/* Multiple choice word options */}
-        {guessOptions.length > 0 && (
-          <div className="mb-6">
-            <span id="imposter-pick-word-label" className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2.5 px-1">
-              Pick a Word
-            </span>
-            <div role="group" aria-labelledby="imposter-pick-word-label" className="grid grid-cols-1 gap-2.5">
-              {guessOptions.map((word) => (
-                <button
-                  key={word}
-                  type="button"
-                  disabled={isSubmitting || !isRoomReady}
-                  onClick={() => handleSelectOption(word)}
-                  className="py-3.5 px-5 bg-slate-900 hover:bg-rose-500/20 disabled:opacity-50 disabled:cursor-not-allowed border border-slate-800 hover:border-rose-500/50 rounded-2xl text-left font-bold text-base text-white transition active:scale-[0.99] flex items-center justify-between gap-2 group"
-                >
-                  <span className="min-w-0 break-words">{word}</span>
-                  <Sparkles className="w-4 h-4 flex-shrink-0 text-slate-600 group-hover:text-rose-400 transition" />
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Or custom word input */}
+        {/* Typed guess form */}
         <form onSubmit={handleCustomSubmit} className="space-y-3">
           <label htmlFor="imposter-guess-input" className="block text-xs font-semibold text-slate-400 uppercase tracking-wider px-1">
-            Or Type Your Guess
+            Type Your Guess
           </label>
-          <div className="flex flex-wrap gap-2">
-            <input
-              id="imposter-guess-input"
-              type="text"
-              dir="auto"
-              maxLength={100}
-              placeholder="Type word..."
-              value={customGuess}
-              disabled={isSubmitting || !isRoomReady}
-              onChange={(e) => setCustomGuess(e.target.value)}
-              className="flex-1 min-w-0 px-4 py-3 bg-slate-900 border border-slate-800 rounded-2xl text-white placeholder-slate-400 text-base focus:outline-none focus:border-rose-400 focus:ring-2 focus:ring-indigo-400 disabled:opacity-60"
-            />
-            <button
-              type="submit"
-              disabled={!customGuess.trim() || isSubmitting || !isRoomReady}
-              aria-label="Submit guess"
-              className="flex-shrink-0 px-5 py-3 rounded-2xl font-bold bg-rose-600 hover:bg-rose-700 disabled:bg-slate-800 disabled:text-slate-400 text-white transition flex items-center gap-1.5"
-            >
-              <Send className="w-4 h-4" />
-            </button>
-          </div>
+          <input
+            id="imposter-guess-input"
+            type="text"
+            dir="auto"
+            maxLength={100}
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            placeholder="Type the secret word..."
+            value={customGuess}
+            disabled={isSubmitting || !isRoomReady}
+            onChange={(e) => setCustomGuess(e.target.value)}
+            className="w-full px-4 py-3.5 bg-slate-900 border border-slate-800 rounded-2xl text-white placeholder-slate-400 text-base focus:outline-none focus:border-rose-400 focus:ring-2 focus:ring-indigo-400 disabled:opacity-60"
+          />
+          <button
+            type="submit"
+            disabled={!customGuess.trim() || isSubmitting || !isRoomReady}
+            aria-label="Submit guess"
+            className="w-full px-4 py-3.5 rounded-2xl font-bold text-base bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-700 hover:to-pink-700 disabled:from-slate-800 disabled:to-slate-800 disabled:text-slate-400 disabled:cursor-not-allowed text-white shadow-lg shadow-rose-500/25 flex flex-wrap items-center justify-center gap-2 text-center leading-tight transition active:scale-[0.99]"
+          >
+            <Send className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
+            <span className="min-w-0 break-words">{isSubmitting ? 'Submitting...' : 'Submit Guess'}</span>
+          </button>
         </form>
 
         {error && (
@@ -249,7 +219,7 @@ export default function ImposterGuess() {
         )}
       </div>
 
-      <div className="pb-4 text-center text-xs text-slate-400">
+      <div className="mt-5 pt-2 pb-4 text-center text-xs text-slate-400">
         Carefully recall the clues given during the round!
       </div>
       <ScrollFadeBar variant="fixed" />

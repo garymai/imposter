@@ -1218,8 +1218,7 @@ async function runE2ESimulation() {
       assert.strictEqual(latestState.get(dbImpClient).phase, 'imposter_guess');
       assert.strictEqual(latestState.get(dbImpClient).roleInfo.role, 'imposter');
       assert.strictEqual(latestState.get(dbImpClient).roleInfo.decoyWord, dbDecoyWord);
-      assert.ok(latestState.get(dbImpClient).guessOptions.includes(dbRealWord));
-      assert.ok(!latestState.get(dbImpClient).guessOptions.includes(dbDecoyWord));
+      assert.deepStrictEqual(latestState.get(dbImpClient).guessOptions, []);
       assert.strictEqual(latestState.get(dbInnClients[0]).roleInfo.role, 'innocent');
 
       assert.ok((await emitAck(dbImpClient, 'submit_imposter_guess', { guessedWord: dbRealWord })).success);

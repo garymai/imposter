@@ -101,12 +101,13 @@ export default function Results() {
             <div
               aria-hidden="true"
               data-testid="results-winner-avatars"
-              className="flex flex-wrap items-center justify-center gap-3 mb-4 pt-2"
+              className="flex flex-wrap items-center justify-center gap-3 mb-4 pt-4 pb-1"
             >
-              {winningGroup.map((winner) => (
+              {winningGroup.map((winner, idx) => (
                 <div
                   key={winner.id}
-                  className={`p-2 rounded-3xl ring-2 shadow-lg animate-float ${
+                  style={{ animationDelay: `${(idx % 6) * 0.18}s` }}
+                  className={`p-2 rounded-3xl ring-2 shadow-lg animate-winner-dance ${
                     innocentsWon
                       ? 'bg-emerald-500/10 ring-emerald-400/60 shadow-emerald-950/60'
                       : 'bg-rose-500/10 ring-rose-400/60 shadow-rose-950/60'
@@ -121,7 +122,7 @@ export default function Results() {
               ))}
             </div>
           ) : (
-            <div aria-hidden="true" className="w-20 h-20 mx-auto mb-3 rounded-3xl bg-slate-900/60 border border-slate-700/50 flex items-center justify-center text-4xl shadow-inner animate-float">
+            <div aria-hidden="true" className="w-20 h-20 mx-auto mb-3 mt-2 rounded-3xl bg-slate-900/60 border border-slate-700/50 flex items-center justify-center text-4xl shadow-inner animate-winner-dance">
               {innocentsWon ? '🎉' : '🕵️‍♂️'}
             </div>
           )}

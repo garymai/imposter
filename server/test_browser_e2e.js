@@ -1590,6 +1590,9 @@ async function main() {
       guessCdp = imposterCdp;
     }
 
+    const hasNoChoiceOptions = await guessCdp.eval(`!document.querySelector('#imposter-pick-word-label')`);
+    assert.strictEqual(hasNoChoiceOptions, true, 'ImposterGuess must be typed-only with no multiple-choice options');
+
     for (const [w, h, px] of [
       [375, 812, 24],
       [320, 568, 24],
@@ -1603,7 +1606,7 @@ async function main() {
     await setViewportAndZoom(guessCdp, 1280, 900, 16);
 
     // Submit wrong free-text guess to reach Results (triggers confetti!)
-    await setInputValue(guessCdp, 'input[placeholder="Type word..."]', 'DefinitelyWrongWordXYZ');
+    await setInputValue(guessCdp, '#imposter-guess-input', 'DefinitelyWrongWordXYZ');
     await guessCdp.eval(`document.querySelector('button[aria-label="Submit guess"]').click()`);
     await hostCdp.waitFor(
       `/Play Again \\(Same Room\\)/i.test(document.body.innerText)`,

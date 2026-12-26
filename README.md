@@ -20,7 +20,7 @@ Up to **24 players** join on their own smartphones via a 4-letter room code (Jac
 - **Secret Roles**: Innocents see the Secret Word (e.g., *Pizza*); Imposter(s) see only the category — plus an optional **Imposter Clue Hint** controlled by the host's 4-position slider (`Off` / `Vague` / `Balanced` [default] / `Close`, shown on the Imposter's `RoleCard` only).
 - **Clue Round**: Players take turns giving a 1-word or short clue aloud (kept in speaking order).
 - **Discussion & Voting**: Vote out who you believe is the Imposter (in multi-imposter rounds, every player selects `requiredVotes` distinct non-self suspects).
-- **Shared Last Stand**: If all imposters are caught, they share **1 final guess** with **5 multiple-choice options** (the secret word + 4 same-category distractors) or free-text entry to steal the win. The host can also skip the guess (`Skip Imposter Guess` / `skip_imposter_guess`) if the caught imposter(s) are AFK.
+- **Shared Last Stand**: If all imposters are caught, they share **1 final typed guess** (no multiple-choice options; forgiving matching ignores case, punctuation, leading articles, and spaces) to steal the win. The host can also skip the guess (`Skip Imposter Guess` / `skip_imposter_guess`) if the caught imposter(s) are AFK.
 
 ### 2. ❓ Question Imposter Mode
 - **Content Pool**: **120 curated question pairs** across **34 categories** (`server/questions.json`). Hosts can play **All Topics** or filter and **multi-select** any combination of categories (including **Custom Questions**). The **After Dark (18+)** category (19 pairs) is **excluded by default** when playing *All Topics* unless explicitly selected or opted in via `includeAdultQuestions`.
@@ -43,7 +43,7 @@ The host can enable **Double Blind Mode** (`doubleBlind`) on top of **either** C
 - **Classic Word + Double Blind**:
   - Instead of seeing `??? HIDDEN ???`, Imposter(s) receive a **decoy word** on a neutral card — nobody sees their role or teammate imposters during `role_reveal`, `clue_round`, or `voting`, and every player has **Peek Word**.
   - **Decoy Word Closeness** (`imposterHintLevel`): uses the unified 4-stop slider (**Random** / **Vague** / **Balanced** [default] / **Close**) backed by **90 multi-tier sets** across all 6 categories in `server/double_blind_words.json` (`close`, `balanced`, and `vague` decoys with per-room anti-repeat and 50/50 direction swap, or two random words from the same category at `Random`).
-  - **Last Stand Plot Twist**: When all Imposters are caught, their roles are revealed in `imposter_guess` along with their decoy word and 5 unique word options (excluding both the real and decoy words) to try to steal the win.
+  - **Last Stand Plot Twist**: When all Imposters are caught, their roles are revealed in `imposter_guess` along with their decoy word — they share **1 final typed guess** (no multiple-choice options) to try to steal the win.
   - **Results**: Reveals both the **Innocent Word** and **Imposter Decoy Word** side-by-side.
 - **Question Imposter + Double Blind**:
   - Roles and the **majority/normal question stay hidden** through `question_answering`, `question_reveal`, and `voting` (`Who Had the Odd Question?`, with a private **Peek Question** toggle).

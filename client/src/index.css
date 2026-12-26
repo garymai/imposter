@@ -50,8 +50,36 @@
   animation: float 3s ease-in-out infinite;
 }
 
+@keyframes winner-dance {
+  0%, 100% {
+    transform: translateY(0) rotate(0deg) scale(1, 1);
+  }
+  15% {
+    transform: translateY(2px) rotate(-6deg) scale(1.04, 0.96);
+  }
+  32% {
+    transform: translateY(-10px) rotate(-9deg) scale(0.97, 1.05);
+  }
+  50% {
+    transform: translateY(0) rotate(0deg) scale(1.03, 0.97);
+  }
+  68% {
+    transform: translateY(-10px) rotate(9deg) scale(0.97, 1.05);
+  }
+  85% {
+    transform: translateY(2px) rotate(6deg) scale(1.04, 0.96);
+  }
+}
+
+.animate-winner-dance {
+  animation: winner-dance 1.35s ease-in-out infinite;
+  transform-origin: center bottom;
+  will-change: transform;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-float,
+  .animate-winner-dance,
   .animate-pulse-glow,
   .animate-pulse,
   .animate-ping,

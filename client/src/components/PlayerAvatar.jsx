@@ -215,9 +215,9 @@ export function HatSvg({ hat }) {
     case 'sunglasses':
       return (
         <g>
-          <path d="M12 42 L20 42 M80 42 L88 42" stroke="#0f172a" strokeWidth="3.5" strokeLinecap="round" />
-          <rect x="17" y="37" width="28" height="17" rx="5" fill="#0f172a" stroke="#334155" strokeWidth="2.5" />
-          <rect x="55" y="37" width="28" height="17" rx="5" fill="#0f172a" stroke="#334155" strokeWidth="2.5" />
+          <path d="M12 42 L20 42 M80 42 L88 42" stroke="#475569" strokeWidth="3.5" strokeLinecap="round" />
+          <rect x="17" y="37" width="28" height="17" rx="5" fill="#0f172a" stroke="#64748b" strokeWidth="2.5" />
+          <rect x="55" y="37" width="28" height="17" rx="5" fill="#0f172a" stroke="#64748b" strokeWidth="2.5" />
           <path d="M45 43 C48 40, 52 40, 55 43" fill="none" stroke="#334155" strokeWidth="3.5" strokeLinecap="round" />
           <path d="M22 41 L30 50 M27 41 L33 48 M60 41 L68 50 M65 41 L71 48" stroke="#94a3b8" strokeWidth="2" opacity="0.65" strokeLinecap="round" />
         </g>

@@ -420,9 +420,9 @@ export default function AvatarCustomizerModal({
         </div>
 
         {/* Body */}
-        <div className="p-3 sm:p-5 space-y-4 overflow-y-visible [@media(min-width:640px)_and_(min-height:501px)]:overflow-y-auto [@media(min-width:640px)_and_(min-height:501px)]:flex-1 [@media(min-width:640px)_and_(min-height:501px)]:min-h-0">
+        <div className="p-2.5 sm:p-4 space-y-3 overflow-y-visible [@media(min-width:640px)_and_(min-height:501px)]:overflow-y-auto [@media(min-width:640px)_and_(min-height:501px)]:flex-1 [@media(min-width:640px)_and_(min-height:501px)]:min-h-0">
           {/* Drawing Stage */}
-          <div className="flex flex-col items-center gap-2">
+          <div className="flex flex-col items-center gap-1.5">
             <div
               ref={canvasRef}
               data-testid="avatar-draw-stage"
@@ -433,7 +433,7 @@ export default function AvatarCustomizerModal({
               onPointerUp={handlePointerEnd}
               onPointerCancel={handlePointerEnd}
               onLostPointerCapture={handlePointerEnd}
-              className="relative w-full max-w-[11rem] sm:max-w-[12rem] aspect-square mx-auto rounded-2xl bg-slate-800/80 border-2 border-indigo-400/50 touch-none select-none cursor-crosshair flex items-center justify-center p-2 shadow-inner"
+              className="relative mt-1 w-full max-w-[9.5rem] sm:max-w-[11rem] aspect-square mx-auto rounded-2xl bg-slate-800/80 border-2 border-indigo-400/50 touch-none select-none cursor-crosshair flex items-center justify-center p-2 shadow-inner"
             >
               <div ref={avatarBoxRef} data-testid="avatar-draw-inner" className="relative w-full h-full">
                 <PlayerAvatar
@@ -458,8 +458,8 @@ export default function AvatarCustomizerModal({
           </div>
 
           {/* Drawing Toolbar */}
-          <div className="bg-slate-950/70 border border-slate-800 rounded-2xl p-3 space-y-2.5">
-            <div className="flex flex-wrap items-center justify-center gap-1.5" role="group" aria-label="Brush colors">
+          <div className="bg-slate-950/70 border border-slate-800 rounded-2xl p-2.5 sm:p-3 space-y-2">
+            <div className="flex flex-wrap items-center justify-center gap-1 sm:gap-1.5" role="group" aria-label="Brush colors">
               {DRAW_COLORS.map((hex) => (
                 <button
                   key={hex}
@@ -468,7 +468,7 @@ export default function AvatarCustomizerModal({
                   aria-pressed={brushColor === hex}
                   onClick={() => setBrushColor(hex)}
                   style={{ backgroundColor: hex }}
-                  className={`w-7 h-7 rounded-full border-2 flex-shrink-0 transition ${
+                  className={`w-6 h-6 sm:w-7 sm:h-7 rounded-full border-2 flex-shrink-0 transition ${
                     brushColor === hex
                       ? 'border-white scale-110 ring-2 ring-indigo-400'
                       : 'border-slate-700 hover:scale-105'
@@ -536,13 +536,13 @@ export default function AvatarCustomizerModal({
 
           {/* Base Emoji Picker */}
           <div>
-            <span id="customizer-emoji-label" className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">
+            <span id="customizer-emoji-label" className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1">
               Base Emoji
             </span>
             <div
               role="group"
               aria-labelledby="customizer-emoji-label"
-              className="grid grid-cols-[repeat(auto-fill,minmax(2.5rem,1fr))] gap-1.5 p-2 bg-slate-950/60 rounded-2xl border border-slate-800"
+              className="grid grid-cols-[repeat(auto-fill,minmax(2.5rem,1fr))] gap-1 sm:gap-1.5 p-1.5 sm:p-2 bg-slate-950/60 rounded-2xl border border-slate-800"
             >
               {AVATARS.map((emoji) => (
                 <button
@@ -551,7 +551,7 @@ export default function AvatarCustomizerModal({
                   aria-label={`Select ${AVATAR_LABELS[emoji] || emoji} emoji`}
                   aria-pressed={draftAvatar === emoji}
                   onClick={() => setDraftAvatar(emoji)}
-                  className={`h-10 flex items-center justify-center text-2xl rounded-xl border transition ${
+                  className={`h-9 sm:h-10 flex items-center justify-center text-2xl rounded-xl border transition ${
                     draftAvatar === emoji
                       ? 'bg-rose-500/20 border-rose-500/60 scale-105'
                       : 'border-transparent hover:bg-slate-800/70'
@@ -565,13 +565,13 @@ export default function AvatarCustomizerModal({
 
           {/* Hat / Accessory Picker */}
           <div>
-            <span id="customizer-hat-label" className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">
+            <span id="customizer-hat-label" className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1">
               Hat / Accessory
             </span>
             <div
               role="group"
               aria-labelledby="customizer-hat-label"
-              className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,4.5rem),1fr))] gap-1.5 p-2 bg-slate-950/60 rounded-2xl border border-slate-800"
+              className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,4.5rem),1fr))] gap-1.5 p-1.5 sm:p-2 bg-slate-950/60 rounded-2xl border border-slate-800"
             >
               {AVATAR_HATS.map((item) => {
                 const selected = draftHat === item.id;
