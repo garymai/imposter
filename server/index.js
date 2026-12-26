@@ -129,7 +129,6 @@ function selectContentEncoding(acceptEncodingHeader) {
 
 function httpCompressionMiddleware(req, res, next) {
   if (
-    req.method === 'HEAD' ||
     req.method === 'OPTIONS' ||
     req.headers.range ||
     (req.path && req.path.startsWith('/socket.io'))
@@ -137,7 +136,10 @@ function httpCompressionMiddleware(req, res, next) {
     return next();
   }
 
-  const chosenEncoding = selectContentEncoding(req.headers['accept-encoding']);
+  // Keep HEAD uncompressed while still emitting Vary: Accept-Encoding on compressible responses
+  const chosenEncoding = req.method === 'HEAD'
+    ? null
+    : selectContentEncoding(req.headers['accept-encoding']);
   const origWrite = res.write.bind(res);
   const origEnd = res.end.bind(res);
   const origSetHeader = res.setHeader.bind(res);

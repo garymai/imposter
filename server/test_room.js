@@ -3227,15 +3227,19 @@ console.log('✅ Round 13 B1 coalesced broadcast cleanup on all room deletion pa
   const tmpStaticDir = fs.mkdtempSync(path.join(os.tmpdir(), 'r13_b2_static_'));
   const htmlBody = '<!doctype html><html><body>' + 'hello '.repeat(300) + '</body></html>';
   const jsBody = 'console.log("' + 'x'.repeat(2048) + '");\n';
+  const cssBody = 'body { color: #fff; }\n'.repeat(100);
   // Minimal valid 1x1 PNG bytes
   const pngBytes = Buffer.from(
     '89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000a49444154789c63000100000500010d0a2db40000000049454e44ae426082',
     'hex'
   );
+  const icoBytes = Buffer.alloc(128, 0x00);
   const binBytes = Buffer.alloc(2048, 0xab);
   fs.writeFileSync(path.join(tmpStaticDir, 'index.html'), htmlBody, 'utf8');
   fs.writeFileSync(path.join(tmpStaticDir, 'app.js'), jsBody, 'utf8');
+  fs.writeFileSync(path.join(tmpStaticDir, 'style.css'), cssBody, 'utf8');
   fs.writeFileSync(path.join(tmpStaticDir, 'pixel.png'), pngBytes);
+  fs.writeFileSync(path.join(tmpStaticDir, 'favicon.ico'), icoBytes);
   fs.writeFileSync(path.join(tmpStaticDir, 'blob.bin'), binBytes);
 
   const app = express();
@@ -3300,6 +3304,9 @@ console.log('✅ Round 13 B1 coalesced broadcast cleanup on all room deletion pa
   });
 
   app.use(express.static(tmpStaticDir));
+  app.get('/spa/*', (req, res) => {
+    res.sendFile(path.join(tmpStaticDir, 'index.html'), { cacheControl: false });
+  });
 
   const srv = http.createServer(app);
   await new Promise((resolve) => srv.listen(0, '127.0.0.1', resolve));
@@ -3345,14 +3352,47 @@ console.log('✅ Round 13 B1 coalesced broadcast cleanup on all room deletion pa
       assert.strictEqual(r304NoAe.status, 304);
       assert.ok(hasVaryToken(r304NoAe.headers.vary, 'Accept-Encoding'), `${staticPath}: 304 without Accept-Encoding must still set Vary: Accept-Encoding`);
 
-      const headRes = await reqBuf(staticPath, { 'Accept-Encoding': 'br' }, 'HEAD');
+      const headRes = await reqBuf(staticPath, { 'Accept-Encoding': 'br', Origin: 'http://localhost:3000' }, 'HEAD');
       assert.strictEqual(headRes.status, 200);
       assert.strictEqual(headRes.headers['content-encoding'], undefined);
       assert.strictEqual(headRes.body.length, 0);
+      assert.ok(hasVaryToken(headRes.headers.vary, 'Origin'), `${staticPath}: HEAD 200 must preserve Vary: Origin`);
+      assert.ok(hasVaryToken(headRes.headers.vary, 'Accept-Encoding'), `${staticPath}: HEAD 200 must include Vary: Accept-Encoding`);
 
       const rangeRes = await reqBuf(staticPath, { 'Accept-Encoding': 'br', Range: 'bytes=0-15' });
       assert.strictEqual(rangeRes.status, 206);
       assert.strictEqual(rangeRes.headers['content-encoding'], undefined);
+    }
+
+    // Round 14 Bug 2: HEAD 200 & 304 on compressible static, SPA fallback, and API JSON vs incompressible assets
+    for (const staticPath of ['/', '/app.js', '/style.css', '/spa/deep-link']) {
+      const getUncomp = await reqBuf(staticPath, { Origin: 'http://localhost:3000' });
+      assert.strictEqual(getUncomp.status, 200);
+
+      for (const aeHeaders of [
+        { 'Accept-Encoding': 'br', Origin: 'http://localhost:3000' },
+        { Origin: 'http://localhost:3000' },
+        { 'Accept-Encoding': 'br' }
+      ]) {
+        const h200 = await reqBuf(staticPath, aeHeaders, 'HEAD');
+        assert.strictEqual(h200.status, 200, `${staticPath}: HEAD 200`);
+        assert.strictEqual(h200.headers['content-encoding'], undefined, `${staticPath}: HEAD must not set Content-Encoding`);
+        assert.strictEqual(h200.body.length, 0, `${staticPath}: HEAD body must be 0 bytes`);
+        assert.strictEqual(h200.headers.etag, getUncomp.headers.etag, `${staticPath}: HEAD ETag must match uncompressed GET`);
+        assert.ok(hasVaryToken(h200.headers.vary, 'Accept-Encoding'), `${staticPath}: HEAD 200 must emit Vary: Accept-Encoding`);
+        if (aeHeaders.Origin) {
+          assert.ok(hasVaryToken(h200.headers.vary, 'Origin'), `${staticPath}: HEAD 200 must preserve Vary: Origin`);
+        }
+
+        const h304 = await reqBuf(staticPath, { ...aeHeaders, 'If-None-Match': getUncomp.headers.etag }, 'HEAD');
+        assert.strictEqual(h304.status, 304, `${staticPath}: HEAD 304`);
+        assert.strictEqual(h304.headers['content-encoding'], undefined, `${staticPath}: HEAD 304 must not set Content-Encoding`);
+        assert.strictEqual(h304.body.length, 0, `${staticPath}: HEAD 304 body must be 0 bytes`);
+        assert.ok(hasVaryToken(h304.headers.vary, 'Accept-Encoding'), `${staticPath}: HEAD 304 must emit Vary: Accept-Encoding`);
+        if (aeHeaders.Origin) {
+          assert.ok(hasVaryToken(h304.headers.vary, 'Origin'), `${staticPath}: HEAD 304 must preserve Vary: Origin`);
+        }
+      }
     }
 
     // B2: Compressible Express res.json() (>=1024B and <1024B)
@@ -3368,10 +3408,24 @@ console.log('✅ Round 13 B1 coalesced broadcast cleanup on all room deletion pa
       const r304 = await reqBuf(jsonPath, { 'Accept-Encoding': 'br', 'If-None-Match': r200.headers.etag });
       assert.strictEqual(r304.status, 304);
       assert.ok(hasVaryToken(r304.headers.vary, 'Accept-Encoding'), `${jsonPath}: 304 must preserve Vary: Accept-Encoding`);
+
+      const h200 = await reqBuf(jsonPath, { 'Accept-Encoding': 'br', Origin: 'http://localhost:3000' }, 'HEAD');
+      assert.strictEqual(h200.status, 200);
+      assert.strictEqual(h200.headers['content-encoding'], undefined, `${jsonPath}: HEAD 200 must not set Content-Encoding`);
+      assert.strictEqual(h200.body.length, 0, `${jsonPath}: HEAD 200 body must be 0 bytes`);
+      assert.ok(hasVaryToken(h200.headers.vary, 'Origin'), `${jsonPath}: HEAD 200 must preserve Vary: Origin`);
+      assert.ok(hasVaryToken(h200.headers.vary, 'Accept-Encoding'), `${jsonPath}: HEAD 200 must emit Vary: Accept-Encoding`);
+
+      const h304 = await reqBuf(jsonPath, { 'Accept-Encoding': 'br', Origin: 'http://localhost:3000', 'If-None-Match': h200.headers.etag }, 'HEAD');
+      assert.strictEqual(h304.status, 304);
+      assert.strictEqual(h304.headers['content-encoding'], undefined, `${jsonPath}: HEAD 304 must not set Content-Encoding`);
+      assert.strictEqual(h304.body.length, 0, `${jsonPath}: HEAD 304 body must be 0 bytes`);
+      assert.ok(hasVaryToken(h304.headers.vary, 'Origin'), `${jsonPath}: HEAD 304 must preserve Vary: Origin`);
+      assert.ok(hasVaryToken(h304.headers.vary, 'Accept-Encoding'), `${jsonPath}: HEAD 304 must emit Vary: Accept-Encoding`);
     }
 
-    // B2: Incompressible static binaries (.png, .bin) must NOT add Vary: Accept-Encoding on 200 or 304
-    for (const binPath of ['/pixel.png', '/blob.bin']) {
+    // B2: Incompressible static binaries (.png, .ico, .bin) must NOT add Vary: Accept-Encoding on GET or HEAD 200/304
+    for (const binPath of ['/pixel.png', '/favicon.ico', '/blob.bin']) {
       const r200 = await reqBuf(binPath, { 'Accept-Encoding': 'br' });
       assert.strictEqual(r200.status, 200);
       assert.strictEqual(r200.headers['content-encoding'], undefined);
@@ -3379,6 +3433,17 @@ console.log('✅ Round 13 B1 coalesced broadcast cleanup on all room deletion pa
       const r304 = await reqBuf(binPath, { 'Accept-Encoding': 'br', 'If-None-Match': r200.headers.etag });
       assert.strictEqual(r304.status, 304);
       assert.ok(!hasVaryToken(r304.headers.vary, 'Accept-Encoding'), `${binPath}: 304 binary must not vary on Accept-Encoding`);
+
+      const h200 = await reqBuf(binPath, { 'Accept-Encoding': 'br' }, 'HEAD');
+      assert.strictEqual(h200.status, 200);
+      assert.strictEqual(h200.headers['content-encoding'], undefined);
+      assert.strictEqual(h200.body.length, 0);
+      assert.ok(!hasVaryToken(h200.headers.vary, 'Accept-Encoding'), `${binPath}: HEAD 200 binary must not vary on Accept-Encoding`);
+      const h304 = await reqBuf(binPath, { 'Accept-Encoding': 'br', 'If-None-Match': r200.headers.etag }, 'HEAD');
+      assert.strictEqual(h304.status, 304);
+      assert.strictEqual(h304.headers['content-encoding'], undefined);
+      assert.strictEqual(h304.body.length, 0);
+      assert.ok(!hasVaryToken(h304.headers.vary, 'Accept-Encoding'), `${binPath}: HEAD 304 binary must not vary on Accept-Encoding`);
     }
 
     // B2: Edge cases (bare 304, overwritten Content-Type before 304, removed Content-Type on 200, no-transform)
@@ -3418,7 +3483,7 @@ console.log('✅ Round 13 B1 coalesced broadcast cleanup on all room deletion pa
     fs.rmSync(tmpStaticDir, { recursive: true, force: true });
   }
 }
-console.log('✅ Round 13 B2 (304 Vary: Accept-Encoding) & B3 (headersSent guard) verified');
+console.log('✅ Round 13 B2 (304 Vary: Accept-Encoding), B3 (headersSent guard) & Round 14 Bug 2 (HEAD Vary: Accept-Encoding) verified');
 
 // Round 14 Bug 1: createRoom accounts for vacated solo room before maxRooms cap and eviction
 {
