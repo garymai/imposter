@@ -1,0 +1,134 @@
+[
+  {
+    "id": "food",
+    "name": "Food & Drinks",
+    "icon": "🍕",
+    "pairs": [
+      { "word": "Calzone", "close": "Stromboli", "balanced": "Lasagna", "vague": "Nachos" },
+      { "word": "Croissant", "close": "Brioche", "balanced": "Pretzel", "vague": "Granola" },
+      { "word": "Cheesecake", "close": "Tiramisu", "balanced": "Brownie", "vague": "Pudding" },
+      { "word": "Espresso", "close": "Cappuccino", "balanced": "Matcha", "vague": "Lemonade" },
+      { "word": "Pho", "close": "Laksa", "balanced": "Dumplings", "vague": "Bruschetta" },
+      { "word": "Falafel", "close": "Shawarma", "balanced": "Hummus", "vague": "Scone" },
+      { "word": "Quesadilla", "close": "Enchilada", "balanced": "Tamale", "vague": "Risotto" },
+      { "word": "Gelato", "close": "Sorbet", "balanced": "Milkshake", "vague": "Bagel" },
+      { "word": "Kimchi", "close": "Sauerkraut", "balanced": "Pickles", "vague": "Biscuit" },
+      { "word": "Crepe", "close": "Blintz", "balanced": "Omelette", "vague": "Ceviche" },
+      { "word": "Churro", "close": "Beignet", "balanced": "Eclair", "vague": "Chowder" },
+      { "word": "Gnocchi", "close": "Ravioli", "balanced": "Fettuccine", "vague": "Smoothie" },
+      { "word": "Kombucha", "close": "Kefir", "balanced": "Seltzer", "vague": "Salsa" },
+      { "word": "Paella", "close": "Jambalaya", "balanced": "Biryani", "vague": "Macaron" },
+      { "word": "Cheddar", "close": "Gouda", "balanced": "Mozzarella", "vague": "Muffin" }
+    ]
+  },
+  {
+    "id": "animals",
+    "name": "Animals",
+    "icon": "🦁",
+    "pairs": [
+      { "word": "Alligator", "close": "Caiman", "balanced": "Iguana", "vague": "Hamster" },
+      { "word": "Puffin", "close": "Toucan", "balanced": "Pelican", "vague": "Badger" },
+      { "word": "Leopard", "close": "Jaguar", "balanced": "Lynx", "vague": "Bison" },
+      { "word": "Tortoise", "close": "Terrapin", "balanced": "Gecko", "vague": "Lemur" },
+      { "word": "Porcupine", "close": "Echidna", "balanced": "Raccoon", "vague": "Stingray" },
+      { "word": "Seal", "close": "Walrus", "balanced": "Manatee", "vague": "Ostrich" },
+      { "word": "Butterfly", "close": "Moth", "balanced": "Dragonfly", "vague": "Llama" },
+      { "word": "Chimpanzee", "close": "Bonobo", "balanced": "Baboon", "vague": "Peacock" },
+      { "word": "Meerkat", "close": "Mongoose", "balanced": "Ferret", "vague": "Narwhal" },
+      { "word": "Salamander", "close": "Newt", "balanced": "Toad", "vague": "Gazelle" },
+      { "word": "Hippo", "close": "Rhino", "balanced": "Warthog", "vague": "Albatross" },
+      { "word": "Jellyfish", "close": "Squid", "balanced": "Lobster", "vague": "Coyote" },
+      { "word": "Hawk", "close": "Falcon", "balanced": "Vulture", "vague": "Armadillo" },
+      { "word": "Donkey", "close": "Mule", "balanced": "Pony", "vague": "Starfish" },
+      { "word": "Beaver", "close": "Muskrat", "balanced": "Squirrel", "vague": "Tarantula" }
+    ]
+  },
+  {
+    "id": "places",
+    "name": "Places & Travel",
+    "icon": "✈️",
+    "pairs": [
+      { "word": "Botanical Garden", "close": "Arboretum", "balanced": "Greenhouse", "vague": "Bowling Alley" },
+      { "word": "Motel", "close": "Hostel", "balanced": "Cabin", "vague": "Stadium" },
+      { "word": "Bookstore", "close": "Newsstand", "balanced": "Comic Shop", "vague": "Bakery" },
+      { "word": "Clinic", "close": "Pharmacy", "balanced": "Urgent Care", "vague": "Marina" },
+      { "word": "Train Station", "close": "Bus Terminal", "balanced": "Ferry Dock", "vague": "Vineyard" },
+      { "word": "Cafe", "close": "Bistro", "balanced": "Diner", "vague": "Lighthouse" },
+      { "word": "Art Gallery", "close": "Sculpture Park", "balanced": "Opera House", "vague": "Laundromat" },
+      { "word": "Water Park", "close": "Splash Pad", "balanced": "Boardwalk", "vague": "Courthouse" },
+      { "word": "Palace", "close": "Chateau", "balanced": "Cathedral", "vague": "Garage" },
+      { "word": "University", "close": "College", "balanced": "Academy", "vague": "Desert" },
+      { "word": "Farmers Market", "close": "Flea Market", "balanced": "Food Hall", "vague": "Glacier" },
+      { "word": "Resort", "close": "Lodge", "balanced": "Spa", "vague": "Canyon" },
+      { "word": "Theater", "close": "Playhouse", "balanced": "Comedy Club", "vague": "Harbor" },
+      { "word": "Ski Slope", "close": "Sled Hill", "balanced": "Ice Rink", "vague": "Orchard" },
+      { "word": "Nightclub", "close": "Lounge", "balanced": "Karaoke Bar", "vague": "Meadow" }
+    ]
+  },
+  {
+    "id": "objects",
+    "name": "Everyday Objects",
+    "icon": "📦",
+    "pairs": [
+      { "word": "Suitcase", "close": "Carry-On", "balanced": "Duffel Bag", "vague": "Stapler" },
+      { "word": "Lantern", "close": "Oil Lamp", "balanced": "Camp Stove", "vague": "Padlock" },
+      { "word": "Ukulele", "close": "Banjo", "balanced": "Harmonica", "vague": "Blender" },
+      { "word": "Thermos", "close": "Canteen", "balanced": "Tumbler", "vague": "Wrench" },
+      { "word": "Raincoat", "close": "Poncho", "balanced": "Windbreaker", "vague": "Compass" },
+      { "word": "Scooter", "close": "Skateboard", "balanced": "Rollerblade", "vague": "Kettle" },
+      { "word": "Earbuds", "close": "Headset", "balanced": "Speaker", "vague": "Trowel" },
+      { "word": "Armchair", "close": "Recliner", "balanced": "Ottoman", "vague": "Whistle" },
+      { "word": "Tablet", "close": "E-Reader", "balanced": "Laptop", "vague": "Hammer" },
+      { "word": "Boots", "close": "Loafers", "balanced": "Sandals", "vague": "Teapot" },
+      { "word": "Purse", "close": "Clutch", "balanced": "Tote Bag", "vague": "Tripod" },
+      { "word": "Sleeping Bag", "close": "Hammock", "balanced": "Tent", "vague": "Toaster" },
+      { "word": "Telescope", "close": "Binoculars", "balanced": "Microscope", "vague": "Broom" },
+      { "word": "Notebook", "close": "Journal", "balanced": "Clipboard", "vague": "Skillet" },
+      { "word": "Cushion", "close": "Pillow", "balanced": "Blanket", "vague": "Shovel" }
+    ]
+  },
+  {
+    "id": "movies_pop",
+    "name": "Movies & Pop Culture",
+    "icon": "🎬",
+    "pairs": [
+      { "word": "Star Trek", "close": "Doctor Who", "balanced": "Dune", "vague": "Scooby-Doo" },
+      { "word": "Roblox", "close": "Fortnite", "balanced": "Terraria", "vague": "Seinfeld" },
+      { "word": "Sonic", "close": "Crash Bandicoot", "balanced": "Pac-Man", "vague": "Bridgerton" },
+      { "word": "Digimon", "close": "Yu-Gi-Oh", "balanced": "Beyblade", "vague": "Succession" },
+      { "word": "Justice League", "close": "X-Men", "balanced": "Watchmen", "vague": "SpongeBob" },
+      { "word": "Kung Fu Panda", "close": "How to Train Your Dragon", "balanced": "Zootopia", "vague": "Breaking Bad" },
+      { "word": "Tangled", "close": "Moana", "balanced": "Brave", "vague": "Tetris" },
+      { "word": "James Bond", "close": "Jason Bourne", "balanced": "John Wick", "vague": "Animal Crossing" },
+      { "word": "Percy Jackson", "close": "Narnia", "balanced": "The Hobbit", "vague": "Friends" },
+      { "word": "King Kong", "close": "Godzilla", "balanced": "Jaws", "vague": "The Office" },
+      { "word": "Avatar", "close": "Interstellar", "balanced": "Inception", "vague": "Garfield" },
+      { "word": "Wednesday", "close": "Sabrina", "balanced": "Buffy", "vague": "Winnie the Pooh" },
+      { "word": "The Matrix", "close": "Blade Runner", "balanced": "Terminator", "vague": "Minions" },
+      { "word": "Lord of the Rings", "close": "Game of Thrones", "balanced": "The Witcher", "vague": "Among Us" },
+      { "word": "The Jungle Book", "close": "Tarzan", "balanced": "Aladdin", "vague": "Zelda" }
+    ]
+  },
+  {
+    "id": "jobs",
+    "name": "Jobs & Occupations",
+    "icon": "💼",
+    "pairs": [
+      { "word": "Nurse", "close": "Paramedic", "balanced": "Pharmacist", "vague": "Sculptor" },
+      { "word": "Baker", "close": "Chocolatier", "balanced": "Barista", "vague": "Diplomat" },
+      { "word": "Professor", "close": "Lecturer", "balanced": "Tutor", "vague": "Welder" },
+      { "word": "Lawyer", "close": "Prosecutor", "balanced": "Paralegal", "vague": "Florist" },
+      { "word": "Electrician", "close": "Plumber", "balanced": "Carpenter", "vague": "Novelist" },
+      { "word": "Filmmaker", "close": "Director", "balanced": "Screenwriter", "vague": "Accountant" },
+      { "word": "Orthodontist", "close": "Hygienist", "balanced": "Optometrist", "vague": "Tailor" },
+      { "word": "Librarian", "close": "Archivist", "balanced": "Curator", "vague": "Bartender" },
+      { "word": "Journalist", "close": "Reporter", "balanced": "Editor", "vague": "Blacksmith" },
+      { "word": "Veterinarian", "close": "Zookeeper", "balanced": "Dog Groomer", "vague": "Cashier" },
+      { "word": "Stunt Double", "close": "Acrobat", "balanced": "Dancer", "vague": "Banker" },
+      { "word": "Marine Biologist", "close": "Oceanographer", "balanced": "Botanist", "vague": "Barber" },
+      { "word": "Referee", "close": "Umpire", "balanced": "Coach", "vague": "Jeweler" },
+      { "word": "DJ", "close": "Music Producer", "balanced": "Sound Mixer", "vague": "Locksmith" },
+      { "word": "Flight Attendant", "close": "Concierge", "balanced": "Tour Guide", "vague": "Beekeeper" }
+    ]
+  }
+]

@@ -7,6 +7,140 @@ const { getLocalIpAddress } = require('./networkUtils');
 const categoriesData = JSON.parse(
   fs.readFileSync(path.join(__dirname, 'words.json'), 'utf-8')
 );
+const wordHintsData = JSON.parse(
+  fs.readFileSync(path.join(__dirname, 'word_hints.json'), 'utf-8')
+);
+const IMPOSTER_HINT_KEYS = { 1: 'vague', 2: 'balanced', 3: 'close' };
+const ALLOWED_AVATAR_HATS = new Set([
+  'crown', 'tophat', 'cap', 'party', 'cowboy', 'wizard',
+  'grad', 'santa', 'halo', 'horns', 'sunglasses', 'bow', 'headphones'
+]);
+const MAX_AVATAR_DRAWING_BYTES = 16 * 1024;
+const MAX_AVATAR_DRAWING_CHARS = 22000;
+const MAX_AVATAR_IMAGE_DIM = 128;
+const AVATAR_DRAWING_DATA_URL_RE = /^data:image\/(webp|png);base64,([A-Za-z0-9+/]+=*)$/;
+
+function validateAvatarDrawingDataUrl(raw) {
+  if (typeof raw !== 'string' || raw.length === 0 || raw.length > MAX_AVATAR_DRAWING_CHARS) {
+    return null;
+  }
+  const match = raw.match(AVATAR_DRAWING_DATA_URL_RE);
+  if (!match) return null;
+  const format = match[1];
+  const b64 = match[2];
+  if (b64.length === 0 || b64.length % 4 !== 0) return null;
+
+  const buf = Buffer.from(b64, 'base64');
+  if (buf.length === 0 || buf.length > MAX_AVATAR_DRAWING_BYTES) return null;
+  if (buf.toString('base64') !== b64) return null;
+
+  let width = 0;
+  let height = 0;
+
+  if (format === 'png') {
+    if (
+      buf.length < 24 ||
+      buf[0] !== 0x89 ||
+      buf[1] !== 0x50 ||
+      buf[2] !== 0x4e ||
+      buf[3] !== 0x47 ||
+      buf[4] !== 0x0d ||
+      buf[5] !== 0x0a ||
+      buf[6] !== 0x1a ||
+      buf[7] !== 0x0a ||
+      buf.toString('ascii', 12, 16) !== 'IHDR'
+    ) {
+      return null;
+    }
+    width = buf.readUInt32BE(16);
+    height = buf.readUInt32BE(20);
+  } else {
+    if (
+      buf.length < 25 ||
+      buf.toString('ascii', 0, 4) !== 'RIFF' ||
+      buf.toString('ascii', 8, 12) !== 'WEBP'
+    ) {
+      return null;
+    }
+    const riffSize = buf.readUInt32LE(4);
+    if (riffSize < 12 || riffSize + 8 > buf.length || buf.length - (riffSize + 8) > 1) {
+      return null;
+    }
+    const chunk = buf.toString('ascii', 12, 16);
+    if (chunk === 'VP8 ') {
+      if (
+        buf.length < 30 ||
+        (buf[20] & 0x01) !== 0 ||
+        buf[23] !== 0x9d ||
+        buf[24] !== 0x01 ||
+        buf[25] !== 0x2a
+      ) {
+        return null;
+      }
+      width = buf.readUInt16LE(26) & 0x3fff;
+      height = buf.readUInt16LE(28) & 0x3fff;
+    } else if (chunk === 'VP8L') {
+      if (buf.length < 25 || buf[20] !== 0x2f) return null;
+      const bits = buf.readUInt32LE(21);
+      width = (bits & 0x3fff) + 1;
+      height = ((bits >>> 14) & 0x3fff) + 1;
+    } else if (chunk === 'VP8X') {
+      if (buf.length < 30 || buf.readUInt32LE(16) !== 10 || (buf[20] & 0x02) !== 0) {
+        return null;
+      }
+      width = (buf[24] | (buf[25] << 8) | (buf[26] << 16)) + 1;
+      height = (buf[27] | (buf[28] << 8) | (buf[29] << 16)) + 1;
+    } else {
+      return null;
+    }
+  }
+
+  if (
+    width < 1 ||
+    width > MAX_AVATAR_IMAGE_DIM ||
+    height < 1 ||
+    height > MAX_AVATAR_IMAGE_DIM
+  ) {
+    return null;
+  }
+
+  return raw;
+}
+
+function sanitizeAvatarCustom(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const hat =
+    typeof raw.hat === 'string' && ALLOWED_AVATAR_HATS.has(raw.hat) ? raw.hat : null;
+  const drawing = validateAvatarDrawingDataUrl(raw.drawing);
+
+  if (!hat && !drawing) return null;
+  return { hat, drawing };
+}
+
+const doubleBlindWordsData = JSON.parse(
+  fs.readFileSync(path.join(__dirname, 'double_blind_words.json'), 'utf-8')
+);
+const doubleBlindPairsByCategoryId = new Map(
+  doubleBlindWordsData.map(c => [c.id, c.pairs])
+);
+const doubleBlindWordPoolByCategoryId = new Map(
+  doubleBlindWordsData.map(c => {
+    const seen = new Set();
+    const unique = [];
+    for (const entry of c.pairs) {
+      for (const key of ['word', 'close', 'balanced', 'vague']) {
+        const w = entry && entry[key];
+        if (typeof w !== 'string') continue;
+        const trimmed = w.trim();
+        const lower = trimmed.toLowerCase();
+        if (!trimmed || seen.has(lower)) continue;
+        seen.add(lower);
+        unique.push(trimmed);
+      }
+    }
+    return [c.id, unique];
+  })
+);
 const questionsData = JSON.parse(
   fs.readFileSync(path.join(__dirname, 'questions.json'), 'utf-8')
 );
@@ -398,7 +532,7 @@ class RoomManager {
     this.lobbyGraceMs = 30000;
     this.clueDisconnectGraceMs = 15000;
     this.clueAdvanceGuardMs = 500;
-    this.roomCleanupMs = 5 * 60 * 1000;
+    this.roomCleanupMs = 30 * 60 * 1000;
     this.maxRooms = MAX_ROOMS;
     this.persistentCustomQuestions = loadCustomQuestions();
   }
@@ -722,6 +856,10 @@ class RoomManager {
     );
   }
 
+  sanitizeAvatarCustom(raw) {
+    return sanitizeAvatarCustom(raw);
+  }
+
   checkPhaseAutoAdvance(code) {
     const room = this.rooms.get(code);
     if (!room) return;
@@ -730,25 +868,25 @@ class RoomManager {
       return;
     }
 
-    const connectedPlayers = room.players.filter(p => p.isConnected && !p.hasLeft);
-    if (connectedPlayers.length === 0) return;
+    const activePlayers = room.players.filter(p => !p.hasLeft);
+    if (activePlayers.length === 0) return;
 
     if (room.phase === 'role_reveal') {
-      const allReady = connectedPlayers.every(p => room.readyPlayers.has(p.id));
+      const allReady = activePlayers.every(p => room.readyPlayers.has(p.id));
       if (allReady) {
         room.phase = 'clue_round';
         room.currentClueIndex = 0;
         this.advancePastDisconnectedSpeakers(room);
       }
     } else if (room.phase === 'question_answering') {
-      const allAnswered = connectedPlayers.every(p => !!room.answers[p.id]);
+      const allAnswered = activePlayers.every(p => !!room.answers[p.id]);
       if (allAnswered) {
         room.phase = 'question_reveal';
       }
     } else if (room.phase === 'clue_round') {
-      this.advancePastDisconnectedSpeakers(room, { immediate: false });
+      this.advancePastDisconnectedSpeakers(room);
     } else if (room.phase === 'voting') {
-      const allVoted = connectedPlayers.every(p => room.votes[p.id]);
+      const allVoted = activePlayers.every(p => room.votes[p.id]);
       if (allVoted) {
         this.tallyVotes(code);
       }
@@ -802,7 +940,7 @@ class RoomManager {
     this.deleteRoom(code);
   }
 
-  createRoom(hostSocketId, playerName, avatar = '🦊') {
+  createRoom(hostSocketId, playerName, avatar = '🦊', avatarCustom = null) {
     const existingOwnCode = this.socketToRoom.get(hostSocketId);
     const existingOwnRoom = existingOwnCode ? this.rooms.get(existingOwnCode) : null;
     const existingPlayerIdx = existingOwnRoom
@@ -812,20 +950,9 @@ class RoomManager {
     if (existingOwnRoom && existingPlayerIdx !== -1) {
       const remainingPlayers = existingOwnRoom.players.filter((_, idx) => idx !== existingPlayerIdx);
       if (existingOwnRoom.phase === 'lobby') {
-        if (remainingPlayers.length === 0) {
-          willFreeOwnRoom = true;
-        } else if (!remainingPlayers.some(p => p.isConnected)) {
-          const leavingTimerKey = `${existingOwnCode}:${existingOwnRoom.players[existingPlayerIdx].name.toLowerCase()}`;
-          const hasPendingGrace = remainingPlayers.some(p => {
-            const key = `${existingOwnCode}:${p.name.toLowerCase()}`;
-            return key !== leavingTimerKey && this.lobbyDisconnectTimers.has(key);
-          });
-          willFreeOwnRoom = !hasPendingGrace;
-        }
+        willFreeOwnRoom = remainingPlayers.length === 0;
       } else {
-        willFreeOwnRoom =
-          !remainingPlayers.some(p => p.isConnected && !p.hasLeft) &&
-          !remainingPlayers.some(p => !p.hasLeft && p.reconnectToken);
+        willFreeOwnRoom = !remainingPlayers.some(p => !p.hasLeft && p.reconnectToken);
       }
     }
 
@@ -855,6 +982,7 @@ class RoomManager {
       id: hostSocketId,
       name: cleanString(playerName, 30) || 'Host',
       avatar: cleanString(avatar, 10) || '🦊',
+      avatarCustom: sanitizeAvatarCustom(avatarCustom),
       isHost: true,
       isConnected: true,
       ready: false,
@@ -868,9 +996,14 @@ class RoomManager {
       players: [hostPlayer],
       settings: {
         gameMode: 'classic', // 'classic' | 'questions'
+        doubleBlind: false, // imposters don't know they are imposters
+        doubleBlindWordPairing: 'curated', // legacy alias synced with imposterHintLevel (0='random', 1..3='curated')
+        imposterHintLevel: 2, // Classic: 0=Off, 1=Vague, 2=Balanced, 3=Close; Double Blind: 0=Random, 1=Vague, 2=Balanced, 3=Close
         imposterCount: 1, // 1 to 4
-        categoryId: 'all', // 'all' or category id
-        questionCategoryId: 'all', // 'all' or category name
+        categoryId: 'all', // 'all', single category id, or 'multi'
+        categoryIds: [], // [] = all word categories
+        questionCategoryId: 'all', // 'all', single category name, or 'multi'
+        questionCategoryIds: [], // [] = all question categories
         includeAdultQuestions: false, // whether 'After Dark (18+)' is included in 'all'
         discussionTime: 90, // seconds
         allowImposterTeammateReveal: true // whether multiple imposters know each other
@@ -878,6 +1011,7 @@ class RoomManager {
       phase: 'lobby', // 'lobby' | 'role_reveal' | 'clue_round' | 'question_answering' | 'question_reveal' | 'voting' | 'imposter_guess' | 'results'
       currentCategory: null,
       currentWord: null,
+      imposterWord: null,
       currentQuestionPair: null,
       answers: {}, // playerId -> string
       customQuestions: (this.persistentCustomQuestions || [])
@@ -893,6 +1027,7 @@ class RoomManager {
       voteResults: null, // { accusedIds, voteCounts, tied }
       idAliases: {}, // oldSocketId -> currentId
       usedWords: new Set(),
+      usedDoubleBlindPairs: new Set(),
       usedQuestions: new Set(),
       guessOptions: [],
       winner: null,
@@ -904,7 +1039,7 @@ class RoomManager {
     return room;
   }
 
-  joinRoom(roomCode, socketId, playerName, avatar = '🐱', reconnectToken = null) {
+  joinRoom(roomCode, socketId, playerName, avatar = '🐱', reconnectToken = null, avatarCustom = undefined) {
     const code = cleanString(roomCode, 10).toUpperCase();
     const cleanName = cleanString(playerName, 30);
     const cleanAvatar = cleanString(avatar, 10) || '🐱';
@@ -927,18 +1062,13 @@ class RoomManager {
         }
         this.clearLobbyDisconnectTimer(`${code}:${sameSocketPlayer.name.toLowerCase()}`);
         this.cancelRoomCleanup(code);
-        if (
-          room.previousHostId === socketId ||
-          !room.players.some(p => p.id === room.hostId && p.isConnected)
-        ) {
+        if (!room.players.some(p => p.id === room.hostId && !p.hasLeft)) {
           room.players.forEach(p => {
             p.isHost = false;
           });
           sameSocketPlayer.isHost = true;
           room.hostId = socketId;
-          if (room.previousHostId === socketId) {
-            room.previousHostId = null;
-          }
+          room.previousHostId = null;
         }
         this.socketToRoom.set(socketId, code);
         if (room.phase !== 'lobby') {
@@ -1025,19 +1155,14 @@ class RoomManager {
         }
       }
 
-      // Recover host if original host returns or no connected player is currently host
-      if (
-        room.previousHostId === socketId ||
-        !room.players.some(p => p.id === room.hostId && p.isConnected)
-      ) {
+      // Recover host only if no active (non-left) player is currently host
+      if (!room.players.some(p => p.id === room.hostId && !p.hasLeft)) {
         room.players.forEach(p => {
           p.isHost = false;
         });
         existingPlayer.isHost = true;
         room.hostId = socketId;
-        if (room.previousHostId === socketId) {
-          room.previousHostId = null;
-        }
+        room.previousHostId = null;
       }
 
       this.socketToRoom.set(socketId, code);
@@ -1081,9 +1206,8 @@ class RoomManager {
 
     this.cancelRoomCleanup(code);
 
-    const hasConnectedHost = room.players.some(p => p.id === room.hostId && p.isConnected);
-    if (!hasConnectedHost) {
-      // Do not allow a 0-connected lobby ghost to later reclaim host from a fresh joiner
+    const hasActiveHost = room.players.some(p => p.id === room.hostId && !p.hasLeft);
+    if (!hasActiveHost) {
       room.previousHostId = null;
       room.players.forEach(p => {
         p.isHost = false;
@@ -1094,14 +1218,15 @@ class RoomManager {
       id: socketId,
       name: finalName,
       avatar: cleanAvatar,
-      isHost: !hasConnectedHost,
+      avatarCustom: sanitizeAvatarCustom(avatarCustom),
+      isHost: !hasActiveHost,
       isConnected: true,
       ready: false,
       reconnectToken: this.generateReconnectToken()
     };
 
     room.players.push(newPlayer);
-    if (!hasConnectedHost) {
+    if (!hasActiveHost) {
       room.hostId = socketId;
     }
     this.socketToRoom.set(socketId, code);
@@ -1136,7 +1261,6 @@ class RoomManager {
         this.clearLobbyDisconnectTimer(timerKey);
         room.players.splice(playerIndex, 1);
 
-        const connectedPlayers = room.players.filter(p => p.isConnected);
         if (room.players.length === 0) {
           this.cancelRoomCleanup(code);
           this.clearRoomLobbyTimers(code);
@@ -1144,51 +1268,28 @@ class RoomManager {
           return { roomCode: code, deleted: true };
         }
 
-        if (connectedPlayers.length === 0) {
-          const hasPendingGrace = room.players.some(p =>
-            this.lobbyDisconnectTimers.has(`${code}:${p.name.toLowerCase()}`)
-          );
-          if (!hasPendingGrace) {
-            this.cancelRoomCleanup(code);
-            this.clearRoomLobbyTimers(code);
-            this.deleteRoom(code);
-            return { roomCode: code, deleted: true };
-          }
-          return { roomCode: code, room, deleted: false };
-        }
-
-        if (!connectedPlayers.some(p => p.id === room.hostId)) {
-          // Explicit host departure clears previousHostId (including intermediate B leaving after A->B)
+        if (!room.players.some(p => p.id === room.hostId)) {
           room.previousHostId = null;
+          const nextHost = room.players.find(p => p.isConnected) || room.players[0];
           room.players.forEach(p => {
             p.isHost = false;
           });
-          connectedPlayers[0].isHost = true;
-          room.hostId = connectedPlayers[0].id;
+          nextHost.isHost = true;
+          room.hostId = nextHost.id;
+        }
+
+        if (!room.players.some(p => p.isConnected)) {
+          this.scheduleRoomCleanup(code, this.roomCleanupMs);
         }
       } else {
-        // Transient disconnect in lobby: keep slot briefly so mobile app-switchers can return
+        // Transient disconnect in lobby (e.g. phone lock / app switch): keep player active and preserve Host
         player.isConnected = false;
-        const connectedPlayers = room.players.filter(p => p.isConnected);
-
-        if (connectedPlayers.length > 0 && !connectedPlayers.some(p => p.id === room.hostId)) {
-          if (!room.previousHostId) {
-            room.previousHostId = room.hostId;
-          } else {
-            // Clear previousHostId on multi-hop lobby host transfer (A->B->C)
-            room.previousHostId = null;
-          }
-          room.players.forEach(p => {
-            p.isHost = false;
-          });
-          connectedPlayers[0].isHost = true;
-          room.hostId = connectedPlayers[0].id;
+        if (!room.players.some(p => p.isConnected)) {
+          this.scheduleRoomCleanup(code, this.roomCleanupMs);
         }
-
-        this.scheduleLobbyDisconnectTimer(room, player);
       }
     } else {
-      // In-game: mark as disconnected (and detach socketId + mark hasLeft on explicit leave)
+      // In-game: mark connection lost; only detach/skip/transfer host on explicit leave
       player.isConnected = false;
 
       if (explicit) {
@@ -1203,41 +1304,69 @@ class RoomManager {
           this.clearVotesTargeting(room, socketId);
         }
         this.migratePlayerId(room, socketId, detachedId);
-      }
 
-      const connectedPlayers = room.players.filter(p => p.isConnected && !p.hasLeft);
-
-      if (connectedPlayers.length > 0 && !connectedPlayers.some(p => p.id === room.hostId)) {
-        if (!explicit && !room.previousHostId) {
-          room.previousHostId = room.hostId;
-        } else {
-          // Clear previousHostId on explicit leave or multi-hop host transfer (A->B->C)
+        const activePlayers = room.players.filter(p => !p.hasLeft);
+        if (activePlayers.length > 0 && !activePlayers.some(p => p.id === room.hostId)) {
           room.previousHostId = null;
+          const nextHost = activePlayers.find(p => p.isConnected) || activePlayers[0];
+          room.players.forEach(p => {
+            p.isHost = false;
+          });
+          nextHost.isHost = true;
+          room.hostId = nextHost.id;
         }
-        room.players.forEach(p => {
-          p.isHost = false;
-        });
-        connectedPlayers[0].isHost = true;
-        room.hostId = connectedPlayers[0].id;
-      }
 
-      if (connectedPlayers.length > 0) {
-        this.checkPhaseAutoAdvance(code);
-      } else if (
-        explicit &&
-        !room.players.some(p => !p.hasLeft && p.reconnectToken)
-      ) {
-        this.cancelRoomCleanup(code);
-        this.clearRoomLobbyTimers(code);
-        this.deleteRoom(code);
-        return { roomCode: code, deleted: true };
+        if (!room.players.some(p => !p.hasLeft && p.reconnectToken)) {
+          this.cancelRoomCleanup(code);
+          this.clearRoomLobbyTimers(code);
+          this.deleteRoom(code);
+          return { roomCode: code, deleted: true };
+        }
+
+        if (activePlayers.some(p => p.isConnected)) {
+          this.checkPhaseAutoAdvance(code);
+        } else {
+          this.clearClueDisconnectTimer(code);
+          this.scheduleRoomCleanup(code, this.roomCleanupMs);
+        }
       } else {
-        this.clearClueDisconnectTimer(code);
-        this.scheduleRoomCleanup(code, this.roomCleanupMs);
+        // Transient disconnect mid-game: keep player active, preserve host, do NOT auto-skip or auto-advance
+        const connectedPlayers = room.players.filter(p => p.isConnected && !p.hasLeft);
+        if (connectedPlayers.length === 0) {
+          this.clearClueDisconnectTimer(code);
+          this.scheduleRoomCleanup(code, this.roomCleanupMs);
+        }
       }
     }
 
     return { roomCode: code, room, deleted: false };
+  }
+
+  updatePlayerAvatar(roomCode, socketId, avatar, avatarCustom) {
+    const room = this.rooms.get(roomCode);
+    if (!room) return { error: 'Room not found' };
+    if (room.phase !== 'lobby') {
+      return { error: 'Avatars can only be changed in the lobby' };
+    }
+    const player = room.players.find(p => p.id === socketId && p.isConnected && !p.hasLeft);
+    if (!player) {
+      return { error: 'You are not an active player in this room' };
+    }
+    const prevAvatar = player.avatar;
+    const prevCustomJson = JSON.stringify(player.avatarCustom || null);
+    if (avatar !== undefined) {
+      const cleanAvatar = cleanString(avatar, 10);
+      if (cleanAvatar) {
+        player.avatar = cleanAvatar;
+      }
+    }
+    if (avatarCustom !== undefined) {
+      player.avatarCustom = sanitizeAvatarCustom(avatarCustom);
+    }
+    const changed =
+      player.avatar !== prevAvatar ||
+      JSON.stringify(player.avatarCustom || null) !== prevCustomJson;
+    return { room, player, changed };
   }
 
   updateSettings(roomCode, requesterId, newSettings) {
@@ -1271,7 +1400,27 @@ class RoomManager {
       next.imposterCount = newSettings.imposterCount;
     }
 
-    if (newSettings.categoryId !== undefined) {
+    if (newSettings.categoryIds !== undefined) {
+      if (!Array.isArray(newSettings.categoryIds)) {
+        return { error: 'Invalid word category.' };
+      }
+      const validWordIds = new Set(categoriesData.map(c => c.id));
+      const selectedSet = new Set();
+      for (const rawId of newSettings.categoryIds) {
+        if (typeof rawId !== 'string' || !validWordIds.has(rawId)) {
+          return { error: 'Invalid word category.' };
+        }
+        selectedSet.add(rawId);
+      }
+      const deduped = categoriesData.map(c => c.id).filter(id => selectedSet.has(id));
+      if (deduped.length === 0 || deduped.length === categoriesData.length) {
+        next.categoryIds = [];
+        next.categoryId = 'all';
+      } else {
+        next.categoryIds = deduped;
+        next.categoryId = deduped.length === 1 ? deduped[0] : 'multi';
+      }
+    } else if (newSettings.categoryId !== undefined) {
       if (
         typeof newSettings.categoryId !== 'string' ||
         (newSettings.categoryId !== 'all' &&
@@ -1280,9 +1429,33 @@ class RoomManager {
         return { error: 'Invalid word category.' };
       }
       next.categoryId = newSettings.categoryId;
+      next.categoryIds = newSettings.categoryId === 'all' ? [] : [newSettings.categoryId];
     }
 
-    if (newSettings.questionCategoryId !== undefined) {
+    if (newSettings.questionCategoryIds !== undefined) {
+      if (!Array.isArray(newSettings.questionCategoryIds)) {
+        return { error: 'Invalid question category.' };
+      }
+      const hasCustom = (room.customQuestions || []).length > 0;
+      const selectedSet = new Set();
+      for (const rawName of newSettings.questionCategoryIds) {
+        const isValidCustom = rawName === 'Custom Questions' && hasCustom;
+        if (
+          typeof rawName !== 'string' ||
+          (!isValidCustom && !questionCategories.includes(rawName))
+        ) {
+          return { error: 'Invalid question category.' };
+        }
+        selectedSet.add(rawName);
+      }
+      const canonicalOrder = hasCustom
+        ? ['Custom Questions', ...questionCategories]
+        : questionCategories;
+      const deduped = canonicalOrder.filter(name => selectedSet.has(name));
+      next.questionCategoryIds = deduped;
+      next.questionCategoryId =
+        deduped.length === 0 ? 'all' : deduped.length === 1 ? deduped[0] : 'multi';
+    } else if (newSettings.questionCategoryId !== undefined) {
       const validCustom =
         newSettings.questionCategoryId === 'Custom Questions' &&
         (room.customQuestions || []).length > 0;
@@ -1295,6 +1468,8 @@ class RoomManager {
         return { error: 'Invalid question category.' };
       }
       next.questionCategoryId = newSettings.questionCategoryId;
+      next.questionCategoryIds =
+        newSettings.questionCategoryId === 'all' ? [] : [newSettings.questionCategoryId];
     }
 
     if (newSettings.discussionTime !== undefined) {
@@ -1321,6 +1496,38 @@ class RoomManager {
         return { error: 'includeAdultQuestions must be a boolean.' };
       }
       next.includeAdultQuestions = newSettings.includeAdultQuestions;
+    }
+
+    if (newSettings.doubleBlind !== undefined) {
+      if (typeof newSettings.doubleBlind !== 'boolean') {
+        return { error: 'doubleBlind must be a boolean.' };
+      }
+      next.doubleBlind = newSettings.doubleBlind;
+    }
+
+    if (newSettings.doubleBlindWordPairing !== undefined) {
+      if (
+        newSettings.doubleBlindWordPairing !== 'curated' &&
+        newSettings.doubleBlindWordPairing !== 'random'
+      ) {
+        return { error: 'Invalid double blind word pairing. Must be "curated" or "random".' };
+      }
+      next.doubleBlindWordPairing = newSettings.doubleBlindWordPairing;
+      if (newSettings.imposterHintLevel === undefined) {
+        next.imposterHintLevel = newSettings.doubleBlindWordPairing === 'random' ? 0 : 3;
+      }
+    }
+
+    if (newSettings.imposterHintLevel !== undefined) {
+      if (
+        !Number.isInteger(newSettings.imposterHintLevel) ||
+        newSettings.imposterHintLevel < 0 ||
+        newSettings.imposterHintLevel > 3
+      ) {
+        return { error: 'Invalid imposter hint level. Must be between 0 and 3.' };
+      }
+      next.imposterHintLevel = newSettings.imposterHintLevel;
+      next.doubleBlindWordPairing = newSettings.imposterHintLevel === 0 ? 'random' : 'curated';
     }
 
     Object.assign(room.settings, next);
@@ -1478,11 +1685,18 @@ class RoomManager {
       room.usedQuestions.delete(cleanId);
     }
 
-    if (
-      room.customQuestions.length === 0 &&
-      room.settings.questionCategoryId === 'Custom Questions'
-    ) {
-      room.settings.questionCategoryId = 'all';
+    if (room.customQuestions.length === 0) {
+      if (Array.isArray(room.settings.questionCategoryIds)) {
+        const remaining = room.settings.questionCategoryIds.filter(
+          name => name !== 'Custom Questions'
+        );
+        room.settings.questionCategoryIds = remaining;
+        room.settings.questionCategoryId =
+          remaining.length === 0 ? 'all' : remaining.length === 1 ? remaining[0] : 'multi';
+      } else if (room.settings.questionCategoryId === 'Custom Questions') {
+        room.settings.questionCategoryIds = [];
+        room.settings.questionCategoryId = 'all';
+      }
     }
 
     // Only delete from global persistence when removed by its owner/origin room (not unrelated hosts removing inherited items)
@@ -1516,7 +1730,15 @@ class RoomManager {
       });
     }
     room.customQuestions = [];
-    if (room.settings.questionCategoryId === 'Custom Questions') {
+    if (Array.isArray(room.settings.questionCategoryIds)) {
+      const remaining = room.settings.questionCategoryIds.filter(
+        name => name !== 'Custom Questions'
+      );
+      room.settings.questionCategoryIds = remaining;
+      room.settings.questionCategoryId =
+        remaining.length === 0 ? 'all' : remaining.length === 1 ? remaining[0] : 'multi';
+    } else if (room.settings.questionCategoryId === 'Custom Questions') {
+      room.settings.questionCategoryIds = [];
       room.settings.questionCategoryId = 'all';
     }
     return { room };
@@ -1531,9 +1753,9 @@ class RoomManager {
     if (room.phase !== 'lobby') return { error: 'Game is already in progress' };
 
     const minPlayers = MIN_PLAYERS_BY_IMPOSTERS[room.settings.imposterCount] || 3;
-    const connectedPlayers = room.players.filter(p => p.isConnected);
+    const activePlayers = room.players.filter(p => !p.hasLeft);
 
-    if (connectedPlayers.length < minPlayers) {
+    if (activePlayers.length < minPlayers) {
       return {
         error: `Need at least ${minPlayers} players to start with ${room.settings.imposterCount} imposter(s)!`
       };
@@ -1547,26 +1769,35 @@ class RoomManager {
         : questionsData.filter(q => q.category !== 'After Dark (18+)');
       qPool = curatedPool;
 
-      if (room.settings.questionCategoryId === 'Custom Questions') {
-        if (customQuestions.length === 0) {
-          return { error: 'No custom questions submitted yet! Submit one first or choose another topic.' };
-        }
-        qPool = customQuestions;
-      } else if (room.settings.questionCategoryId && room.settings.questionCategoryId !== 'all') {
-        const selected = questionsData.filter(q => q.category === room.settings.questionCategoryId);
-        if (selected.length > 0) qPool = selected;
-      } else {
+      const selectedQuestionCats = Array.isArray(room.settings.questionCategoryIds)
+        ? room.settings.questionCategoryIds
+        : room.settings.questionCategoryId &&
+          room.settings.questionCategoryId !== 'all' &&
+          room.settings.questionCategoryId !== 'multi'
+        ? [room.settings.questionCategoryId]
+        : [];
+
+      if (selectedQuestionCats.length === 0) {
         // 'all' topics: include custom questions + curated (excluding 18+ unless enabled)
         qPool = [...customQuestions, ...curatedPool];
+      } else {
+        const selectedSet = new Set(selectedQuestionCats);
+        const includeCustom = selectedSet.has('Custom Questions');
+        if (includeCustom && selectedSet.size === 1 && customQuestions.length === 0) {
+          return { error: 'No custom questions submitted yet! Submit one first or choose another topic.' };
+        }
+        const matchedCurated = questionsData.filter(q => selectedSet.has(q.category));
+        const combined = includeCustom ? [...customQuestions, ...matchedCurated] : matchedCurated;
+        qPool = combined.length > 0 ? combined : [...customQuestions, ...curatedPool];
       }
     }
 
-    // Prune any disconnected ghost players before dealing roles
-    room.players = connectedPlayers;
+    // Keep all non-left lobby players (including lock-screened players)
+    room.players = activePlayers;
     room.previousHostId = null;
     this.clearRoomLobbyTimers(roomCode);
 
-    const playerIds = connectedPlayers.map(p => p.id);
+    const playerIds = activePlayers.map(p => p.id);
 
     if (room.settings.gameMode === 'questions') {
       if (!room.usedQuestions) room.usedQuestions = new Set();
@@ -1582,9 +1813,9 @@ class RoomManager {
       // Author Cannot Be Imposter Rule:
       // If a custom question is chosen, the player who wrote it is guaranteed to be Innocent!
       // Matched strictly by authorId/authorTokenHash (never blind global authorName collision).
-      let eligibleImposters = connectedPlayers;
+      let eligibleImposters = activePlayers;
       if (chosenPair.isCustom) {
-        const nonAuthors = connectedPlayers.filter(p => !isQuestionAuthor(chosenPair, p, p.id));
+        const nonAuthors = activePlayers.filter(p => !isQuestionAuthor(chosenPair, p, p.id));
         if (nonAuthors.length >= room.settings.imposterCount) {
           eligibleImposters = nonAuthors;
         }
@@ -1598,6 +1829,7 @@ class RoomManager {
       room.currentCategory = { id: chosenPair.category, name: chosenPair.category, icon: chosenPair.icon };
       room.currentQuestionPair = chosenPair;
       room.currentWord = null;
+      room.imposterWord = null;
       room.answers = {};
       room.imposterIds = imposterIds;
       room.clueOrder = [];
@@ -1619,38 +1851,117 @@ class RoomManager {
     const shuffledIds = shuffleArray(playerIds);
     const imposterIds = shuffledIds.slice(0, room.settings.imposterCount);
 
-    // Select category & word uniformly across the pool with per-room anti-repeat history (Classic mode)
+    // Select category & word(s) uniformly across the pool with per-room anti-repeat history (Classic mode)
+    const selectedWordCats = Array.isArray(room.settings.categoryIds)
+      ? room.settings.categoryIds
+      : room.settings.categoryId &&
+        room.settings.categoryId !== 'all' &&
+        room.settings.categoryId !== 'multi'
+      ? [room.settings.categoryId]
+      : [];
     let categoryPool = categoriesData;
-    if (room.settings.categoryId && room.settings.categoryId !== 'all') {
-      const selected = categoriesData.find(c => c.id === room.settings.categoryId);
-      if (selected) categoryPool = [selected];
+    if (selectedWordCats.length > 0) {
+      const selectedWordSet = new Set(selectedWordCats);
+      const matched = categoriesData.filter(c => selectedWordSet.has(c.id));
+      if (matched.length > 0) categoryPool = matched;
     }
 
-    const wordPool = categoryPool.flatMap(cat =>
-      cat.words.map(word => ({ category: cat, word, key: `${cat.id}:${word}` }))
-    );
-    if (!room.usedWords) room.usedWords = new Set();
-    let availableWords = wordPool.filter(entry => !room.usedWords.has(entry.key));
-    if (availableWords.length === 0) {
-      wordPool.forEach(entry => room.usedWords.delete(entry.key));
-      availableWords = wordPool;
+    const isDoubleBlind = Boolean(room.settings.doubleBlind);
+    let chosenCat = null;
+    let chosenWord = null;
+    let imposterWord = null;
+    let guessOptions = [];
+
+    if (isDoubleBlind) {
+      const hintLevel = Number.isInteger(room.settings.imposterHintLevel)
+        ? room.settings.imposterHintLevel
+        : 2;
+      if (hintLevel === 0) {
+        // Random: draw unused word from the category's Double Blind unique word pool
+        const wordPool = categoryPool.flatMap(cat => {
+          const dbWords = doubleBlindWordPoolByCategoryId.get(cat.id) || [];
+          return dbWords.map(word => ({ category: cat, word, key: `db:${cat.id}:${word.toLowerCase()}` }));
+        });
+        if (!room.usedWords) room.usedWords = new Set();
+        let availableWords = wordPool.filter(entry => !room.usedWords.has(entry.key));
+        if (availableWords.length === 0) {
+          wordPool.forEach(entry => room.usedWords.delete(entry.key));
+          availableWords = wordPool;
+        }
+        const chosenEntry = availableWords[Math.floor(Math.random() * availableWords.length)];
+        room.usedWords.add(chosenEntry.key);
+        chosenCat = chosenEntry.category;
+        chosenWord = chosenEntry.word;
+
+        const chosenLower = chosenWord.toLowerCase();
+        const decoyCandidates = (doubleBlindWordPoolByCategoryId.get(chosenCat.id) || []).filter(
+          w => w.toLowerCase() !== chosenLower
+        );
+        imposterWord =
+          decoyCandidates[Math.floor(Math.random() * decoyCandidates.length)] || chosenWord;
+      } else {
+        // Curated tiered decoy sets: 1 = Vague, 2 = Balanced (default), 3 = Close
+        const tierKey = IMPOSTER_HINT_KEYS[hintLevel] || 'balanced';
+        const pairPool = categoryPool.flatMap(cat => {
+          const pairs = doubleBlindPairsByCategoryId.get(cat.id) || [];
+          return pairs.map((pair, idx) => ({ category: cat, pair, key: `${cat.id}:${idx}` }));
+        });
+        if (!room.usedDoubleBlindPairs) room.usedDoubleBlindPairs = new Set();
+        let availablePairs = pairPool.filter(entry => !room.usedDoubleBlindPairs.has(entry.key));
+        if (availablePairs.length === 0) {
+          pairPool.forEach(entry => room.usedDoubleBlindPairs.delete(entry.key));
+          availablePairs = pairPool;
+        }
+        const chosenEntry = availablePairs[Math.floor(Math.random() * availablePairs.length)];
+        room.usedDoubleBlindPairs.add(chosenEntry.key);
+        chosenCat = chosenEntry.category;
+        const w1 = chosenEntry.pair.word;
+        const w2 = chosenEntry.pair[tierKey] || chosenEntry.pair.balanced;
+        [chosenWord, imposterWord] = Math.random() < 0.5 ? [w1, w2] : [w2, w1];
+      }
+
+      // Build 5 unique guess options combining Double Blind category pool + words.json, excluding both real & decoy words
+      const chosenLower = chosenWord.toLowerCase();
+      const imposterLower = imposterWord.toLowerCase();
+      const seenLower = new Set();
+      const distractorPool = [];
+      const dbCategoryWords = doubleBlindWordPoolByCategoryId.get(chosenCat.id) || [];
+      for (const candidate of [...dbCategoryWords, ...chosenCat.words]) {
+        const lower = candidate.toLowerCase();
+        if (lower === chosenLower || lower === imposterLower || seenLower.has(lower)) continue;
+        seenLower.add(lower);
+        distractorPool.push(candidate);
+      }
+      const distractors = shuffleArray(distractorPool).slice(0, 4);
+      guessOptions = shuffleArray([chosenWord, ...distractors]);
+    } else {
+      const wordPool = categoryPool.flatMap(cat =>
+        cat.words.map(word => ({ category: cat, word, key: `${cat.id}:${word}` }))
+      );
+      if (!room.usedWords) room.usedWords = new Set();
+      let availableWords = wordPool.filter(entry => !room.usedWords.has(entry.key));
+      if (availableWords.length === 0) {
+        wordPool.forEach(entry => room.usedWords.delete(entry.key));
+        availableWords = wordPool;
+      }
+      const chosenEntry = availableWords[Math.floor(Math.random() * availableWords.length)];
+      room.usedWords.add(chosenEntry.key);
+      chosenCat = chosenEntry.category;
+      chosenWord = chosenEntry.word;
+
+      // Generate Multiple Choice Guess Options for Imposters (Real word + 4 distractors from same category)
+      const otherWords = chosenCat.words.filter(w => w !== chosenWord);
+      const distractors = shuffleArray(otherWords).slice(0, 4);
+      guessOptions = shuffleArray([chosenWord, ...distractors]);
     }
-    const chosenEntry = availableWords[Math.floor(Math.random() * availableWords.length)];
-    room.usedWords.add(chosenEntry.key);
-    const chosenCat = chosenEntry.category;
-    const chosenWord = chosenEntry.word;
 
     // Randomize Clue Turn Order
     const clueOrder = shuffleArray(playerIds);
 
-    // Generate Multiple Choice Guess Options for Imposters (Real word + 4 distractors from same category)
-    const otherWords = chosenCat.words.filter(w => w !== chosenWord);
-    const distractors = shuffleArray(otherWords).slice(0, 4);
-    const guessOptions = shuffleArray([chosenWord, ...distractors]);
-
     room.phase = 'role_reveal';
     room.currentCategory = { id: chosenCat.id, name: chosenCat.name, icon: chosenCat.icon };
     room.currentWord = chosenWord;
+    room.imposterWord = imposterWord;
     room.currentQuestionPair = null;
     room.answers = {};
     room.imposterIds = imposterIds;
@@ -1669,23 +1980,18 @@ class RoomManager {
     return { room };
   }
 
-  advancePastDisconnectedSpeakers(room, { immediate = false } = {}) {
+  advancePastDisconnectedSpeakers(room) {
+    this.clearClueDisconnectTimer(room.code);
     while (room.phase === 'clue_round' && room.currentClueIndex < room.clueOrder.length) {
       const speakerId = room.clueOrder[room.currentClueIndex];
       const speaker = room.players.find(p => p.id === speakerId);
-      if (speaker && speaker.isConnected && !speaker.hasLeft) {
-        this.clearClueDisconnectTimer(room.code);
+      if (speaker && !speaker.hasLeft) {
         break;
-      }
-      if (speaker && !speaker.hasLeft && !immediate && this.clueDisconnectGraceMs > 0) {
-        this.scheduleClueDisconnectSkip(room, speakerId);
-        return;
       }
       room.currentClueIndex += 1;
     }
 
     if (room.phase === 'clue_round' && room.currentClueIndex >= room.clueOrder.length) {
-      this.clearClueDisconnectTimer(room.code);
       room.phase = 'voting';
       room.votes = {};
     }
@@ -1695,15 +2001,15 @@ class RoomManager {
     const room = this.rooms.get(roomCode);
     if (!room || room.phase !== 'role_reveal') return null;
 
-    const player = room.players.find(p => p.id === socketId && p.isConnected);
+    const player = room.players.find(p => p.id === socketId && p.isConnected && !p.hasLeft);
     if (!player) return null;
 
     room.readyPlayers.add(socketId);
-    const connectedPlayers = room.players.filter(p => p.isConnected);
+    const activePlayers = room.players.filter(p => !p.hasLeft);
     const allReady =
-      connectedPlayers.length > 0 && connectedPlayers.every(p => room.readyPlayers.has(p.id));
+      activePlayers.length > 0 && activePlayers.every(p => room.readyPlayers.has(p.id));
 
-    // Advance to clue round if everyone connected is ready
+    // Advance to clue round if everyone active is ready
     if (allReady) {
       room.phase = 'clue_round';
       room.currentClueIndex = 0;
@@ -1719,7 +2025,7 @@ class RoomManager {
       return { error: 'Not in question answering phase' };
     }
 
-    const player = room.players.find(p => p.id === socketId && p.isConnected);
+    const player = room.players.find(p => p.id === socketId && p.isConnected && !p.hasLeft);
     if (!player) {
       return { error: 'You are not an active player in this room' };
     }
@@ -1739,10 +2045,10 @@ class RoomManager {
 
     room.answers[socketId] = cleanAnswer;
 
-    // Advance to question reveal / discussion if everyone has answered
-    const connectedPlayers = room.players.filter(p => p.isConnected);
+    // Advance to question reveal / discussion if everyone active has answered
+    const activePlayers = room.players.filter(p => !p.hasLeft);
     const allAnswered =
-      connectedPlayers.length > 0 && connectedPlayers.every(p => !!room.answers[p.id]);
+      activePlayers.length > 0 && activePlayers.every(p => !!room.answers[p.id]);
 
     if (allAnswered) {
       room.phase = 'question_reveal';
@@ -1855,10 +2161,8 @@ class RoomManager {
 
     room.votes[voterId] = resolvedTargets;
 
-    // Check if all connected players have voted
-    const connectedPlayers = activePlayers.filter(p => p.isConnected);
-    const allVoted =
-      connectedPlayers.length > 0 && connectedPlayers.every(p => room.votes[p.id]);
+    // Check if all active (non-left) players have voted
+    const allVoted = activePlayers.length > 0 && activePlayers.every(p => room.votes[p.id]);
 
     if (allVoted) {
       this.tallyVotes(roomCode);
@@ -2059,23 +2363,12 @@ class RoomManager {
       return { error: 'Only the host can skip the imposter guess' };
     }
 
-    const connectedImposters = room.players.filter(
-      p => p.isConnected && !p.hasLeft && room.imposterIds.includes(p.id)
-    );
-
     room.phase = 'results';
     room.winner = 'innocents';
-    if (connectedImposters.length > 0) {
-      room.winReason =
-        room.imposterIds.length > 1
-          ? 'The Host skipped the Imposters’ guess!'
-          : 'The Host skipped the Imposter’s guess!';
-    } else {
-      room.winReason =
-        room.imposterIds.length > 1
-          ? 'The caught Imposters disconnected before guessing the secret word!'
-          : 'The caught Imposter disconnected before guessing the secret word!';
-    }
+    room.winReason =
+      room.imposterIds.length > 1
+        ? 'The Host skipped the Imposters’ guess!'
+        : 'The Host skipped the Imposter’s guess!';
     return { room };
   }
 
@@ -2176,6 +2469,7 @@ class RoomManager {
     room.phase = 'lobby';
     room.currentCategory = null;
     room.currentWord = null;
+    room.imposterWord = null;
     room.currentQuestionPair = null;
     room.answers = {};
     room.imposterIds = [];
@@ -2193,9 +2487,6 @@ class RoomManager {
 
     room.players.forEach(p => {
       p.ready = false;
-      if (!p.isConnected) {
-        this.scheduleLobbyDisconnectTimer(room, p);
-      }
     });
 
     return { room };
@@ -2209,6 +2500,7 @@ class RoomManager {
     const isImposter = room.imposterIds.includes(socketId);
     const isHost = room.hostId === socketId;
     const isQuestionsMode = room.settings.gameMode === 'questions';
+    const isDoubleBlind = Boolean(room.settings.doubleBlind);
 
     // In lobby or after game ends (results), full transparency is allowed
     const showAllSecrets = room.phase === 'results';
@@ -2221,6 +2513,16 @@ class RoomManager {
           roleInfo = {
             role: 'player',
             question: isImposter
+              ? room.currentQuestionPair?.imposterQuestion
+              : room.currentQuestionPair?.normalQuestion,
+            category: room.currentCategory,
+            myAnswer: room.answers[socketId] || ''
+          };
+        } else if (isDoubleBlind && !showAllSecrets) {
+          // Double Blind Question Mode: hide roles & majority question during discussion and voting
+          roleInfo = {
+            role: 'player',
+            myQuestion: isImposter
               ? room.currentQuestionPair?.imposterQuestion
               : room.currentQuestionPair?.normalQuestion,
             category: room.currentCategory,
@@ -2249,7 +2551,14 @@ class RoomManager {
         }
       } else {
         // Classic mode
-        if (isImposter) {
+        if (isDoubleBlind && !showAllSecrets && room.phase !== 'imposter_guess') {
+          // Double Blind Classic Mode: identical shape for Innocents & Imposters until imposter_guess/results
+          roleInfo = {
+            role: 'player',
+            word: isImposter ? room.imposterWord : room.currentWord,
+            category: room.currentCategory
+          };
+        } else if (isImposter) {
           const fellowImposters =
             room.settings.imposterCount > 1 && room.settings.allowImposterTeammateReveal
               ? room.players
@@ -2263,6 +2572,21 @@ class RoomManager {
             category: room.currentCategory,
             fellowImposters
           };
+          if (isDoubleBlind) {
+            roleInfo.decoyWord = room.imposterWord;
+          } else {
+            const hintLevel = Number.isInteger(room.settings.imposterHintLevel)
+              ? room.settings.imposterHintLevel
+              : 2;
+            if (hintLevel > 0) {
+              const hintKey = IMPOSTER_HINT_KEYS[hintLevel];
+              const hintEntry = wordHintsData[room.currentWord];
+              if (hintKey && hintEntry && hintEntry[hintKey]) {
+                roleInfo.hint = hintEntry[hintKey];
+                roleInfo.hintLevel = hintLevel;
+              }
+            }
+          }
         } else {
           roleInfo = {
             role: 'innocent',
@@ -2309,6 +2633,7 @@ class RoomManager {
         id: p.id,
         name: p.name,
         avatar: p.avatar,
+        avatarCustom: p.avatarCustom || null,
         isHost: p.isHost,
         isConnected: p.isConnected,
         hasLeft: Boolean(p.hasLeft),
@@ -2333,12 +2658,14 @@ class RoomManager {
         (room.phase === 'imposter_guess' && isImposter) || showAllSecrets
           ? room.guessOptions
           : [],
-      imposterDisconnected:
-        room.phase === 'imposter_guess' &&
-        !room.players.some(p => p.isConnected && room.imposterIds.includes(p.id)),
+      imposterDisconnected: false,
       voteResults: room.voteResults,
       secretWord: showAllSecrets ? room.currentWord : null,
-      revealedQuestion: showAnswers && room.currentQuestionPair ? room.currentQuestionPair.normalQuestion : null,
+      imposterWord: showAllSecrets ? (room.imposterWord || null) : null,
+      revealedQuestion:
+        isQuestionsMode && (showAllSecrets || (!isDoubleBlind && showAnswers)) && room.currentQuestionPair
+          ? room.currentQuestionPair.normalQuestion
+          : null,
       imposterQuestion: showAllSecrets && room.currentQuestionPair ? room.currentQuestionPair.imposterQuestion : null,
       questionAuthor: showAllSecrets ? questionAuthor : null,
       customQuestionsCount,
@@ -2348,6 +2675,7 @@ class RoomManager {
             playerId: p.id,
             name: p.name,
             avatar: p.avatar,
+            avatarCustom: p.avatarCustom || null,
             answer: room.answers[p.id] || '',
             isImposter: showAllSecrets ? room.imposterIds.includes(p.id) : undefined
           }))

@@ -1,3 +1,4 @@
+const net = require('net');
 const proxyaddr = require('proxy-addr');
 const roomManager = require('./roomManager');
 
@@ -87,13 +88,76 @@ function parseTrustProxySetting(val) {
   return String(val).trim();
 }
 
+function canonicalizeIpv6(rawIpv6) {
+  const pctIdx = rawIpv6.indexOf('%');
+  let addr = pctIdx !== -1 ? rawIpv6.slice(0, pctIdx) : rawIpv6;
+
+  // Convert trailing embedded IPv4 dotted-quad (e.g. ::ffff:203.0.113.55) into two 16-bit hex groups
+  const lastColon = addr.lastIndexOf(':');
+  const tail = lastColon !== -1 ? addr.slice(lastColon + 1) : '';
+  if (tail.includes('.')) {
+    const octets = tail.split('.').map(Number);
+    const hi = ((octets[0] << 8) | octets[1]).toString(16);
+    const lo = ((octets[2] << 8) | octets[3]).toString(16);
+    addr = `${addr.slice(0, lastColon + 1)}${hi}:${lo}`;
+  }
+
+  const parts = addr.split('::');
+  const left = parts[0] ? parts[0].split(':').map((g) => parseInt(g, 16)) : [];
+  const right = parts.length === 2 && parts[1]
+    ? parts[1].split(':').map((g) => parseInt(g, 16))
+    : [];
+  const groups = parts.length === 2
+    ? [...left, ...new Array(8 - left.length - right.length).fill(0), ...right]
+    : left;
+
+  // Unwrap any RFC 4291 ::ffff:0:0/96 IPv4-mapped IPv6 address to canonical dotted IPv4
+  if (
+    groups.length === 8 &&
+    groups[0] === 0 &&
+    groups[1] === 0 &&
+    groups[2] === 0 &&
+    groups[3] === 0 &&
+    groups[4] === 0 &&
+    groups[5] === 0xffff
+  ) {
+    return `${groups[6] >> 8}.${groups[6] & 0xff}.${groups[7] >> 8}.${groups[7] & 0xff}`;
+  }
+
+  // RFC 5952 canonical lowercase IPv6 compression (compress longest run of >= 2 zero hextets; leftmost on tie)
+  let bestStart = -1;
+  let bestLen = 0;
+  let curStart = -1;
+  let curLen = 0;
+  for (let i = 0; i < groups.length; i++) {
+    if (groups[i] === 0) {
+      if (curStart === -1) curStart = i;
+      curLen += 1;
+      if (curLen > bestLen) {
+        bestStart = curStart;
+        bestLen = curLen;
+      }
+    } else {
+      curStart = -1;
+      curLen = 0;
+    }
+  }
+  if (bestLen < 2) {
+    return groups.map((g) => g.toString(16)).join(':');
+  }
+  const head = groups.slice(0, bestStart).map((g) => g.toString(16)).join(':');
+  const rest = groups.slice(bestStart + bestLen).map((g) => g.toString(16)).join(':');
+  return `${head}::${rest}`;
+}
+
 function normalizeIp(raw) {
   if (typeof raw !== 'string') return '';
   const trimmed = raw.trim();
-  if (trimmed.startsWith('::ffff:')) {
-    return trimmed.slice(7);
+  const version = net.isIP(trimmed);
+  if (version === 0 || version === 4) {
+    return trimmed;
   }
-  return trimmed;
+  return canonicalizeIpv6(trimmed);
 }
 
 let cachedTrustProxyRaw;
@@ -147,11 +211,15 @@ function getClientIp(socket) {
     const realIp = headers['x-real-ip'];
     if (typeof realIp === 'string' && realIp.trim()) {
       const normalized = normalizeIp(realIp);
-      if (normalized) return normalized;
+      if (normalized && net.isIP(normalized) !== 0) return normalized;
     }
   }
   const resolved = proxyaddr({ headers, socket: { remoteAddress: peer } }, trustFn);
-  return normalizeIp(resolved) || normalizeIp(peer) || socket?.id || 'unknown';
+  const normalizedResolved = normalizeIp(resolved);
+  if (normalizedResolved && net.isIP(normalizedResolved) !== 0) {
+    return normalizedResolved;
+  }
+  return normalizeIp(peer) || socket?.id || 'unknown';
 }
 
 function createBoundedRateLimiter({
@@ -321,7 +389,7 @@ function registerSocketHandlers(io, socket) {
       }
 
       const prevCode = roomManager.socketToRoom.get(socket.id);
-      const room = roomManager.createRoom(socket.id, data.playerName, data.avatar);
+      const room = roomManager.createRoom(socket.id, data.playerName, data.avatar, data.avatarCustom);
 
       if (prevCode && prevCode !== room.code) {
         socket.leave(`room_${prevCode}`);
@@ -367,7 +435,8 @@ function registerSocketHandlers(io, socket) {
         socket.id,
         data.playerName,
         data.avatar,
-        data.reconnectToken
+        data.reconnectToken,
+        data.avatarCustom
       );
       if (res.error) {
         if (/room not found/i.test(res.error)) {
@@ -433,6 +502,40 @@ function registerSocketHandlers(io, socket) {
       }
       broadcastRoomState(io, res.room);
       if (typeof cb === 'function') cb({ success: true });
+    } catch (err) {
+      if (typeof cb === 'function') cb({ error: err.message });
+    }
+  });
+
+  // 3b. Update Player Avatar (Lobby only)
+  socket.on('update_avatar', (payload, callback) => {
+    const { data, cb } = parsePayload(payload, callback);
+    if (!checkSocketEventRateLimit()) {
+      if (typeof cb === 'function') cb({ error: RATE_LIMITED_ERROR });
+      return;
+    }
+    try {
+      const roomCode = roomManager.socketToRoom.get(socket.id);
+      if (!roomCode) {
+        if (typeof cb === 'function') cb({ error: 'Not in a room' });
+        return;
+      }
+
+      const res = roomManager.updatePlayerAvatar(roomCode, socket.id, data.avatar, data.avatarCustom);
+      if (res.error) {
+        if (typeof cb === 'function') cb({ error: res.error });
+        return;
+      }
+      if (res.changed) {
+        broadcastRoomState(io, res.room);
+      }
+      if (typeof cb === 'function') {
+        cb({
+          success: true,
+          avatar: res.player.avatar,
+          avatarCustom: res.player.avatarCustom || null
+        });
+      }
     } catch (err) {
       if (typeof cb === 'function') cb({ error: err.message });
     }
