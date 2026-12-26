@@ -2,6 +2,7 @@ import React, { Suspense, lazy, useState, useEffect, useRef, useCallback } from 
 import { SocketProvider, useSocket } from './context/SocketContext';
 import Lobby from './components/Lobby';
 import ErrorBoundary from './components/ErrorBoundary';
+import PlayerAvatar from './components/PlayerAvatar';
 import { WifiOff, LogOut, RotateCcw, RefreshCw, AlertCircle } from 'lucide-react';
 
 const PHASE_LOADERS = {
@@ -275,7 +276,7 @@ function GameContainer() {
       {(!isConnected || rejoinStatus !== 'idle') && (
         <div
           role="status"
-          className={`px-4 py-2 text-xs font-bold flex flex-wrap items-center justify-center gap-2 sticky top-0 z-[60] ${
+          className={`px-4 py-2 text-xs font-bold flex flex-wrap items-center justify-center gap-2 sticky top-0 z-40 ${
             rejoinStatus === 'failed'
               ? 'bg-rose-600 text-white'
               : 'bg-amber-500/90 text-slate-950'
@@ -308,22 +309,25 @@ function GameContainer() {
 
       {/* Mid-Game Controls */}
       {showMidGameBar && (
-        <header className="w-full border-b border-slate-800/70 bg-slate-950/90 px-3 sm:px-4 py-2">
+        <header className="relative z-[25] w-full border-b border-slate-800/70 bg-slate-950/90 px-3 sm:px-4 py-2">
           <div className="max-w-lg mx-auto flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs text-slate-400 min-w-0 truncate">
-              <span className="hidden sm:inline">Room </span>
-              <strong className="font-mono text-slate-200 tracking-wider">
-                {gameState.code}
-              </strong>
+            <div className="flex items-center gap-1 text-xs text-slate-400 min-w-0 max-w-full overflow-visible">
+              <span className="flex-shrink-0">
+                <span className="hidden sm:inline">Room </span>
+                <strong className="font-mono text-slate-200 tracking-wider">
+                  {gameState.code}
+                </strong>
+              </span>
               {myPlayer && (
-                <span className="text-slate-400">
-                  {' · '}
-                  <span className="text-slate-300 font-medium">
-                    <span aria-hidden="true">{myPlayer.avatar}</span> <bdi>{myPlayer.name}</bdi>
+                <>
+                  <span aria-hidden="true" className="flex-shrink-0 text-slate-400">·</span>
+                  <PlayerAvatar avatar={myPlayer.avatar} avatarCustom={myPlayer.avatarCustom} size="xs" />
+                  <span className="text-slate-300 font-medium min-w-0 truncate">
+                    <bdi>{myPlayer.name}</bdi>
                   </span>
-                </span>
+                </>
               )}
-            </span>
+            </div>
             <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
               {gameState.isHost && (
                 <button

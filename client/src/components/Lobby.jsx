@@ -1,13 +1,65 @@
 import React, { Suspense, lazy, useState, useEffect, useRef } from 'react';
 import { useSocket } from '../context/SocketContext';
-import { Crown, Users, Play, Settings2, QrCode, Copy, Check, Sparkles, AlertCircle, LogOut, PenTool, Loader2, RefreshCw, X } from 'lucide-react';
+import { Crown, Users, Play, Settings2, QrCode, Copy, Check, Sparkles, AlertCircle, LogOut, PenTool, Loader2, RefreshCw, X, Palette, ChevronDown, Search } from 'lucide-react';
 import KickPlayerButton, { useKickConfirm } from './KickPlayerButton';
 import ErrorBoundary from './ErrorBoundary';
+import PlayerAvatar, { AVATARS, AVATAR_LABELS } from './PlayerAvatar';
+import ScrollFadeBar from './ScrollFadeBar';
+import { sortSelfFirst } from '../utils/playerOrder';
 import { copyToClipboard } from '../utils/clipboard';
 import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
 
 const loadQRCodeModal = () => import('./QRCodeModal');
 const loadCustomQuestionModal = () => import('./CustomQuestionModal');
+const loadAvatarCustomizerModal = () => import('./AvatarCustomizerModal');
+
+const HINT_LEVEL_STOPS = [
+  { value: 0, label: 'Off', desc: 'No clue hint — pure bluffing for the Imposter.' },
+  { value: 1, label: 'Vague', desc: 'A broad vibe or loose association.' },
+  { value: 2, label: 'Balanced', desc: 'A fair associative clue (recommended).' },
+  { value: 3, label: 'Close', desc: 'A strong hint without revealing the word.' }
+];
+
+const DOUBLE_BLIND_LEVEL_STOPS = [
+  { value: 0, label: 'Random', desc: 'Two random words from the same category for extra chaos.' },
+  { value: 1, label: 'Vague', desc: 'Loosely related decoy word from the same category.' },
+  { value: 2, label: 'Balanced', desc: 'Moderately related decoy word — clues partly overlap.' },
+  { value: 3, label: 'Close', desc: 'Near-twin decoy word — clues overlap tightly.' }
+];
+
+function areSettingValuesEqual(a, b) {
+  if (a === b) return true;
+  if (Array.isArray(a) && Array.isArray(b)) {
+    return a.length === b.length && a.every((v, i) => v === b[i]);
+  }
+  return false;
+}
+
+function getSelectedWordIds(settings) {
+  if (Array.isArray(settings?.categoryIds)) return settings.categoryIds;
+  if (settings?.categoryId && settings.categoryId !== 'all' && settings.categoryId !== 'multi') {
+    return [settings.categoryId];
+  }
+  return [];
+}
+
+function getSelectedQuestionCats(settings) {
+  if (Array.isArray(settings?.questionCategoryIds)) return settings.questionCategoryIds;
+  if (
+    settings?.questionCategoryId &&
+    settings.questionCategoryId !== 'all' &&
+    settings.questionCategoryId !== 'multi'
+  ) {
+    return [settings.questionCategoryId];
+  }
+  return [];
+}
+
+function getQuestionCategoryIcon(catName) {
+  if (catName === 'Custom Questions') return '⭐';
+  if (catName === 'After Dark (18+)') return '🌶️';
+  return null;
+}
 
 function ModalLoadingFallback({ label, closeLabel, onClose, returnFocusRef, shouldRestoreFocus }) {
   const dialogRef = useModalFocusTrap(true, onClose, returnFocusRef, { shouldRestoreFocus });
@@ -124,22 +176,7 @@ function ModalErrorFallback({
   );
 }
 
-const AVATARS = ['🦊', '🐱', '🐶', '🦁', '🐼', '🐨', '🦄', '🐸', '🐵', '🐙', '🦉', '🐯'];
 const MIN_PLAYERS_BY_IMPOSTERS = { 1: 3, 2: 5, 3: 9, 4: 12 };
-const AVATAR_LABELS = {
-  '🦊': 'Fox',
-  '🐱': 'Cat',
-  '🐶': 'Dog',
-  '🦁': 'Lion',
-  '🐼': 'Panda',
-  '🐨': 'Koala',
-  '🦄': 'Unicorn',
-  '🐸': 'Frog',
-  '🐵': 'Monkey',
-  '🐙': 'Octopus',
-  '🦉': 'Owl',
-  '🐯': 'Tiger'
-};
 
 export default function Lobby() {
   const {
@@ -151,6 +188,7 @@ export default function Lobby() {
     dismissSuspendedSession,
     createRoom,
     joinRoom,
+    updateAvatar,
     updateSettings,
     startGame,
     kickPlayer,
@@ -164,29 +202,56 @@ export default function Lobby() {
   const [playerName, setPlayerName] = useState('');
   const [roomCode, setRoomCode] = useState('');
   const [avatar, setAvatar] = useState(AVATARS[0]);
+  const [avatarCustom, setAvatarCustom] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showQR, setShowQR] = useState(false);
   const [copyStatus, setCopyStatus] = useState('idle'); // 'idle' | 'copied' | 'failed'
   const [showCustomModal, setShowCustomModal] = useState(false);
+  const [showAvatarModal, setShowAvatarModal] = useState(false);
+  const [isSavingAvatar, setIsSavingAvatar] = useState(false);
+  const [avatarModalError, setAvatarModalError] = useState(null);
   const [QRCodeModalComp, setQRCodeModalComp] = useState(() => lazy(loadQRCodeModal));
   const [CustomQuestionModalComp, setCustomQuestionModalComp] = useState(() =>
     lazy(loadCustomQuestionModal)
   );
+  const [AvatarCustomizerModalComp, setAvatarCustomizerModalComp] = useState(() =>
+    lazy(loadAvatarCustomizerModal)
+  );
   const [isStarting, setIsStarting] = useState(false);
+  const [showQuestionCategories, setShowQuestionCategories] = useState(false);
+  const [questionCategoryFilter, setQuestionCategoryFilter] = useState('');
+  const [wordSelectionCleared, setWordSelectionCleared] = useState(false);
+  const [questionSelectionCleared, setQuestionSelectionCleared] = useState(false);
   const [pendingSettings, setPendingSettings] = useState({});
   const [pendingSettingKeys, setPendingSettingKeys] = useState({});
   const copyTimerRef = useRef(null);
   const pendingSettingsRef = useRef({});
   const settingsSeqRef = useRef({});
+  const wordSelectionClearedRef = useRef(false);
+  const questionSelectionClearedRef = useRef(false);
+
+  const setWordCleared = (val) => {
+    wordSelectionClearedRef.current = val;
+    setWordSelectionCleared(val);
+  };
+
+  const setQuestionCleared = (val) => {
+    questionSelectionClearedRef.current = val;
+    setQuestionSelectionCleared(val);
+  };
   const isMountedRef = useRef(true);
   const qrTriggerRef = useRef(null);
   const customTriggerRef = useRef(null);
+  const avatarTriggerRef = useRef(null);
   const showQRRef = useRef(showQR);
   showQRRef.current = showQR;
   const showCustomModalRef = useRef(showCustomModal);
   showCustomModalRef.current = showCustomModal;
+  const showAvatarModalRef = useRef(showAvatarModal);
+  showAvatarModalRef.current = showAvatarModal;
   const qrErrorRef = useRef(false);
   const customErrorRef = useRef(false);
+  const avatarErrorRef = useRef(false);
 
   const handleOpenQR = (e) => {
     qrTriggerRef.current =
@@ -212,6 +277,20 @@ export default function Lobby() {
     setShowCustomModal(false);
   };
 
+  const handleOpenAvatarModal = (e) => {
+    avatarTriggerRef.current =
+      e?.currentTarget instanceof HTMLElement ? e.currentTarget : document.activeElement;
+    setAvatarModalError(null);
+    showAvatarModalRef.current = true;
+    setShowAvatarModal(true);
+  };
+
+  const handleCloseAvatarModal = () => {
+    setAvatarModalError(null);
+    showAvatarModalRef.current = false;
+    setShowAvatarModal(false);
+  };
+
   const handleRetryQR = () => {
     qrErrorRef.current = false;
     setQRCodeModalComp(() => lazy(loadQRCodeModal));
@@ -220,6 +299,11 @@ export default function Lobby() {
   const handleRetryCustomModal = () => {
     customErrorRef.current = false;
     setCustomQuestionModalComp(() => lazy(loadCustomQuestionModal));
+  };
+
+  const handleRetryAvatarModal = () => {
+    avatarErrorRef.current = false;
+    setAvatarCustomizerModalComp(() => lazy(loadAvatarCustomizerModal));
   };
   const { confirmKickId, kickingIds, handleKickClick } = useKickConfirm({
     players: gameState?.players,
@@ -273,6 +357,9 @@ export default function Lobby() {
   useEffect(() => {
     setShowQR(false);
     setShowCustomModal(false);
+    setShowAvatarModal(false);
+    setIsSavingAvatar(false);
+    setAvatarModalError(null);
     if (qrErrorRef.current) {
       qrErrorRef.current = false;
       setQRCodeModalComp(() => lazy(loadQRCodeModal));
@@ -281,11 +368,19 @@ export default function Lobby() {
       customErrorRef.current = false;
       setCustomQuestionModalComp(() => lazy(loadCustomQuestionModal));
     }
+    if (avatarErrorRef.current) {
+      avatarErrorRef.current = false;
+      setAvatarCustomizerModalComp(() => lazy(loadAvatarCustomizerModal));
+    }
     setCopyStatus('idle');
     pendingSettingsRef.current = {};
     settingsSeqRef.current = {};
     setPendingSettings({});
     setPendingSettingKeys({});
+    setShowQuestionCategories(false);
+    setQuestionCategoryFilter('');
+    setWordCleared(false);
+    setQuestionCleared(false);
     if (copyTimerRef.current) {
       clearTimeout(copyTimerRef.current);
       copyTimerRef.current = null;
@@ -293,11 +388,19 @@ export default function Lobby() {
   }, [gameState?.code]);
 
   useEffect(() => {
+    if (!isRoomReady) {
+      setIsSavingAvatar(false);
+    }
+  }, [isRoomReady]);
+
+  useEffect(() => {
     if (!isRoomReady || !gameState?.isHost) {
       pendingSettingsRef.current = {};
       settingsSeqRef.current = {};
       setPendingSettings({});
       setPendingSettingKeys({});
+      setWordCleared(false);
+      setQuestionCleared(false);
     }
   }, [isRoomReady, gameState?.isHost]);
 
@@ -311,7 +414,7 @@ export default function Lobby() {
     let changed = false;
     const next = { ...current };
     for (const key of keys) {
-      if (authSettings[key] === current[key]) {
+      if (areSettingValuesEqual(authSettings[key], current[key])) {
         delete next[key];
         changed = true;
       }
@@ -325,10 +428,15 @@ export default function Lobby() {
   useEffect(() => {
     if (gameState?.settings?.gameMode !== 'questions') {
       setShowCustomModal(false);
+      setShowQuestionCategories(false);
+      setQuestionCategoryFilter('');
+      setQuestionCleared(false);
       if (customErrorRef.current) {
         customErrorRef.current = false;
         setCustomQuestionModalComp(() => lazy(loadCustomQuestionModal));
       }
+    } else {
+      setWordCleared(false);
     }
   }, [gameState?.settings?.gameMode]);
 
@@ -349,7 +457,7 @@ export default function Lobby() {
       return;
     }
     setIsSubmitting(true);
-    createRoom(playerName.trim(), avatar, () => {
+    createRoom(playerName.trim(), avatar, avatarCustom, () => {
       setIsSubmitting(false);
     });
   };
@@ -370,9 +478,90 @@ export default function Lobby() {
       return;
     }
     setIsSubmitting(true);
-    joinRoom(roomCode.trim().toUpperCase(), playerName.trim(), avatar, () => {
+    joinRoom(roomCode.trim().toUpperCase(), playerName.trim(), avatar, avatarCustom, () => {
       setIsSubmitting(false);
     });
+  };
+
+  const handleSavePreJoinAvatar = (nextAvatar, nextCustom) => {
+    setAvatar(nextAvatar);
+    setAvatarCustom(nextCustom);
+    handleCloseAvatarModal();
+  };
+
+  const handleSaveLobbyAvatar = (nextAvatar, nextCustom) => {
+    if (isSavingAvatar) return;
+    if (!isRoomReady) {
+      setAvatarModalError('Reconnecting to room — please wait until connected to save your avatar.');
+      return;
+    }
+    setAvatarModalError(null);
+    setIsSavingAvatar(true);
+    updateAvatar(nextAvatar, nextCustom, (res) => {
+      if (!isMountedRef.current) return;
+      setIsSavingAvatar(false);
+      if (res?.error) {
+        setAvatarModalError(res.error);
+        return;
+      }
+      setAvatar(res?.avatar || nextAvatar);
+      setAvatarCustom(res?.avatarCustom ?? null);
+      handleCloseAvatarModal();
+    });
+  };
+
+  const renderAvatarCustomizerModal = (
+    initialAvatarVal,
+    initialCustomVal,
+    onSaveHandler,
+    saveDisabled = false
+  ) => {
+    if (!showAvatarModal) return null;
+    return (
+      <ErrorBoundary
+        onError={() => { avatarErrorRef.current = true; }}
+        onReset={handleRetryAvatarModal}
+        fallback={({ resetErrorBoundary }) => (
+          <ModalErrorFallback
+            titleId="avatar-customizer-error-title"
+            descId="avatar-customizer-error-desc"
+            title="Couldn't load avatar customizer"
+            message="Check your connection and try again, or reload the page."
+            onRetry={resetErrorBoundary}
+            onClose={() => {
+              handleRetryAvatarModal();
+              handleCloseAvatarModal();
+            }}
+            returnFocusRef={avatarTriggerRef}
+            shouldRestoreFocus={() => !showAvatarModalRef.current}
+          />
+        )}
+      >
+        <Suspense
+          fallback={
+            <ModalLoadingFallback
+              label="Loading avatar customizer"
+              closeLabel="Close avatar customizer"
+              onClose={handleCloseAvatarModal}
+              returnFocusRef={avatarTriggerRef}
+              shouldRestoreFocus={() => !showAvatarModalRef.current}
+            />
+          }
+        >
+          <AvatarCustomizerModalComp
+            isOpen={showAvatarModal}
+            onClose={handleCloseAvatarModal}
+            onSave={onSaveHandler}
+            initialAvatar={initialAvatarVal}
+            initialCustom={initialCustomVal}
+            isSaving={isSavingAvatar}
+            saveDisabled={saveDisabled}
+            error={avatarModalError}
+            returnFocusRef={avatarTriggerRef}
+          />
+        </Suspense>
+      </ErrorBoundary>
+    );
   };
 
   const handleCopyCode = async () => {
@@ -402,7 +591,7 @@ export default function Lobby() {
     const currentEffective = { ...gameState.settings, ...pendingSettingsRef.current };
     const filtered = {};
     for (const [key, value] of Object.entries(patch)) {
-      if (currentEffective[key] !== value) {
+      if (!areSettingValuesEqual(currentEffective[key], value)) {
         filtered[key] = value;
       }
     }
@@ -562,7 +751,62 @@ export default function Lobby() {
               />
             </div>
 
-            {/* Room Code (for Join tab) */}
+            {/* Avatar Picker & Customizer */}
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span id="lobby-avatar-label" className="block text-xs font-semibold text-slate-400 uppercase tracking-wider">
+                  Choose Avatar
+                </span>
+                <button
+                  type="button"
+                  onClick={handleOpenAvatarModal}
+                  className="px-2.5 py-1.5 rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-400/40 text-indigo-200 text-xs font-bold inline-flex items-center gap-1.5 transition"
+                >
+                  <Palette className="w-3.5 h-3.5 flex-shrink-0" aria-hidden="true" />
+                  <span>Customize (Hats &amp; Draw)</span>
+                </button>
+              </div>
+              <div className="flex items-center gap-3 p-2.5 bg-slate-950/60 rounded-2xl border border-slate-800/80">
+                <div className="p-1.5 rounded-2xl bg-slate-900 border border-slate-800 flex-shrink-0">
+                  <PlayerAvatar avatar={avatar} avatarCustom={avatarCustom} size="lg" />
+                </div>
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <div className="text-xs font-bold text-white break-words">
+                    {AVATAR_LABELS[avatar] || 'Avatar'}
+                    {avatarCustom?.hat ? ' · With Accessory' : ''}
+                  </div>
+                  <p className="text-[11px] text-slate-400 leading-snug">
+                    {avatarCustom?.drawing
+                      ? 'Custom drawing applied · Tap Customize to edit.'
+                      : 'Tap Customize to add hats or draw on your emoji.'}
+                  </p>
+                </div>
+              </div>
+              <div
+                role="group"
+                aria-labelledby="lobby-avatar-label"
+                className="grid grid-cols-[repeat(auto-fill,minmax(2.5rem,1fr))] gap-1.5 p-2 bg-slate-950/60 rounded-2xl border border-slate-800/80"
+              >
+                {AVATARS.map((emoji) => (
+                  <button
+                    key={emoji}
+                    type="button"
+                    aria-label={`Select ${AVATAR_LABELS[emoji] || emoji} avatar`}
+                    aria-pressed={avatar === emoji}
+                    onClick={() => setAvatar(emoji)}
+                    className={`h-10 flex items-center justify-center text-2xl rounded-xl transition ${
+                      avatar === emoji
+                        ? 'bg-rose-500/20 border border-rose-500/50 scale-105 shadow-sm'
+                        : 'hover:bg-slate-800/60'
+                    }`}
+                  >
+                    <span aria-hidden="true">{emoji}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Room Code (at bottom of Join form) */}
             {tab === 'join' && (
               <div>
                 <label htmlFor="lobby-room-code" className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">
@@ -580,35 +824,6 @@ export default function Lobby() {
                 />
               </div>
             )}
-
-            {/* Avatar Picker */}
-            <div>
-              <span id="lobby-avatar-label" className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">
-                Choose Avatar
-              </span>
-              <div
-                role="group"
-                aria-labelledby="lobby-avatar-label"
-                className="grid grid-cols-[repeat(auto-fill,minmax(2.75rem,1fr))] gap-2 p-2 bg-slate-950/60 rounded-2xl border border-slate-800/80"
-              >
-                {AVATARS.map((emoji) => (
-                  <button
-                    key={emoji}
-                    type="button"
-                    aria-label={`Select ${AVATAR_LABELS[emoji] || emoji} avatar`}
-                    aria-pressed={avatar === emoji}
-                    onClick={() => setAvatar(emoji)}
-                    className={`h-11 flex items-center justify-center text-2xl rounded-xl transition ${
-                      avatar === emoji
-                        ? 'bg-rose-500/20 border border-rose-500/50 scale-110 shadow-sm'
-                        : 'hover:bg-slate-800/60'
-                    }`}
-                  >
-                    <span aria-hidden="true">{emoji}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
 
             {/* Error Banner */}
             {error && (
@@ -643,6 +858,8 @@ export default function Lobby() {
             </button>
           </form>
         </div>
+        <ScrollFadeBar variant="fixed" />
+        {renderAvatarCustomizerModal(avatar, avatarCustom, handleSavePreJoinAvatar)}
       </div>
     );
   }
@@ -653,13 +870,139 @@ export default function Lobby() {
     ? { ...gameState.settings, ...pendingSettings }
     : gameState.settings;
   const effectiveGameMode = effectiveSettings.gameMode || 'classic';
+  const effectiveHintLevel = Number.isInteger(effectiveSettings.imposterHintLevel)
+    ? effectiveSettings.imposterHintLevel
+    : 2;
+  const isDoubleBlind = Boolean(effectiveSettings.doubleBlind);
+  const sliderStops = isDoubleBlind ? DOUBLE_BLIND_LEVEL_STOPS : HINT_LEVEL_STOPS;
+  const activeHintStop =
+    sliderStops.find((stop) => stop.value === effectiveHintLevel) || sliderStops[2];
   const minPlayers = MIN_PLAYERS_BY_IMPOSTERS[effectiveSettings.imposterCount] || 3;
-  const connectedPlayers = gameState.players.filter((p) => p.isConnected !== false);
-  const offlineCount = gameState.players.length - connectedPlayers.length;
-  const canStart = connectedPlayers.length >= minPlayers;
-  const selectedClassicCategory = gameState.categories?.find(
-    (c) => c.id === gameState.settings.categoryId
-  );
+  const activePlayers = gameState.players.filter((p) => !p.hasLeft);
+  const sortedPlayers = sortSelfFirst(activePlayers, (p) => p.id, gameState.myPlayerId);
+  const myPlayer = gameState.players.find((p) => p.id === gameState.myPlayerId);
+  const hasSelectedCategoryForMode =
+    effectiveGameMode === 'questions' ? !questionSelectionCleared : !wordSelectionCleared;
+  const canStart = activePlayers.length >= minPlayers && hasSelectedCategoryForMode;
+  const wordCategories = gameState.categories || [];
+  const questionCategories = gameState.questionCategories || [];
+  const nonAdultQuestionCats = questionCategories.filter((c) => c !== 'After Dark (18+)');
+  const selectedWordIds = getSelectedWordIds(effectiveSettings);
+  const selectedWordIdSet = new Set(selectedWordIds);
+  const isAllWordsSelected = !wordSelectionCleared && selectedWordIds.length === 0;
+  const checkedWordIdSet = wordSelectionCleared
+    ? new Set()
+    : isAllWordsSelected
+    ? new Set(wordCategories.map((c) => c.id))
+    : selectedWordIdSet;
+  const checkedWordCount = checkedWordIdSet.size;
+
+  const selectedQuestionCats = getSelectedQuestionCats(effectiveSettings);
+  const selectedQuestionCatSet = new Set(selectedQuestionCats);
+  const isAllQuestionsSelected = !questionSelectionCleared && selectedQuestionCats.length === 0;
+  const checkedQuestionCatSet = questionSelectionCleared
+    ? new Set()
+    : isAllQuestionsSelected
+    ? new Set(
+        effectiveSettings.includeAdultQuestions ? questionCategories : nonAdultQuestionCats
+      )
+    : selectedQuestionCatSet;
+  const checkedQuestionCount = checkedQuestionCatSet.size;
+
+  const filteredQuestionCategories = questionCategoryFilter.trim()
+    ? questionCategories.filter((catName) =>
+        catName.toLowerCase().includes(questionCategoryFilter.trim().toLowerCase())
+      )
+    : questionCategories;
+
+  const handleToggleWordCategory = (catId) => {
+    if (!isRoomReady || wordCategories.length === 0) return;
+    const latestEffective = { ...gameState.settings, ...pendingSettingsRef.current };
+    const latestIds = getSelectedWordIds(latestEffective);
+    const currentSet = wordSelectionClearedRef.current
+      ? new Set()
+      : latestIds.length === 0
+      ? new Set(wordCategories.map((c) => c.id))
+      : new Set(latestIds);
+    if (currentSet.has(catId)) currentSet.delete(catId);
+    else currentSet.add(catId);
+    const ordered = wordCategories.map((c) => c.id).filter((id) => currentSet.has(id));
+    if (ordered.length === 0) {
+      setWordCleared(true);
+      return;
+    }
+    setWordCleared(false);
+    const nextIds = ordered.length === wordCategories.length ? [] : ordered;
+    handleUpdateSetting({ categoryIds: nextIds });
+  };
+
+  const handleSelectAllWordCategories = () => {
+    if (!isRoomReady) return;
+    setWordCleared(false);
+    handleUpdateSetting({ categoryIds: [] });
+  };
+
+  const handleClearWordCategories = () => {
+    if (!isRoomReady) return;
+    setWordCleared(true);
+  };
+
+  const handleToggleQuestionCategory = (catName) => {
+    if (!isRoomReady || questionCategories.length === 0) return;
+    const latestEffective = { ...gameState.settings, ...pendingSettingsRef.current };
+    const latestCats = getSelectedQuestionCats(latestEffective);
+    const currentSet = questionSelectionClearedRef.current
+      ? new Set()
+      : latestCats.length === 0
+      ? new Set(
+          latestEffective.includeAdultQuestions ? questionCategories : nonAdultQuestionCats
+        )
+      : new Set(latestCats);
+    if (currentSet.has(catName)) currentSet.delete(catName);
+    else currentSet.add(catName);
+    const ordered = questionCategories.filter((name) => currentSet.has(name));
+    if (ordered.length === 0) {
+      setQuestionCleared(true);
+      return;
+    }
+    setQuestionCleared(false);
+    if (ordered.length === questionCategories.length) {
+      handleUpdateSetting({ questionCategoryIds: [], includeAdultQuestions: true });
+    } else if (
+      ordered.length === nonAdultQuestionCats.length &&
+      !currentSet.has('After Dark (18+)')
+    ) {
+      handleUpdateSetting({ questionCategoryIds: [], includeAdultQuestions: false });
+    } else {
+      handleUpdateSetting({ questionCategoryIds: ordered });
+    }
+  };
+
+  const handleSelectAllQuestionCategories = () => {
+    if (!isRoomReady) return;
+    setQuestionCleared(false);
+    handleUpdateSetting({ questionCategoryIds: [] });
+  };
+
+  const handleClearQuestionCategories = () => {
+    if (!isRoomReady) return;
+    setQuestionCleared(true);
+  };
+
+  const formatQuestionSummary = (names, includeAdult) => {
+    if (names.length === 0) {
+      return includeAdult ? 'All Topics (incl. 18+)' : 'All Topics';
+    }
+    if (names.length <= 2) return names.join(', ');
+    if (names.length <= 4) return `${names.slice(0, 2).join(', ')} +${names.length - 2} more`;
+    return `${names.length} of ${questionCategories.length} topics`;
+  };
+
+  const guestSelectedWordIds = getSelectedWordIds(gameState.settings);
+  const guestSelectedWordCats = guestSelectedWordIds
+    .map((id) => wordCategories.find((c) => c.id === id))
+    .filter(Boolean);
+  const guestSelectedQuestionCats = getSelectedQuestionCats(gameState.settings);
 
   return (
     <div className="max-w-2xl mx-auto w-full p-4 sm:p-6 flex-1 flex flex-col justify-between">
@@ -721,7 +1064,7 @@ export default function Lobby() {
               <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-800/80 border border-slate-700/60 text-sm text-slate-300 max-w-full">
                 <Users className="w-4 h-4 text-rose-400 flex-shrink-0" />
                 <span className="font-semibold min-w-0 break-words">
-                  {connectedPlayers.length} {connectedPlayers.length === 1 ? 'Player' : 'Players'}
+                  {activePlayers.length} {activePlayers.length === 1 ? 'Player' : 'Players'}
                 </span>
               </div>
               <button
@@ -782,8 +1125,18 @@ export default function Lobby() {
               </div>
               <p className="text-[11px] text-slate-400 mt-1.5 px-1">
                 {effectiveGameMode === 'questions' ? (
+                  effectiveSettings.doubleBlind ? (
+                    <>
+                      <span aria-hidden="true">🙈</span> Everyone answers their secret question. Roles and the majority question stay hidden during discussion!
+                    </>
+                  ) : (
+                    <>
+                      <span aria-hidden="true">❓</span> Everyone answers their secret question. Imposter gets a slightly different question. Then debate who gave the odd answer!
+                    </>
+                  )
+                ) : effectiveSettings.doubleBlind ? (
                   <>
-                    <span aria-hidden="true">❓</span> Everyone answers their secret question. Imposter gets a slightly different question. Then debate who gave the odd answer!
+                    <span aria-hidden="true">🙈</span> Everyone gets a secret word — Imposters get a decoy word and don&apos;t know they&apos;re the Imposter!
                   </>
                 ) : (
                   <>
@@ -793,7 +1146,104 @@ export default function Lobby() {
               </p>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1 border-t border-slate-800/80">
+            {/* Double Blind Modifier Toggle */}
+            <div className="pt-3 border-t border-slate-800/80 space-y-3">
+              <label
+                htmlFor="lobby-double-blind"
+                className={`flex items-center justify-between gap-3 ${
+                  !isRoomReady || pendingSettingKeys.doubleBlind
+                    ? 'opacity-50 cursor-not-allowed'
+                    : 'cursor-pointer'
+                }`}
+              >
+                <div className="min-w-0 flex-1">
+                  <span className="text-xs font-bold text-slate-200 block">
+                    <span aria-hidden="true">🙈</span> Double Blind Mode
+                  </span>
+                  <span className="text-[11px] text-slate-400">
+                    {effectiveGameMode === 'questions'
+                      ? "Hide roles & the majority question during discussion so nobody knows who's the Imposter!"
+                      : "Imposters get a decoy word and don't know they're the Imposter!"}
+                  </span>
+                </div>
+                <input
+                  id="lobby-double-blind"
+                  type="checkbox"
+                  disabled={!isRoomReady || Boolean(pendingSettingKeys.doubleBlind)}
+                  checked={Boolean(effectiveSettings.doubleBlind)}
+                  onChange={(e) =>
+                    handleUpdateSetting({ doubleBlind: e.target.checked })
+                  }
+                  className="w-5 h-5 flex-shrink-0 accent-violet-500 rounded cursor-pointer disabled:cursor-not-allowed"
+                />
+              </label>
+
+              {effectiveGameMode === 'classic' && (
+                <div className="pt-2 border-t border-slate-800/70 space-y-2 @container">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label
+                      htmlFor="lobby-imposter-hint"
+                      className="text-xs font-semibold text-slate-300 uppercase tracking-wider"
+                    >
+                      <span aria-hidden="true">{isDoubleBlind ? '🎯' : '💡'}</span>{' '}
+                      {isDoubleBlind ? 'Decoy Word Closeness' : 'Imposter Clue Hint'}
+                    </label>
+                    <span
+                      className={`px-2 py-0.5 rounded-full border text-[11px] font-bold ${
+                        isDoubleBlind
+                          ? 'bg-violet-500/15 border-violet-400/40 text-violet-200'
+                          : 'bg-amber-500/15 border-amber-400/40 text-amber-200'
+                      }`}
+                    >
+                      {activeHintStop.label}
+                    </span>
+                  </div>
+                  <input
+                    id="lobby-imposter-hint"
+                    type="range"
+                    min={0}
+                    max={3}
+                    step={1}
+                    aria-valuetext={activeHintStop.label}
+                    disabled={!isRoomReady}
+                    value={effectiveHintLevel}
+                    onChange={(e) =>
+                      handleUpdateSetting({ imposterHintLevel: Number(e.target.value) })
+                    }
+                    className={`w-full cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+                      isDoubleBlind ? 'accent-violet-400' : 'accent-amber-400'
+                    }`}
+                  />
+                  <div
+                    className="grid grid-cols-1 @min-[140px]:grid-cols-2 @min-[284px]:grid-cols-4 gap-[4px]"
+                    role="group"
+                    aria-label={isDoubleBlind ? 'Decoy word closeness' : 'Imposter hint strength'}
+                  >
+                    {sliderStops.map((stop) => (
+                      <button
+                        key={stop.value}
+                        type="button"
+                        aria-pressed={effectiveHintLevel === stop.value}
+                        disabled={!isRoomReady}
+                        onClick={() => handleUpdateSetting({ imposterHintLevel: stop.value })}
+                        className={`min-w-0 py-1 px-[4px] rounded-lg text-[11px] font-bold text-center break-words transition disabled:opacity-50 disabled:cursor-not-allowed ${
+                          effectiveHintLevel === stop.value
+                            ? isDoubleBlind
+                              ? 'bg-violet-500/20 text-violet-200 border border-violet-400/50'
+                              : 'bg-amber-500/20 text-amber-200 border border-amber-400/50'
+                            : 'text-slate-400 hover:text-white border border-transparent hover:bg-slate-800/60'
+                        }`}
+                      >
+                        {stop.label}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="text-[11px] text-slate-400 px-0.5">{activeHintStop.desc}</p>
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-4 pt-1 border-t border-slate-800/80">
               {/* Number of Imposters (1 to 4) */}
               <div>
                 <span id="lobby-imposters-label" className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">
@@ -825,51 +1275,324 @@ export default function Lobby() {
                 )}
               </div>
 
-              {/* Category Pack */}
-              <div>
-                <label
-                  htmlFor={effectiveGameMode === 'questions' ? 'lobby-question-category' : 'lobby-classic-category'}
-                  className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2"
-                >
-                  {effectiveGameMode === 'questions' ? 'Question Category' : 'Word Category'}
-                </label>
+              {/* Multi-Select Categories */}
+              <div className="pt-3 border-t border-slate-800/80 @container">
                 {effectiveGameMode === 'questions' ? (
-                  <select
-                    id="lobby-question-category"
-                    disabled={!isRoomReady}
-                    value={effectiveSettings.questionCategoryId || 'all'}
-                    onChange={(e) => handleUpdateSetting({ questionCategoryId: e.target.value })}
-                    className="w-full px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-2xl text-white text-base font-semibold focus:outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-400 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    <option value="all">🎲 Random / All Topics</option>
-                    {gameState.questionCategories?.map((catName) => (
-                      <option key={catName} value={catName}>
-                        {catName}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
+                        Question Categories
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 rounded-full border text-[11px] font-bold ${
+                          questionSelectionCleared
+                            ? 'bg-amber-500/15 border-amber-400/40 text-amber-200'
+                            : 'bg-indigo-500/15 border-indigo-400/40 text-indigo-200'
+                        }`}
+                      >
+                        {questionSelectionCleared
+                          ? `0 of ${questionCategories.length} selected`
+                          : isAllQuestionsSelected
+                          ? `All (${checkedQuestionCount})`
+                          : `${selectedQuestionCats.length} of ${questionCategories.length} selected`}
+                      </span>
+                    </div>
+
+                    <button
+                      id="lobby-question-categories-toggle"
+                      type="button"
+                      aria-expanded={showQuestionCategories}
+                      aria-controls="lobby-question-categories-panel"
+                      disabled={!isRoomReady}
+                      onClick={() => setShowQuestionCategories((open) => !open)}
+                      className="w-full min-h-[44px] px-3.5 py-2.5 bg-slate-950 hover:bg-slate-900 border border-slate-800 rounded-2xl text-left flex items-center justify-between gap-2 transition disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+                    >
+                      <span className="min-w-0 flex-1 text-sm font-semibold text-white break-words">
+                        {questionSelectionCleared ? (
+                          <span className="text-amber-200">No topics selected</span>
+                        ) : (
+                          <>
+                            {isAllQuestionsSelected && (
+                              <span aria-hidden="true" className="mr-1.5">🎲</span>
+                            )}
+                            {formatQuestionSummary(
+                              selectedQuestionCats,
+                              Boolean(effectiveSettings.includeAdultQuestions)
+                            )}
+                          </>
+                        )}
+                      </span>
+                      <ChevronDown
+                        aria-hidden="true"
+                        className={`w-4 h-4 flex-shrink-0 text-slate-400 transition-transform ${
+                          showQuestionCategories ? 'rotate-180' : ''
+                        }`}
+                      />
+                    </button>
+
+                    {questionSelectionCleared && (
+                      <p role="alert" className="text-[11px] text-amber-300 px-0.5 font-medium">
+                        Select at least 1 topic (or tap All Topics) to start.
+                      </p>
+                    )}
+
+                    {!questionSelectionCleared && selectedQuestionCats.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {(selectedQuestionCats.length > 6
+                          ? selectedQuestionCats.slice(0, 4)
+                          : selectedQuestionCats
+                        ).map((catName) => {
+                          const icon = getQuestionCategoryIcon(catName);
+                          return (
+                            <span
+                              key={catName}
+                              className="inline-flex items-center gap-1 pl-2.5 pr-1 py-1 rounded-full bg-indigo-500/20 border border-indigo-400/40 text-indigo-100 text-xs font-semibold max-w-full min-w-0"
+                            >
+                              <span className="min-w-0 break-words">
+                                {icon && <span aria-hidden="true" className="mr-1">{icon}</span>}
+                                {catName}
+                              </span>
+                              <button
+                                type="button"
+                                disabled={!isRoomReady}
+                                aria-label={`Remove ${catName} category`}
+                                onClick={() => handleToggleQuestionCategory(catName)}
+                                className="p-0.5 rounded-full hover:bg-indigo-400/30 text-indigo-200 hover:text-white flex-shrink-0 disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300"
+                              >
+                                <X className="w-3.5 h-3.5" aria-hidden="true" />
+                              </button>
+                            </span>
+                          );
+                        })}
+                        {selectedQuestionCats.length > 6 && (
+                          <span className="px-2.5 py-1 rounded-full bg-slate-800/80 border border-slate-700 text-slate-300 text-xs font-semibold">
+                            +{selectedQuestionCats.length - 4} more
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          disabled={!isRoomReady}
+                          onClick={handleSelectAllQuestionCategories}
+                          className="px-2.5 py-1 rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold transition disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+                        >
+                          Select All
+                        </button>
+                      </div>
+                    )}
+
+                    {showQuestionCategories && (
+                      <div
+                        id="lobby-question-categories-panel"
+                        className="p-3 bg-slate-950 border border-slate-800 rounded-2xl space-y-2.5"
+                      >
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            aria-pressed={isAllQuestionsSelected}
+                            disabled={!isRoomReady}
+                            onClick={handleSelectAllQuestionCategories}
+                            className={`px-3 py-1.5 min-h-[38px] rounded-xl text-xs font-bold border transition disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ${
+                              isAllQuestionsSelected
+                                ? 'bg-indigo-600/25 border-indigo-400 text-indigo-100'
+                                : 'bg-slate-900 border-slate-700 text-slate-300 hover:text-white hover:bg-slate-800'
+                            }`}
+                          >
+                            <span aria-hidden="true" className="mr-1">🎲</span>All Topics
+                          </button>
+                          <button
+                            type="button"
+                            disabled={!isRoomReady || checkedQuestionCount === 0}
+                            onClick={handleClearQuestionCategories}
+                            className="px-3 py-1.5 min-h-[38px] rounded-xl text-xs font-bold border bg-slate-900 border-slate-700 text-slate-300 hover:text-white hover:bg-slate-800 transition disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+                          >
+                            Clear
+                          </button>
+                          <search className="relative flex-1 min-w-[9rem]">
+                            <Search
+                              aria-hidden="true"
+                              className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                            />
+                            <input
+                              type="search"
+                              aria-label="Filter question categories"
+                              placeholder="Filter topics..."
+                              value={questionCategoryFilter}
+                              onChange={(e) => setQuestionCategoryFilter(e.target.value)}
+                              className="w-full min-h-[38px] pl-9 pr-8 py-1.5 bg-slate-900 border border-slate-800 rounded-xl text-white placeholder-slate-400 text-base sm:text-sm focus:outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-400"
+                            />
+                            {questionCategoryFilter && (
+                              <button
+                                type="button"
+                                aria-label="Clear topic filter"
+                                onClick={() => setQuestionCategoryFilter('')}
+                                className="p-1 rounded-full text-slate-400 hover:text-white absolute right-1.5 top-1/2 -translate-y-1/2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+                              >
+                                <X className="w-3.5 h-3.5" aria-hidden="true" />
+                              </button>
+                            )}
+                          </search>
+                        </div>
+
+                        <fieldset className="max-h-60 overflow-y-auto pr-1 min-w-0">
+                          <legend className="sr-only">Question Categories</legend>
+                          {filteredQuestionCategories.length === 0 ? (
+                            <p className="text-xs text-slate-400 text-center py-4">
+                              No topics match &ldquo;{questionCategoryFilter.trim()}&rdquo;.
+                            </p>
+                          ) : (
+                            <div className="grid grid-cols-1 @min-[18rem]:grid-cols-2 gap-1.5">
+                              {filteredQuestionCategories.map((catName) => {
+                                const checked = checkedQuestionCatSet.has(catName);
+                                const icon = getQuestionCategoryIcon(catName);
+                                return (
+                                  <label
+                                    key={catName}
+                                    className={`relative block min-w-0 ${
+                                      !isRoomReady ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
+                                    }`}
+                                  >
+                                    <input
+                                      type="checkbox"
+                                      className="sr-only peer"
+                                      checked={checked}
+                                      disabled={!isRoomReady}
+                                      onChange={() => handleToggleQuestionCategory(catName)}
+                                    />
+                                    <span
+                                      className={`w-full min-h-[40px] px-2.5 py-2 rounded-xl border flex items-center gap-2 text-xs font-semibold transition peer-focus-visible:ring-2 peer-focus-visible:ring-indigo-400 peer-focus-visible:ring-offset-1 peer-focus-visible:ring-offset-slate-950 ${
+                                        checked
+                                          ? 'bg-indigo-500/20 border-indigo-400 text-white shadow-sm'
+                                          : 'bg-slate-900/70 border-slate-800 text-slate-300 hover:bg-slate-800/80 hover:text-white'
+                                      }`}
+                                    >
+                                      <span
+                                        aria-hidden="true"
+                                        className={`w-4 h-4 flex-shrink-0 rounded border flex items-center justify-center transition ${
+                                          checked
+                                            ? 'bg-indigo-500 border-indigo-400 text-white'
+                                            : 'border-slate-600 bg-slate-950'
+                                        }`}
+                                      >
+                                        {checked && <Check className="w-3 h-3 stroke-[3]" />}
+                                      </span>
+                                      <span className="min-w-0 flex-1 break-words leading-snug">
+                                        {icon && <span aria-hidden="true" className="mr-1">{icon}</span>}
+                                        {catName}
+                                      </span>
+                                    </span>
+                                  </label>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </fieldset>
+                      </div>
+                    )}
+                  </div>
                 ) : (
-                  <select
-                    id="lobby-classic-category"
-                    disabled={!isRoomReady}
-                    value={effectiveSettings.categoryId}
-                    onChange={(e) => handleUpdateSetting({ categoryId: e.target.value })}
-                    className="w-full px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-2xl text-white text-base font-semibold focus:outline-none focus:border-rose-400 focus:ring-2 focus:ring-indigo-400 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    <option value="all">🎲 Random / All Categories</option>
-                    {gameState.categories?.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.icon} {c.name}
-                      </option>
-                    ))}
-                  </select>
+                  <fieldset className="min-w-0 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <legend className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
+                        Word Categories
+                      </legend>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span
+                          className={`px-2 py-0.5 rounded-full border text-[11px] font-bold ${
+                            wordSelectionCleared
+                              ? 'bg-amber-500/15 border-amber-400/40 text-amber-200'
+                              : 'bg-rose-500/15 border-rose-400/40 text-rose-200'
+                          }`}
+                        >
+                          {wordSelectionCleared
+                            ? `0 of ${wordCategories.length} selected`
+                            : isAllWordsSelected
+                            ? `All (${wordCategories.length})`
+                            : `${selectedWordIds.length} of ${wordCategories.length} selected`}
+                        </span>
+                        <button
+                          type="button"
+                          aria-pressed={isAllWordsSelected}
+                          disabled={!isRoomReady}
+                          onClick={handleSelectAllWordCategories}
+                          className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 ${
+                            isAllWordsSelected
+                              ? 'bg-rose-500/25 border-rose-400 text-rose-100'
+                              : 'bg-slate-950 border-slate-700 text-slate-300 hover:text-white hover:bg-slate-800'
+                          }`}
+                        >
+                          <span aria-hidden="true" className="mr-1">🎲</span>Select All
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!isRoomReady || checkedWordCount === 0}
+                          onClick={handleClearWordCategories}
+                          className="px-2.5 py-1 rounded-full text-[11px] font-bold border bg-slate-950 border-slate-700 text-slate-300 hover:text-white hover:bg-slate-800 transition disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
+                        >
+                          Clear
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 @min-[18rem]:grid-cols-2 @min-[34rem]:grid-cols-3 gap-2">
+                      {wordCategories.map((c) => {
+                        const checked = checkedWordIdSet.has(c.id);
+                        return (
+                          <label
+                            key={c.id}
+                            className={`relative block min-w-0 ${
+                              !isRoomReady ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              className="sr-only peer"
+                              checked={checked}
+                              disabled={!isRoomReady}
+                              onChange={() => handleToggleWordCategory(c.id)}
+                            />
+                            <span
+                              className={`w-full min-h-[44px] px-3 py-2 rounded-2xl border flex items-center gap-2 text-xs font-bold transition peer-focus-visible:ring-2 peer-focus-visible:ring-rose-400 peer-focus-visible:ring-offset-1 peer-focus-visible:ring-offset-slate-900 ${
+                                checked
+                                  ? 'bg-rose-500/20 border-rose-400 text-white shadow-sm'
+                                  : 'bg-slate-950 border-slate-800 text-slate-300 hover:bg-slate-900 hover:text-white'
+                              }`}
+                            >
+                              <span
+                                aria-hidden="true"
+                                className={`w-4 h-4 flex-shrink-0 rounded border flex items-center justify-center transition ${
+                                  checked
+                                    ? 'bg-rose-500 border-rose-400 text-white'
+                                    : 'border-slate-600 bg-slate-900'
+                                }`}
+                              >
+                                {checked && <Check className="w-3 h-3 stroke-[3]" />}
+                              </span>
+                              <span aria-hidden="true" className="text-base leading-none flex-shrink-0">
+                                {c.icon}
+                              </span>
+                              <span className="min-w-0 flex-1 break-words leading-snug">
+                                {c.name}
+                              </span>
+                            </span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                    {wordSelectionCleared ? (
+                      <p role="alert" className="text-[11px] text-amber-300 px-0.5 font-medium">
+                        Select at least 1 category (or tap Select All) to start.
+                      </p>
+                    ) : isAllWordsSelected ? (
+                      <p className="text-[11px] text-slate-400 px-0.5">
+                        All {wordCategories.length} categories included — uncheck any to exclude, or tap Clear to pick a few.
+                      </p>
+                    ) : null}
+                  </fieldset>
                 )}
               </div>
             </div>
 
-            {effectiveGameMode === 'questions' &&
-              (!effectiveSettings.questionCategoryId ||
-                effectiveSettings.questionCategoryId === 'all') && (
+            {effectiveGameMode === 'questions' && isAllQuestionsSelected && (
                 <label
                   htmlFor="lobby-include-adult"
                   className={`flex items-center justify-between gap-3 pt-3 border-t border-slate-800/80 ${
@@ -900,7 +1623,7 @@ export default function Lobby() {
               )}
           </div>
         ) : (
-          <div className="bg-slate-900/60 border border-slate-800/80 rounded-2xl p-4 mb-6 text-sm text-slate-400 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="bg-slate-900/60 border border-slate-800/80 rounded-2xl p-4 mb-6 text-sm text-slate-400 flex flex-wrap items-center justify-between gap-2">
             <div>
               Mode: <strong className="text-slate-200">
                 {gameState.settings.gameMode === 'questions' ? (
@@ -911,17 +1634,63 @@ export default function Lobby() {
               </strong>{' '}
               ({gameState.settings.imposterCount} Imposter{gameState.settings.imposterCount > 1 ? 's' : ''})
             </div>
+            {gameState.settings.doubleBlind && (
+              <span className="inline-flex flex-wrap items-center gap-1 px-2.5 py-0.5 rounded-full bg-violet-500/15 border border-violet-500/40 text-violet-200 text-xs font-bold max-w-full break-words">
+                <span aria-hidden="true" className="flex-shrink-0">🙈</span>
+                <span>
+                  Double Blind
+                  {gameState.settings.gameMode !== 'questions' &&
+                    ` · ${(DOUBLE_BLIND_LEVEL_STOPS.find((s) => s.value === (Number.isInteger(gameState.settings.imposterHintLevel) ? gameState.settings.imposterHintLevel : 2)) || DOUBLE_BLIND_LEVEL_STOPS[2]).label}`}
+                </span>
+              </span>
+            )}
+            {gameState.settings.gameMode !== 'questions' && !gameState.settings.doubleBlind && (
+              <span className="inline-flex flex-wrap items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/40 text-amber-200 text-xs font-bold max-w-full break-words">
+                <span aria-hidden="true" className="flex-shrink-0">💡</span>
+                <span>
+                  Clue Hint: {(HINT_LEVEL_STOPS.find((s) => s.value === (Number.isInteger(gameState.settings.imposterHintLevel) ? gameState.settings.imposterHintLevel : 2)) || HINT_LEVEL_STOPS[2]).label}
+                </span>
+              </span>
+            )}
             <div>
               Topic: <strong className="text-slate-200">
                 {gameState.settings.gameMode === 'questions'
-                  ? (gameState.settings.questionCategoryId === 'all' || !gameState.settings.questionCategoryId
+                  ? (guestSelectedQuestionCats.length === 0
                       ? gameState.settings.includeAdultQuestions
                         ? <><span aria-hidden="true">🎲</span> All Topics (incl. 18+)</>
                         : <><span aria-hidden="true">🎲</span> All Topics</>
-                      : gameState.settings.questionCategoryId)
-                  : (selectedClassicCategory
-                      ? <><span aria-hidden="true">{selectedClassicCategory.icon}</span> {selectedClassicCategory.name}</>
-                      : <><span aria-hidden="true">🎲</span> Random</>)}
+                      : guestSelectedQuestionCats.length === 1
+                      ? (
+                        <>
+                          {getQuestionCategoryIcon(guestSelectedQuestionCats[0]) && (
+                            <span aria-hidden="true" className="mr-1">
+                              {getQuestionCategoryIcon(guestSelectedQuestionCats[0])}
+                            </span>
+                          )}
+                          {guestSelectedQuestionCats[0]}
+                        </>
+                      )
+                      : formatQuestionSummary(guestSelectedQuestionCats, false))
+                  : (guestSelectedWordCats.length === 0
+                      ? <><span aria-hidden="true">🎲</span> All Categories</>
+                      : guestSelectedWordCats.length <= 2
+                      ? guestSelectedWordCats.map((c, idx) => (
+                          <React.Fragment key={c.id}>
+                            {idx > 0 && ', '}
+                            <span aria-hidden="true">{c.icon}</span> {c.name}
+                          </React.Fragment>
+                        ))
+                      : (
+                        <>
+                          {guestSelectedWordCats.slice(0, 2).map((c, idx) => (
+                            <React.Fragment key={c.id}>
+                              {idx > 0 && ', '}
+                              <span aria-hidden="true">{c.icon}</span> {c.name}
+                            </React.Fragment>
+                          ))}
+                          {` +${guestSelectedWordCats.length - 2} more`}
+                        </>
+                      ))}
               </strong>
             </div>
           </div>
@@ -964,57 +1733,64 @@ export default function Lobby() {
         {/* Players Grid */}
         <div className="mb-6">
           <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3 px-1">
-            Joined Players ({connectedPlayers.length}
-            {offlineCount > 0 ? ` online · ${offlineCount} offline` : ''})
+            Joined Players ({activePlayers.length})
           </h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {gameState.players.map((player) => (
-              <div
-                key={player.id}
-                className={`min-w-0 p-3.5 rounded-2xl border flex flex-wrap items-center justify-between gap-2.5 transition ${
-                  player.isConnected === false
-                    ? 'bg-slate-950/80 border-slate-800/80'
-                    : player.id === gameState.myPlayerId
-                    ? 'bg-rose-500/10 border-rose-500/40 shadow-sm'
-                    : 'bg-slate-900 border-slate-800'
-                }`}
-              >
-                <div className="flex items-center gap-2.5 min-w-[min(100%,9rem)] flex-1">
-                  <div aria-hidden="true" className="text-2xl flex-shrink-0">{player.avatar}</div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 min-w-0">
-                      <span className="font-bold text-sm text-white min-w-0 max-w-full break-words">
-                        <bdi>{player.name}</bdi>
-                      </span>
-                      {player.isHost && (
-                        <Crown className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
-                      )}
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,9rem),1fr))] gap-2">
+            {sortedPlayers.map((player) => {
+              const isMe = player.id === gameState.myPlayerId;
+              return (
+                <div
+                  key={player.id}
+                  className={`min-w-0 p-2 sm:p-2.5 rounded-2xl border flex flex-wrap items-center justify-between gap-2 transition ${
+                    isMe
+                      ? 'bg-rose-500/10 border-rose-500/40 shadow-sm'
+                      : 'bg-slate-900 border-slate-800'
+                  }`}
+                >
+                  <div className="flex items-center gap-2 min-w-0 flex-1">
+                    <PlayerAvatar avatar={player.avatar} avatarCustom={player.avatarCustom} size="md" />
+                    <div className="flex-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-x-1 gap-y-0.5 min-w-0">
+                        <span className="font-bold text-xs sm:text-sm text-white min-w-0 max-w-full break-words leading-tight">
+                          <bdi>{player.name}</bdi>
+                        </span>
+                        {player.isHost && (
+                          <Crown className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" aria-hidden="true" />
+                        )}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 mt-0.5 min-w-0">
+                        <span className="text-[11px] text-slate-300 leading-tight">
+                          {isMe ? '(You)' : 'Joined'}
+                        </span>
+                        {isMe && (
+                          <button
+                            type="button"
+                            disabled={!isRoomReady}
+                            onClick={handleOpenAvatarModal}
+                            aria-label="Customize avatar"
+                            className="flex-shrink-0 px-2 py-0.5 min-h-[20px] rounded-md bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-400/40 text-indigo-200 text-[11px] font-bold leading-tight transition disabled:opacity-50 disabled:cursor-not-allowed"
+                          >
+                            Edit
+                          </button>
+                        )}
+                      </div>
                     </div>
-                    <span className="text-xs text-slate-300 block">
-                      {player.hasLeft
-                        ? 'Left'
-                        : player.isConnected === false
-                        ? 'Offline'
-                        : player.id === gameState.myPlayerId
-                        ? '(You)'
-                        : 'Ready'}
-                    </span>
                   </div>
+                  {isHost && !isMe && (
+                    <div className="flex flex-wrap items-center gap-1 flex-shrink-0 ml-auto max-w-full">
+                      <KickPlayerButton
+                        playerId={player.id}
+                        playerName={player.name}
+                        isArmed={confirmKickId === player.id}
+                        isPending={kickingIds.has(player.id)}
+                        disabled={!isRoomReady}
+                        onKick={handleKickClick}
+                      />
+                    </div>
+                  )}
                 </div>
-                {isHost && player.id !== gameState.myPlayerId && !player.hasLeft && (
-                  <div className="flex flex-wrap items-center gap-1.5 flex-shrink-0 ml-auto max-w-full">
-                    <KickPlayerButton
-                      playerId={player.id}
-                      playerName={player.name}
-                      isArmed={confirmKickId === player.id}
-                      isPending={kickingIds.has(player.id)}
-                      disabled={!isRoomReady}
-                      onKick={handleKickClick}
-                    />
-                  </div>
-                )}
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
 
@@ -1022,6 +1798,7 @@ export default function Lobby() {
 
       {/* Action Footer (Sticky at bottom so always visible) */}
       <div className="sticky bottom-0 z-20 bg-slate-950/95 backdrop-blur-md pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] border-t border-slate-800/80 -mx-4 px-4 sm:mx-0 sm:px-0 shadow-[0_-10px_25px_rgba(0,0,0,0.6)]">
+        <ScrollFadeBar variant="sticky" />
         {/* Error message (kept in sticky footer so visible in large rooms) */}
         {error && (
           <div role="alert" aria-live="assertive" className="mb-2 flex items-center gap-2 p-2.5 bg-rose-500/10 border border-rose-500/20 rounded-xl text-rose-300 text-xs">
@@ -1045,7 +1822,9 @@ export default function Lobby() {
             </button>
             {!canStart && (
               <p className="text-center text-xs text-amber-400 mt-1.5 font-medium">
-                Need at least {minPlayers} players to start ({connectedPlayers.length}/{minPlayers} joined).
+                {activePlayers.length < minPlayers
+                  ? `Need at least ${minPlayers} players to start (${activePlayers.length}/${minPlayers} joined).`
+                  : 'Select at least 1 category to start.'}
               </p>
             )}
           </div>
@@ -1140,6 +1919,13 @@ export default function Lobby() {
             />
           </Suspense>
         </ErrorBoundary>
+      )}
+      {/* Custom Avatar Modal (Lobby) */}
+      {renderAvatarCustomizerModal(
+        myPlayer?.avatar || avatar,
+        myPlayer ? (myPlayer.avatarCustom ?? null) : avatarCustom,
+        handleSaveLobbyAvatar,
+        !isRoomReady
       )}
     </div>
   );
