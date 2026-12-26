@@ -109,14 +109,19 @@ function selectContentEncoding(acceptEncodingHeader) {
     const name = rawName ? rawName.trim().toLowerCase() : '';
     if (!name) continue;
     let q = 1;
+    let invalid = false;
     for (const p of params) {
-      const m = p.trim().match(/^q\s*=\s*([0-9]*\.?[0-9]+)$/i);
-      if (m) {
-        q = Number(m[1]);
-        if (!Number.isFinite(q) || q < 0) q = 0;
-        if (q > 1) q = 1;
+      const trimmed = p.trim();
+      if (!/^q\s*=/i.test(trimmed)) continue;
+      // RFC 9110 §12.4.2 qvalue: leading 0 (optional "." digits) or 1 (optional "." zeros)
+      const m = trimmed.match(/^q\s*=\s*(0(?:\.[0-9]*)?|1(?:\.0*)?)$/i);
+      if (!m) {
+        invalid = true;
+        break;
       }
+      q = Number(m[1]);
     }
+    if (invalid) continue;
     if (name === '*') wildcardQ = q;
     else qualities[name] = q;
   }

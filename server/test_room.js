@@ -3835,6 +3835,109 @@ console.log('✅ Round 14 Bug 1 (createRoom solo-room vacancy before maxRooms ca
 }
 console.log('✅ Round 15 Bug 1 (Vary: Origin emitted on dynamic CORS responses including disallowed Origin) verified');
 
+// Round 15 Bug 2: selectContentEncoding RFC 9110 §12.4.2 qvalue parsing and malformed q= rejection
+{
+  const http = require('http');
+  const vm = require('vm');
+  const zlib = require('zlib');
+  const express = require('express');
+
+  const indexSrc = fs.readFileSync(path.join(__dirname, 'index.js'), 'utf8');
+  const compStart = indexSrc.indexOf('const MIN_COMPRESS_BYTES = 1024;');
+  const compEnd = indexSrc.indexOf('// Apply HTTP security headers');
+  assert.ok(compStart !== -1 && compEnd !== -1, 'Could not extract selectContentEncoding from server/index.js');
+  const snippet = indexSrc.slice(compStart, compEnd) + '\nmodule.exports = { selectContentEncoding, httpCompressionMiddleware };';
+  const sandbox = { zlib, Buffer, module: { exports: {} } };
+  vm.runInNewContext(snippet, sandbox);
+  const { selectContentEncoding, httpCompressionMiddleware } = sandbox.module.exports;
+
+  const cases = [
+    // Valid RFC 9110 qvalue edge cases
+    ['br;q=0., gzip;q=0.5', 'gzip'],
+    ['br;q=1., gzip;q=0.5', 'br'],
+    ['br;Q=0., gzip;Q=0.5', 'gzip'],
+    ['br; q = 0. , gzip; q = 0.5', 'gzip'],
+    ['br;q=1.000, gzip;q=0.5', 'br'],
+    ['br;q=0.000, gzip;q=0.001', 'gzip'],
+    ['gzip;q=0.8, br;q=0.5', 'gzip'],
+    ['br;q=0.5, gzip;q=0.5', 'br'],
+    ['br, gzip', 'br'],
+    ['gzip', 'gzip'],
+    ['deflate', null],
+    ['br;q=0, *;q=1', 'gzip'],
+    ['br;q=0, gzip;q=0, *;q=1', null],
+    ['br;quality=0.5, gzip;q=0.8', 'br'],
+    ['', null],
+    [null, null],
+    [undefined, null],
+    // Malformed q= parameters must be ignored (never promoted to q=1)
+    ['gzip;q=-0.5, br;q=0.1', 'br'],
+    ['gzip;q=abc, br;q=0.5', 'br'],
+    ['br;q=, gzip;q=0.5', 'gzip'],
+    ['*;q=invalid', null],
+    ['br;q=1.5, gzip;q=0.5', 'gzip'],
+    ['br;q=NaN, gzip;q=0.5', 'gzip'],
+    ['br;q=1.0001, gzip;q=0.5', 'gzip'],
+    ['br;q=.5, gzip;q=0.4', 'gzip'],
+    ['br;q=0.5;q=invalid, gzip;q=0.2', 'gzip'],
+    ['gzip;q=invalid, br;q=invalid', null],
+    ['br;q=0, br;q=invalid', null],
+    ['br;q=0.5, br;q=invalid', 'br'],
+    ['gzip;q=0, gzip;q=invalid, br;q=0.1', 'br']
+  ];
+  for (const [header, expected] of cases) {
+    assert.strictEqual(
+      selectContentEncoding(header),
+      expected,
+      `selectContentEncoding(${JSON.stringify(header)}) expected ${JSON.stringify(expected)}`
+    );
+  }
+
+  // Verify end-to-end HTTP negotiation through httpCompressionMiddleware
+  const app = express();
+  app.use(httpCompressionMiddleware);
+  app.get('/payload', (req, res) => {
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.end('compressible-payload-'.repeat(120));
+  });
+  const srv = http.createServer(app);
+  await new Promise((resolve) => srv.listen(0, '127.0.0.1', resolve));
+  const port = srv.address().port;
+  const getEncoding = (acceptEncoding) => new Promise((resolve, reject) => {
+    const req = http.request(
+      {
+        hostname: '127.0.0.1',
+        port,
+        path: '/payload',
+        method: 'GET',
+        agent: false,
+        headers: { Connection: 'close', 'Accept-Encoding': acceptEncoding }
+      },
+      (res) => {
+        res.resume();
+        res.on('end', () => resolve({ status: res.statusCode, encoding: res.headers['content-encoding'] || null }));
+        res.on('error', reject);
+      }
+    );
+    req.on('error', reject);
+    req.end();
+  });
+
+  try {
+    assert.deepStrictEqual(await getEncoding('br;q=0., gzip;q=0.5'), { status: 200, encoding: 'gzip' });
+    assert.deepStrictEqual(await getEncoding('br;q=1., gzip;q=0.5'), { status: 200, encoding: 'br' });
+    assert.deepStrictEqual(await getEncoding('gzip;q=-0.5, br;q=0.1'), { status: 200, encoding: 'br' });
+    assert.deepStrictEqual(await getEncoding('gzip;q=abc, br;q=0.5'), { status: 200, encoding: 'br' });
+    assert.deepStrictEqual(await getEncoding('br;q=, gzip;q=0.5'), { status: 200, encoding: 'gzip' });
+    assert.deepStrictEqual(await getEncoding('*;q=invalid'), { status: 200, encoding: null });
+    assert.deepStrictEqual(await getEncoding('br;q=1.5, gzip;q=0.5'), { status: 200, encoding: 'gzip' });
+  } finally {
+    if (typeof srv.closeAllConnections === 'function') srv.closeAllConnections();
+    await new Promise((resolve) => srv.close(resolve));
+  }
+}
+console.log('✅ Round 15 Bug 2 (selectContentEncoding RFC 9110 qvalue syntax & malformed q= rejection) verified');
+
 console.log('\n🎉 ALL ROOM MANAGER, MULTI-IMPOSTER, QUESTION MODE & CUSTOM QUESTION TESTS PASSED!\n');
 } finally {
   roomManager.lobbyGraceMs = 30000;
