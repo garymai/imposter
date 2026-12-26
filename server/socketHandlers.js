@@ -28,6 +28,47 @@ const SOCKET_EVENT_MAX_PER_WINDOW =
     : 20;
 
 const RATE_LIMITED_ERROR = 'Too many requests. Please slow down.';
+const BROADCAST_COALESCE_MS = 20;
+
+const pendingBroadcastTimers = new Map(); // roomCode -> Timeout
+const lastBroadcastPhase = new Map(); // roomCode -> string
+
+function clearPendingBroadcasts(roomCode) {
+  if (roomCode !== undefined && roomCode !== null) {
+    const timer = pendingBroadcastTimers.get(roomCode);
+    if (timer) {
+      clearTimeout(timer);
+      pendingBroadcastTimers.delete(roomCode);
+    }
+    lastBroadcastPhase.delete(roomCode);
+    return;
+  }
+  for (const timer of pendingBroadcastTimers.values()) {
+    clearTimeout(timer);
+  }
+  pendingBroadcastTimers.clear();
+  lastBroadcastPhase.clear();
+}
+
+function emitRoomStateNow(io, room) {
+  if (!io || !room || !room.code) return;
+  const liveRoom = roomManager.rooms.get(room.code);
+  if (liveRoom && liveRoom !== room) {
+    clearPendingBroadcasts(room.code);
+    return;
+  }
+  if (!liveRoom && roomManager.rooms.size > 0 && !room.players) {
+    clearPendingBroadcasts(room.code);
+    return;
+  }
+  const targetRoom = liveRoom || room;
+  lastBroadcastPhase.set(targetRoom.code, targetRoom.phase);
+  targetRoom.players.forEach(player => {
+    if (!player.isConnected) return;
+    const clientState = roomManager.getClientState(targetRoom, player.id);
+    io.to(player.id).emit('room_state', clientState);
+  });
+}
 
 function parseTrustProxySetting(val) {
   if (val === undefined || val === null || val === '') return false;
@@ -198,13 +239,45 @@ function checkCreateRoomRateLimit(socket) {
   return createRoomLimiter.consume(getClientIp(socket));
 }
 
-function broadcastRoomState(io, room) {
-  if (!room) return;
-  room.players.forEach(player => {
-    if (!player.isConnected) return;
-    const clientState = roomManager.getClientState(room, player.id);
-    io.to(player.id).emit('room_state', clientState);
-  });
+function broadcastRoomState(io, room, options = {}) {
+  if (!io || !room || !room.code) return;
+  const roomCode = room.code;
+  const liveRoom = roomManager.rooms.get(roomCode);
+  if (liveRoom && liveRoom !== room) {
+    clearPendingBroadcasts(roomCode);
+    return;
+  }
+  const prevPhase = lastBroadcastPhase.get(roomCode);
+  const immediate =
+    Boolean(options && options.immediate) ||
+    prevPhase === undefined ||
+    prevPhase !== room.phase;
+
+  if (immediate) {
+    const pending = pendingBroadcastTimers.get(roomCode);
+    if (pending) {
+      clearTimeout(pending);
+      pendingBroadcastTimers.delete(roomCode);
+    }
+    emitRoomStateNow(io, liveRoom || room);
+    return;
+  }
+
+  if (pendingBroadcastTimers.has(roomCode)) {
+    return;
+  }
+
+  const timer = setTimeout(() => {
+    pendingBroadcastTimers.delete(roomCode);
+    const currentRoom = roomManager.rooms.get(roomCode);
+    if (!currentRoom) {
+      lastBroadcastPhase.delete(roomCode);
+      return;
+    }
+    emitRoomStateNow(io, currentRoom);
+  }, BROADCAST_COALESCE_MS);
+  if (timer.unref) timer.unref();
+  pendingBroadcastTimers.set(roomCode, timer);
 }
 
 function parsePayload(payload, callback) {
@@ -251,7 +324,9 @@ function registerSocketHandlers(io, socket) {
         socket.leave(`room_${prevCode}`);
         const prevRoom = roomManager.rooms.get(prevCode);
         if (prevRoom) {
-          broadcastRoomState(io, prevRoom);
+          broadcastRoomState(io, prevRoom, { immediate: true });
+        } else {
+          clearPendingBroadcasts(prevCode);
         }
       }
 
@@ -261,7 +336,7 @@ function registerSocketHandlers(io, socket) {
       if (typeof cb === 'function') {
         cb({ success: true, roomCode: room.code, reconnectToken, state: clientState });
       }
-      broadcastRoomState(io, room);
+      broadcastRoomState(io, room, { immediate: true });
     } catch (err) {
       if (typeof cb === 'function') cb({ error: err.message });
     }
@@ -303,7 +378,9 @@ function registerSocketHandlers(io, socket) {
         socket.leave(`room_${prevCode}`);
         const prevRoom = roomManager.rooms.get(prevCode);
         if (prevRoom) {
-          broadcastRoomState(io, prevRoom);
+          broadcastRoomState(io, prevRoom, { immediate: true });
+        } else {
+          clearPendingBroadcasts(prevCode);
         }
       }
 
@@ -377,7 +454,7 @@ function registerSocketHandlers(io, socket) {
         if (typeof cb === 'function') cb({ error: res.error });
         return;
       }
-      broadcastRoomState(io, res.room);
+      broadcastRoomState(io, res.room, { immediate: true });
       if (typeof cb === 'function') cb({ success: true });
     } catch (err) {
       if (typeof cb === 'function') cb({ error: err.message });
@@ -540,7 +617,7 @@ function registerSocketHandlers(io, socket) {
 
       const room = roomManager.nextClue(roomCode, socket.id, data.expectedIndex);
       if (room) {
-        broadcastRoomState(io, room);
+        broadcastRoomState(io, room, { immediate: true });
         if (typeof cb === 'function') cb({ success: true });
       } else if (typeof cb === 'function') {
         cb({ error: 'Cannot advance clue right now' });
@@ -566,7 +643,7 @@ function registerSocketHandlers(io, socket) {
 
       const room = roomManager.startVoting(roomCode, socket.id);
       if (room) {
-        broadcastRoomState(io, room);
+        broadcastRoomState(io, room, { immediate: true });
         if (typeof cb === 'function') cb({ success: true });
       } else if (typeof cb === 'function') {
         cb({ error: 'Cannot start voting right now' });
@@ -650,7 +727,7 @@ function registerSocketHandlers(io, socket) {
         return;
       }
 
-      broadcastRoomState(io, res.room);
+      broadcastRoomState(io, res.room, { immediate: true });
       if (typeof cb === 'function') cb({ success: true });
     } catch (err) {
       if (typeof cb === 'function') cb({ error: err.message });
@@ -698,7 +775,7 @@ function registerSocketHandlers(io, socket) {
         }
       }
 
-      broadcastRoomState(io, res.room);
+      broadcastRoomState(io, res.room, { immediate: true });
       if (typeof cb === 'function') {
         cb({ success: true, kickedPlayerName: res.kickedPlayerName });
       }
@@ -727,7 +804,7 @@ function registerSocketHandlers(io, socket) {
         return;
       }
 
-      broadcastRoomState(io, res.room);
+      broadcastRoomState(io, res.room, { immediate: true });
       if (typeof cb === 'function') cb({ success: true, phase: res.room.phase });
     } catch (err) {
       if (typeof cb === 'function') cb({ error: err.message });
@@ -754,7 +831,7 @@ function registerSocketHandlers(io, socket) {
         return;
       }
 
-      broadcastRoomState(io, res.room);
+      broadcastRoomState(io, res.room, { immediate: true });
       if (typeof cb === 'function') cb({ success: true });
     } catch (err) {
       if (typeof cb === 'function') cb({ error: err.message });
@@ -771,7 +848,9 @@ function registerSocketHandlers(io, socket) {
       }
       const res = roomManager.leaveRoom(socket.id, { explicit: true });
       if (res && res.room && !res.deleted) {
-        broadcastRoomState(io, res.room);
+        broadcastRoomState(io, res.room, { immediate: true });
+      } else if (roomCode && (!res || res.deleted || !roomManager.rooms.has(roomCode))) {
+        clearPendingBroadcasts(roomCode);
       }
       if (typeof cb === 'function') cb({ success: true });
     } catch (err) {
@@ -782,9 +861,12 @@ function registerSocketHandlers(io, socket) {
   // 11. Disconnect
   socket.on('disconnect', () => {
     try {
+      const roomCode = roomManager.socketToRoom.get(socket.id);
       const res = roomManager.leaveRoom(socket.id);
       if (res && res.room && !res.deleted) {
-        broadcastRoomState(io, res.room);
+        broadcastRoomState(io, res.room, { immediate: true });
+      } else if (roomCode && (!res || res.deleted || !roomManager.rooms.has(roomCode))) {
+        clearPendingBroadcasts(roomCode);
       }
     } catch (err) {
       console.error('Error during disconnect cleanup:', err.message);
@@ -795,6 +877,7 @@ function registerSocketHandlers(io, socket) {
 module.exports = {
   registerSocketHandlers,
   broadcastRoomState,
+  clearPendingBroadcasts,
   getClientIp,
   createBoundedRateLimiter
 };

@@ -19,7 +19,7 @@ const tempCustomFile = path.join(os.tmpdir(), `imposter_e2e_custom_${process.pid
 process.env.CUSTOM_QUESTIONS_PATH = tempCustomFile;
 fs.writeFileSync(tempCustomFile, '[]', 'utf-8');
 
-const { registerSocketHandlers } = require('./socketHandlers');
+const { registerSocketHandlers, clearPendingBroadcasts } = require('./socketHandlers');
 const roomManager = require('./roomManager');
 const { getLocalIpAddress } = require('./networkUtils');
 
@@ -838,6 +838,107 @@ async function runE2ESimulation() {
         `Expected player_ready burst to hit rate limit >=10 times (got ${prRateLimited}, success=${prSuccess})`
       );
       console.log('✅ player_ready rate limiting and duplicate broadcast suppression verified');
+
+      // 24. Round 12 Commit 2: Coalesce rapid same-phase room_state broadcasts during 24p bursts
+      const cHost = await createClientWithIp('198.51.100.140');
+      const cBots = [];
+      for (let i = 1; i <= 23; i++) {
+        cBots.push(await createClientWithIp(`198.51.100.${140 + i}`));
+      }
+      const cCreate = await emitAck(cHost, 'create_room', { playerName: 'CoalesceHost', avatar: '👑' });
+      assert.ok(cCreate.success);
+      let cJoinFrames = 0;
+      const onCJoin = () => { cJoinFrames += 1; };
+      cHost.on('room_state', onCJoin);
+      await Promise.all(
+        cBots.map((bot, idx) =>
+          emitAck(bot, 'join_room', {
+            roomCode: cCreate.roomCode,
+            playerName: `CoBot${idx + 1}`,
+            avatar: '🐶'
+          })
+        )
+      );
+      await new Promise((r) => setTimeout(r, 80));
+      cHost.off('room_state', onCJoin);
+      assert.strictEqual(latestState.get(cHost).players.length, 24, 'All 24 players present after coalesced join burst');
+      assert.ok(
+        cJoinFrames < 10,
+        `Expected 23-player join burst to coalesce to <10 host room_state frames (got ${cJoinFrames})`
+      );
+
+      // Simultaneous player_ready burst (23 non-last + 1 last triggering phase change)
+      assert.ok((await emitAck(cHost, 'update_settings', { newSettings: { imposterCount: 4 } })).success);
+      assert.ok((await emitAck(cHost, 'start_game', {})).success);
+      await new Promise((r) => setTimeout(r, 60));
+      let cReadyFrames = 0;
+      const onCReady = () => { cReadyFrames += 1; };
+      cHost.on('room_state', onCReady);
+      await Promise.all(cBots.map((bot) => emitAck(bot, 'player_ready', {})));
+      await new Promise((r) => setTimeout(r, 60));
+      cHost.off('room_state', onCReady);
+      assert.strictEqual(latestState.get(cHost).players.filter((p) => p.ready).length, 23);
+      assert.ok(
+        cReadyFrames < 10,
+        `Expected 23-player ready burst to coalesce to <10 host room_state frames (got ${cReadyFrames})`
+      );
+      // Final player_ready changes phase immediately
+      const tPhaseStart = Date.now();
+      const cluePhasePromise = new Promise((resolve) => {
+        const handler = (s) => {
+          if (s && s.phase === 'clue_round') {
+            cHost.off('room_state', handler);
+            resolve(Date.now() - tPhaseStart);
+          }
+        };
+        cHost.on('room_state', handler);
+      });
+      await emitAck(cHost, 'player_ready', {});
+      const clueLatencyMs = await cluePhasePromise;
+      assert.strictEqual(latestState.get(cHost).phase, 'clue_round');
+
+      // Question Mode 23-player answer burst coalescing
+      assert.ok((await emitAck(cHost, 'play_again', {})).success);
+      assert.ok((await emitAck(cHost, 'update_settings', { newSettings: { gameMode: 'questions', imposterCount: 4 } })).success);
+      assert.ok((await emitAck(cHost, 'start_game', {})).success);
+      await new Promise((r) => setTimeout(r, 60));
+      let cAnsFrames = 0;
+      const onCAns = () => { cAnsFrames += 1; };
+      cHost.on('room_state', onCAns);
+      await Promise.all(cBots.map((bot, idx) => emitAck(bot, 'submit_answer', { answer: `Ans${idx}` })));
+      await new Promise((r) => setTimeout(r, 60));
+      cHost.off('room_state', onCAns);
+      assert.strictEqual(latestState.get(cHost).players.filter((p) => p.hasAnswered).length, 23);
+      assert.ok(
+        cAnsFrames < 10,
+        `Expected 23-player answer burst to coalesce to <10 host room_state frames (got ${cAnsFrames})`
+      );
+
+      // Final answer changes phase to question_reveal immediately; 23-player vote burst coalesces
+      assert.ok((await emitAck(cHost, 'submit_answer', { answer: 'HostAns' })).success);
+      await new Promise((r) => setTimeout(r, 60));
+      assert.strictEqual(latestState.get(cHost).phase, 'question_reveal');
+      assert.ok((await emitAck(cHost, 'start_voting', {})).success);
+      await new Promise((r) => setTimeout(r, 60));
+      assert.strictEqual(latestState.get(cHost).phase, 'voting');
+      const allIds = latestState.get(cHost).players.map((p) => p.id);
+      let cVoteFrames = 0;
+      const onCVote = () => { cVoteFrames += 1; };
+      cHost.on('room_state', onCVote);
+      await Promise.all(
+        cBots.map((bot) => {
+          const targets = allIds.filter((id) => id !== bot.id).slice(0, 4);
+          return emitAck(bot, 'submit_vote', { targetIds: targets });
+        })
+      );
+      await new Promise((r) => setTimeout(r, 60));
+      cHost.off('room_state', onCVote);
+      assert.strictEqual(latestState.get(cHost).players.filter((p) => p.hasVoted).length, 23);
+      assert.ok(
+        cVoteFrames < 10,
+        `Expected 23-player vote burst to coalesce to <10 host room_state frames (got ${cVoteFrames})`
+      );
+      console.log(`✅ 24p burst coalescing verified (joins=${cJoinFrames}, ready=${cReadyFrames}, answers=${cAnsFrames}, votes=${cVoteFrames}, phaseFlush=${clueLatencyMs}ms)`);
     } finally {
       if (prevTrustProxy === undefined) delete process.env.TRUST_PROXY;
       else process.env.TRUST_PROXY = prevTrustProxy;
@@ -846,6 +947,7 @@ async function runE2ESimulation() {
     console.log('\n🎉 FULL-STACK END-TO-END SIMULATION PASSED COMPLETELY!\n');
   } finally {
     roomManager.lobbyGraceMs = 30000;
+    clearPendingBroadcasts();
     allClients.forEach((c) => {
       try {
         c.disconnect();

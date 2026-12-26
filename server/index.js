@@ -5,7 +5,7 @@ const zlib = require('zlib');
 const { Server } = require('socket.io');
 const path = require('path');
 const cors = require('cors');
-const { registerSocketHandlers } = require('./socketHandlers');
+const { registerSocketHandlers, clearPendingBroadcasts } = require('./socketHandlers');
 const roomManager = require('./roomManager');
 const { getLocalIpAddress } = require('./networkUtils');
 
@@ -492,6 +492,8 @@ async function gracefulShutdown(signal) {
     process.exit(1);
   }, 5000);
   if (safetyTimer.unref) safetyTimer.unref();
+
+  clearPendingBroadcasts();
 
   try {
     await new Promise((resolve) => {
