@@ -16,14 +16,14 @@ Up to **24 players** join on their own smartphones via a 4-letter room code (Jac
 - **Imposter Teammates**: In multi-imposter games, the host can toggle `allowImposterTeammateReveal` to control whether imposters can see their teammates.
 
 ### 1. 🕵️ Classic Word Mode
-- **Content Pool**: **6 categories** containing **124 words** (`server/words.json`).
-- **Secret Roles**: Innocents see the Secret Word (e.g., *Pizza*); Imposter(s) see only the category.
-- **Clue Round**: Players take turns giving a 1-word or short clue aloud (disconnected speakers are automatically skipped after a 15-second grace period).
+- **Content Pool**: **6 categories** containing **124 words** (`server/words.json`) with **3 curated clue hints per word** (`server/word_hints.json`: *Vague*, *Balanced*, and *Close*). Hosts can play **All Categories** or **multi-select** any combination of word categories.
+- **Secret Roles**: Innocents see the Secret Word (e.g., *Pizza*); Imposter(s) see only the category — plus an optional **Imposter Clue Hint** controlled by the host's 4-position slider (`Off` / `Vague` / `Balanced` [default] / `Close`, shown on the Imposter's `RoleCard` only).
+- **Clue Round**: Players take turns giving a 1-word or short clue aloud (kept in speaking order).
 - **Discussion & Voting**: Vote out who you believe is the Imposter (in multi-imposter rounds, every player selects `requiredVotes` distinct non-self suspects).
-- **Shared Last Stand**: If all imposters are caught, they share **1 final guess** with **5 multiple-choice options** (the secret word + 4 same-category distractors) or free-text entry to steal the win. The host can also skip the guess (`Skip Imposter Guess` / `skip_imposter_guess`) if the caught imposter(s) are AFK or disconnected.
+- **Shared Last Stand**: If all imposters are caught, they share **1 final guess** with **5 multiple-choice options** (the secret word + 4 same-category distractors) or free-text entry to steal the win. The host can also skip the guess (`Skip Imposter Guess` / `skip_imposter_guess`) if the caught imposter(s) are AFK.
 
 ### 2. ❓ Question Imposter Mode
-- **Content Pool**: **120 curated question pairs** across **34 categories** (`server/questions.json`). The **After Dark (18+)** category (19 pairs) is **excluded by default** when playing *All Topics* unless explicitly selected or opted in via `includeAdultQuestions`.
+- **Content Pool**: **120 curated question pairs** across **34 categories** (`server/questions.json`). Hosts can play **All Topics** or filter and **multi-select** any combination of categories (including **Custom Questions**). The **After Dark (18+)** category (19 pairs) is **excluded by default** when playing *All Topics* unless explicitly selected or opted in via `includeAdultQuestions`.
 - **Secret Questions**: Everyone receives a secret prompt and types in an answer:
   - Innocents receive the **Normal Question** (e.g., *"What is an essential item you always pack for an overnight trip?"*).
   - Imposter(s) receive a subtly different **Imposter Question** (e.g., *"What is an essential item you always bring for a full day at the beach?"*).
@@ -38,6 +38,27 @@ Up to **24 players** join on their own smartphones via a 4-letter room code (Jac
     - Saved templates are stored locally in browser `localStorage` (up to **30** templates).
     - > **Warning:** By default, persisted custom questions are written to the git-tracked file `server/custom_questions.json`. Set the `CUSTOM_QUESTIONS_PATH` environment variable to a path outside the repo (or a temp file during testing) to avoid dirtying your working tree.
 
+### 3. 🙈 Double Blind Mode (Modifier Toggle)
+The host can enable **Double Blind Mode** (`doubleBlind`) on top of **either** Classic Word or Question Imposter so Imposters don't know they're Imposters:
+- **Classic Word + Double Blind**:
+  - Instead of seeing `??? HIDDEN ???`, Imposter(s) receive a **decoy word** on a neutral card — nobody sees their role or teammate imposters during `role_reveal`, `clue_round`, or `voting`, and every player has **Peek Word**.
+  - **Decoy Word Closeness** (`imposterHintLevel`): uses the unified 4-stop slider (**Random** / **Vague** / **Balanced** [default] / **Close**) backed by **90 multi-tier sets** across all 6 categories in `server/double_blind_words.json` (`close`, `balanced`, and `vague` decoys with per-room anti-repeat and 50/50 direction swap, or two random words from the same category at `Random`).
+  - **Last Stand Plot Twist**: When all Imposters are caught, their roles are revealed in `imposter_guess` along with their decoy word and 5 unique word options (excluding both the real and decoy words) to try to steal the win.
+  - **Results**: Reveals both the **Innocent Word** and **Imposter Decoy Word** side-by-side.
+- **Question Imposter + Double Blind**:
+  - Roles and the **majority/normal question stay hidden** through `question_answering`, `question_reveal`, and `voting` (`Who Had the Odd Question?`, with a private **Peek Question** toggle).
+  - **Results**: Reveals the roles and both questions side-by-side.
+
+---
+
+## 🎨 Custom Avatars & Mobile UX
+
+- **Custom Avatars (Hats & Freehand Drawing)**: Open **Customize Avatar** on the Home screen or in the **Lobby** (nickname stays locked after joining; avatars lock once a round starts). Choose a base emoji, add one of **13 inline SVG hats/accessories**, and freehand draw **unlimited strokes** with **10 colors**, **adjustable pen size slider**, **Undo** (per stroke while editing), and **Clear** — saved as a compact **128×128** WebP/PNG overlay validated on the server (`img-src 'self' data:` CSP compliant).
+- **Results Winner Showcase**: The top hero on **Results** displays the winning group's customized avatars.
+- **Join Flow & Player Lists**: Room code sits at the bottom of the Join form so Nickname and Avatar customization stay grouped; **`(You)` is pinned at index 0** in Lobby, Answers Submitted, Submitted Answers, Votes Submitted, and Results (Clue Round keeps actual speaking order); compact 2-column mobile grids auto-reflow to 1 column at 200% zoom.
+- **Scroll Indicator**: A clear bottom gradient fade appears whenever content extends below the fold.
+- **Streamlined Role Reveal**: Tap anywhere on the card to reveal/hide (no duplicate footer button) and tap the high-contrast emerald **Ready** button.
+
 ---
 
 ## 🛡️ Host AFK Recovery & Session Lifecycle
@@ -47,12 +68,11 @@ Up to **24 players** join on their own smartphones via a 4-letter room code (Jac
   - **Force Advance** (`force_advance`) — unstick `role_reveal`, `question_answering`, or `voting` when someone is AFK.
   - **Skip Imposter Guess** (`skip_imposter_guess`) — resolve the round if the caught imposter(s) cannot submit a Last Stand guess.
   - **End Round** (`play_again`) — return all connected players to the lobby cleanly.
-- **Reconnection & Grace Timers**:
-  - Automatic client rejoin retries up to **5 attempts** with exponential backoff (**1s–8s**).
-  - **30-second** lobby disconnect grace window before removing a transiently disconnected player.
-  - **15-second** clue-round speaker disconnect grace window before automatically advancing the turn.
-  - **5-minute** empty-room cleanup timer after all players disconnect or leave.
-  - **Mid-voting ballot clear**: If a voted target disconnects/leaves or is kicked mid-voting (or `requiredVotes` shrinks), affected ballots are cleared safely so players can re-vote.
+- **Lock-Screen Resilience & Session Lifecycle**:
+  - Players are **never** marked "Offline", auto-removed, auto-skipped, or stripped of Host status on transient phone lock-screen or app-switch disconnects — players leave only via explicit **Leave** or Host **Kick**.
+  - Automatic client rejoin retries up to **5 attempts** with exponential backoff (**1s–8s**), and wakes/retries automatically on `visibilitychange`, `online`, and `pageshow`.
+  - **30-minute** empty-room cleanup timer after all players disconnect or leave.
+  - **Mid-voting ballot clear**: If a voted target leaves or is kicked mid-voting (or `requiredVotes` shrinks), affected ballots are cleared safely so players can re-vote.
 
 ---
 
@@ -104,7 +124,7 @@ To look up your local IP manually:
 | `npm run dev:client` | Run only the Vite React dev server (`client/`). |
 | `npm run build` / `npm run build:client` | Build the production frontend bundle into `client/dist`. |
 | `npm run test:unit` | Run unit & regression tests (`server/test_room.js`). |
-| `npm run test:e2e` | Run the **24-section** full-stack Socket.IO simulation (`server/test_e2e_simulation.js`, incl. 12p/4-imposter, 24p LAN join, 24p burst coalescing, Question Mode + custom questions, AFK recovery, `TRUST_PROXY`, rate limits, and `player_ready` suppression). |
+| `npm run test:e2e` | Run the **27-section** full-stack Socket.IO simulation (`server/test_e2e_simulation.js`, incl. 12p/4-imposter, 24p LAN join, 24p burst coalescing, Question Mode + custom questions, Double Blind Classic & Question Mode, custom avatar sync/lock, Imposter clue hints, AFK recovery, `TRUST_PROXY`, rate limits, and `player_ready` suppression). |
 | `npm test` | Run `test:unit` followed by `test:e2e`. |
 | `npm run test:browser` | Run the zero-dep headless browser E2E, CSP, a11y, focus-trap & 150–200% zoom suite (`server/test_browser_e2e.js`). Requires `client/dist` to be built and a Chromium/Chrome/Edge binary (auto-detected or set via `BROWSER_PATH`). |
 

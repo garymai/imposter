@@ -514,24 +514,24 @@ assert.ifError(okSkipConnected.error);
 assert.strictEqual(okSkipConnected.room.phase, 'results');
 assert.strictEqual(okSkipConnected.room.winner, 'innocents');
 assert.match(okSkipConnected.room.winReason, /skipped/i);
-// Also verify disconnected imposter skip message
-roomManager.leaveRoom(newImpId2);
+// Ensure a non-host player disconnects transiently before testing playAgain + startGame (#8)
+const discNonHost = recGame.room.players.find(p => p.id !== recGame.room.hostId);
+roomManager.leaveRoom(discNonHost.id);
 
-// playAgain keeps transiently disconnected players with lobby grace timer (prunes hasLeft players)
-roomManager.lobbyGraceMs = 40;
-roomManager.playAgain(hCode, recGame.room.hostId);
-assert.strictEqual(recGame.room.players.length, 3, 'Transiently disconnected player kept on playAgain with grace timer');
+// playAgain keeps transiently disconnected players WITHOUT lobby grace timers (#8 lock-screen resilience)
+assert.ifError(roomManager.playAgain(hCode, recGame.room.hostId).error);
+assert.strictEqual(recGame.room.players.length, 3, 'Transiently disconnected player kept on playAgain without timer');
 assert.strictEqual(
-  roomManager.lobbyDisconnectTimers.has(`${hCode}:${origImpPlayer.name.toLowerCase()}`),
-  true,
-  'Transiently disconnected player gets lobby grace timer on playAgain'
+  roomManager.lobbyDisconnectTimers.has(`${hCode}:${discNonHost.name.toLowerCase()}`),
+  false,
+  'No lobby disconnect timer scheduled on playAgain'
 );
-await new Promise(r => setTimeout(r, 80));
-assert.strictEqual(recGame.room.players.length, 2, 'Transiently disconnected player pruned after grace timer expires');
-roomManager.lobbyGraceMs = 30000;
-console.log('✅ Mid-game reconnect migration, permission guards, skipImposterGuess, and grace-timed playAgain verified');
+assert.ifError(roomManager.startGame(hCode, recGame.room.hostId).error);
+assert.strictEqual(recGame.room.players.length, 3, 'Disconnected lobby player preserved on startGame');
+assert.ifError(roomManager.playAgain(hCode, recGame.room.hostId).error);
+console.log('✅ Mid-game reconnect migration, permission guards, skipImposterGuess, and lock-screen playAgain verified');
 
-// 36. Mid-game disconnects auto-advance role_reveal, question_answering, skip disconnected clue speaker, and reassign host
+// 36. Mid-game transient disconnects do NOT transfer host, auto-advance, or auto-skip (#8)
 const discRoom = roomManager.createRoom('d_host', 'HostA', '👑');
 const dCode = discRoom.code;
 roomManager.joinRoom(dCode, 'd_p2', 'Bob', '🐶');
@@ -539,24 +539,24 @@ roomManager.joinRoom(dCode, 'd_p3', 'Charlie', '🐱');
 roomManager.joinRoom(dCode, 'd_p4', 'Dave', '🦁');
 roomManager.startGame(dCode, 'd_host');
 
-// Disconnect host mid-game -> host reassigned
+// Disconnect host mid-game -> host stays host!
 roomManager.leaveRoom('d_host');
-assert.notStrictEqual(discRoom.hostId, 'd_host', 'Host reassigned when host disconnects mid-game');
-assert.strictEqual(discRoom.players.find(p => p.id === discRoom.hostId).isHost, true);
+assert.strictEqual(discRoom.hostId, 'd_host', 'Host stays host on transient disconnect');
+assert.strictEqual(discRoom.players.find(p => p.id === 'd_host').isHost, true);
 
-// Remaining 3 connected players ready up except one who disconnects -> auto-advances to clue_round
+// Remaining 3 connected players ready up -> still waits for lock-screened HostA
 const dConnected = discRoom.players.filter(p => p.isConnected);
 roomManager.playerReady(dCode, dConnected[0].id);
 roomManager.playerReady(dCode, dConnected[1].id);
-assert.strictEqual(discRoom.phase, 'role_reveal');
-roomManager.leaveRoom(dConnected[2].id);
-assert.strictEqual(discRoom.phase, 'clue_round', 'Disconnecting last unready player advances role_reveal');
+roomManager.playerReady(dCode, dConnected[2].id);
+assert.strictEqual(discRoom.phase, 'role_reveal', 'Transient disconnect does NOT auto-advance role_reveal');
 
-// Reconnect the two players, play Question Mode and test question_answering disconnect auto-advance
+// Reconnect HostA and ready up -> now advances to clue_round
 const dHostToken = discRoom.players.find(p => p.name === 'HostA').reconnectToken;
-const dDaveToken = discRoom.players.find(p => p.name === 'Dave').reconnectToken;
 roomManager.joinRoom(dCode, 'd_host_2', 'HostA', '👑', dHostToken);
-roomManager.joinRoom(dCode, 'd_p4_2', 'Dave', '🦁', dDaveToken);
+roomManager.playerReady(dCode, 'd_host_2');
+assert.strictEqual(discRoom.phase, 'clue_round', 'Phase advances once returning player readies up');
+
 roomManager.startVoting(dCode, discRoom.hostId);
 // Check voting ties (1 imposter): 4 players vote in a 2-2 tie
 const dIds = discRoom.players.map(p => p.id);
@@ -613,29 +613,36 @@ for (let i = 0; i < 100 && !sawAdult; i++) {
 assert.strictEqual(sawAdult, true, 'includeAdultQuestions: true must allow After Dark (18+) in All Topics');
 console.log('✅ 18+ filtering verified: excluded from default All Topics, allowed when explicitly selected or opted in');
 
-// Also test clue_round skips disconnected speaker automatically
+// Transiently disconnected speaker in clue_round is NOT skipped automatically (#8)
 const clueSkipRoom = roomManager.createRoom('cs_0', 'P0', '👑');
 roomManager.joinRoom(clueSkipRoom.code, 'cs_1', 'P1', '🐶');
 roomManager.joinRoom(clueSkipRoom.code, 'cs_2', 'P2', '🐱');
 roomManager.startGame(clueSkipRoom.code, 'cs_0');
 clueSkipRoom.players.forEach(p => roomManager.playerReady(clueSkipRoom.code, p.id));
 assert.strictEqual(clueSkipRoom.phase, 'clue_round');
+clueSkipRoom.clueOrder = ['cs_0', 'cs_1', 'cs_2'];
 const secondSpeaker = clueSkipRoom.clueOrder[1];
 roomManager.leaveRoom(secondSpeaker);
 roomManager.nextClue(clueSkipRoom.code, clueSkipRoom.hostId, 0);
-assert.strictEqual(clueSkipRoom.currentClueIndex, 2, 'Disconnected speaker in clue_round is skipped automatically');
+assert.strictEqual(clueSkipRoom.currentClueIndex, 1, 'Transiently disconnected speaker keeps turn');
 
-// Question Mode answering disconnect auto-advance
+// Question Mode answering transient disconnect does NOT auto-advance; explicit leave of imposter DOES
 const qTieStart = roomManager.startGame(dCode, discRoom.hostId);
 assert.ifError(qTieStart.error);
 const qPlayers = qTieStart.room.players;
-for (let i = 0; i < qPlayers.length - 1; i++) {
-  roomManager.submitAnswer(dCode, qPlayers[i].id, `Ans ${i}`);
+const qImpLeaveId = qTieStart.room.imposterIds[0];
+const qImpLeavePlayer = qPlayers.find(p => p.id === qImpLeaveId);
+const qImpLeaveTok = qImpLeavePlayer.reconnectToken;
+for (const p of qPlayers.filter(x => x.id !== qImpLeaveId)) {
+  roomManager.submitAnswer(dCode, p.id, `Ans ${p.name}`);
 }
 assert.strictEqual(qTieStart.room.phase, 'question_answering');
-roomManager.leaveRoom(qPlayers[qPlayers.length - 1].id);
-assert.strictEqual(qTieStart.room.phase, 'question_reveal', 'Disconnecting last unanswered player advances question_answering');
-console.log('✅ Mid-game disconnect auto-advance, clue speaker skip, and 1-imposter voting tie verified');
+roomManager.leaveRoom(qImpLeaveId);
+assert.strictEqual(qTieStart.room.phase, 'question_answering', 'Transient disconnect does NOT auto-advance question_answering');
+roomManager.joinRoom(dCode, 'q_imp_reconn', qImpLeavePlayer.name, qImpLeavePlayer.avatar, qImpLeaveTok);
+roomManager.leaveRoom('q_imp_reconn', { explicit: true });
+assert.strictEqual(qTieStart.room.phase, 'question_reveal', 'Explicit leave of last unanswered imposter advances question_answering');
+console.log('✅ Mid-game disconnect resilience, explicit leave auto-advance, and 1-imposter voting tie verified');
 
 // 37. Clean deterministic 2-imposter tie test
 const tie2Room = roomManager.createRoom('t2_0', 'P0', '👑');
@@ -696,8 +703,9 @@ assert.strictEqual(advRoom.players.find(p => p.name === 'Bob').id, 'adv_1_live')
 const dupFail = roomManager.joinRoom(advCode, 'adv_intruder', 'Bob', '🦊');
 assert.ok(dupFail.error, 'Unauthenticated live duplicate name must still be rejected');
 
-// Disconnected imposter remains votable & catchable
+// Disconnected non-host imposter remains votable & catchable when host force-advances voting
 roomManager.startGame(advCode, 'adv_0');
+advRoom.imposterIds = ['adv_1_live'];
 const advImpId = advRoom.imposterIds[0];
 const advInnocents = advRoom.players.filter(p => p.id !== advImpId);
 advRoom.players.forEach(p => roomManager.playerReady(advCode, p.id));
@@ -707,11 +715,13 @@ const voteDisconnectedImp1 = roomManager.submitVote(advCode, advInnocents[0].id,
 assert.ifError(voteDisconnectedImp1.error);
 const voteDisconnectedImp2 = roomManager.submitVote(advCode, advInnocents[1].id, [advImpId]);
 assert.ifError(voteDisconnectedImp2.error);
+assert.strictEqual(advRoom.phase, 'voting', 'Voting waits for lock-screened imposter until host force-advances');
+assert.ifError(roomManager.forceAdvancePhase(advCode, 'adv_0').error);
 assert.strictEqual(advRoom.phase, 'imposter_guess', 'Disconnecting imposter can still be voted out into imposter_guess');
 assert.strictEqual(
   roomManager.getClientState(advRoom, advRoom.hostId).imposterDisconnected,
-  true,
-  'imposterDisconnected is true when caught imposter is offline'
+  false,
+  'imposterDisconnected is always false (#8 lock-screen resilience)'
 );
 const advSkip = roomManager.skipImposterGuess(advCode, advRoom.hostId);
 assert.ifError(advSkip.error);
@@ -742,7 +752,7 @@ const finalCleanupLeave = roomManager.leaveRoom('adv_imp_final', { explicit: tru
 assert.strictEqual(finalCleanupLeave.deleted, true, 'Deleting room once last non-left player explicitly leaves');
 assert.strictEqual(roomManager.rooms.has(advCode), false);
 
-// Total disconnect mid-game recovers host and runs phase auto-advance when one player returns
+// Total disconnect mid-game preserves host and does NOT auto-advance until others ready up (#8)
 const totRoom = roomManager.createRoom('tot_0', 'Alice', '👑');
 const totCode = totRoom.code;
 const totAliceToken = totRoom.players[0].reconnectToken;
@@ -750,55 +760,48 @@ roomManager.joinRoom(totCode, 'tot_1', 'Bob', '🐶');
 roomManager.joinRoom(totCode, 'tot_2', 'Charlie', '🐱');
 roomManager.startGame(totCode, 'tot_0');
 roomManager.playerReady(totCode, 'tot_0');
-// Host Alice disconnects -> host moves to Bob; then Bob & Charlie also disconnect
 roomManager.leaveRoom('tot_0');
 roomManager.leaveRoom('tot_1');
 roomManager.leaveRoom('tot_2');
+assert.strictEqual(totRoom.hostId, 'tot_0', 'Host stays host even when everyone disconnects');
 assert.strictEqual(totRoom.players.filter(p => p.isConnected).length, 0);
-// Alice reconnects alone -> recovers host and auto-advances 1/1 ready into clue_round
+assert.strictEqual(roomManager.roomCleanupTimers.has(totCode), true, 'Empty-room 30m cleanup timer armed');
 const totRe = roomManager.joinRoom(totCode, 'tot_0_new', 'Alice', '👑', totAliceToken);
 assert.ifError(totRe.error);
-assert.strictEqual(totRoom.hostId, 'tot_0_new', 'Reconnecting player recovers host when all hosts were offline');
+assert.strictEqual(totRoom.hostId, 'tot_0_new', 'Returning original host keeps host ID migrated');
 assert.strictEqual(totRoom.players.find(p => p.id === 'tot_0_new').isHost, true);
-assert.strictEqual(totRoom.phase, 'clue_round', 'Phase auto-advances when reconnected player is 1/1 ready');
+assert.strictEqual(totRoom.phase, 'role_reveal', 'Phase waits for other lock-screened players');
 
-// New player recovers host while sole host is transiently offline; grace timer broadcasts update and stale timer does not delete restarted room
-roomManager.lobbyGraceMs = 40;
-let broadcastHookCount = 0;
-roomManager.setOnRoomUpdated(() => {
-  broadcastHookCount += 1;
-});
+// Lobby transient disconnect preserves player and host without scheduling lobbyDisconnectTimers (#8)
 const graceRoom = roomManager.createRoom('g_host', 'HostGrace', '👑');
 const gCode = graceRoom.code;
 const hostGraceToken = graceRoom.players[0].reconnectToken;
-// Host disconnects transiently -> room stays alive for grace window
 roomManager.leaveRoom('g_host');
-assert.strictEqual(roomManager.rooms.has(gCode), true, 'Lobby stays open during sole host grace window');
-// Bob joins as new player -> recovers host immediately, and explicit leave while host is in grace window does not destroy room
+assert.strictEqual(roomManager.rooms.has(gCode), true, 'Lobby stays open on transient host disconnect');
+assert.strictEqual(roomManager.lobbyDisconnectTimers.size, 0, 'No lobby disconnect timer scheduled');
+assert.strictEqual(roomManager.roomCleanupTimers.has(gCode), true, '30m room cleanup timer armed at 0 connected');
 const gBob = roomManager.joinRoom(gCode, 'g_bob', 'BobG', '🐶');
-assert.strictEqual(graceRoom.hostId, 'g_bob', 'New player recovers host when existing host is offline');
-assert.strictEqual(graceRoom.players.find(p => p.id === 'g_bob').isHost, true);
-const gDave = roomManager.joinRoom(gCode, 'g_dave', 'DaveG', '🦊');
-assert.ifError(gDave.error);
-// Wait for g_host grace timer -> splices offline g_host and fires onRoomUpdated
-await new Promise(r => setTimeout(r, 80));
-assert.strictEqual(graceRoom.players.some(p => p.name === 'HostGrace'), false, 'Grace timer prunes offline lobby player');
-assert.ok(broadcastHookCount >= 1, 'Grace timer notifies listener on lobby prune');
+assert.strictEqual(graceRoom.hostId, 'g_host', 'New joiner does NOT steal host from lock-screened Host');
+assert.strictEqual(gBob.room.players.find(p => p.id === 'g_bob').isHost, false);
+assert.strictEqual(roomManager.roomCleanupTimers.has(gCode), false, 'Room cleanup canceled when player joins');
+roomManager.joinRoom(gCode, 'g_host_back', 'HostGrace', '👑', hostGraceToken);
+assert.strictEqual(graceRoom.hostId, 'g_host_back', 'Returning HostGrace retains host');
+assert.strictEqual(graceRoom.players.some(p => p.name === 'HostGrace'), true, 'HostGrace never pruned');
 
-// Explicit leave of only connected player preserves room while another player is in transient grace window
+// Explicit leave of only connected player preserves room while another player is lock-screened
 const gGraceRoom2 = roomManager.createRoom('g2_host', 'GraceA', '👑');
 const g2Code = gGraceRoom2.code;
 const graceAToken = gGraceRoom2.players[0].reconnectToken;
 roomManager.joinRoom(g2Code, 'g2_bob', 'GraceB', '🐶');
-roomManager.leaveRoom('g2_host'); // GraceA starts 40ms grace window; GraceB is connected host
-// Unauthenticated duplicate name during 30s lobby grace window must NOT hijack GraceA or leak token
+roomManager.leaveRoom('g2_host');
 const unauthLobbyHijack = roomManager.joinRoom(g2Code, 'g2_intruder', 'GraceA', '🦊');
-assert.ok(unauthLobbyHijack.error, 'Unauthenticated same name rejected during lobby grace window');
+assert.ok(unauthLobbyHijack.error, 'Unauthenticated same name rejected while GraceA is lock-screened');
 const bobExplicit = roomManager.leaveRoom('g2_bob', { explicit: true });
-assert.strictEqual(bobExplicit.deleted, false, 'Room survives while offline player still has grace timer');
+assert.strictEqual(bobExplicit.deleted, false, 'Room survives while lock-screened player remains');
+assert.strictEqual(roomManager.roomCleanupTimers.has(g2Code), true, '30m cleanup timer armed');
 const reGraceA = roomManager.joinRoom(g2Code, 'g2_host_back', 'GraceA', '👑', graceAToken);
 assert.ifError(reGraceA.error);
-assert.strictEqual(gGraceRoom2.hostId, 'g2_host_back', 'Returning grace player recovers host');
+assert.strictEqual(gGraceRoom2.hostId, 'g2_host_back', 'Returning GraceA retains host');
 
 // Mismatched stale reconnectToken must not hijack an offline replacement player of same name in lobby
 const staleRoom = roomManager.createRoom('st_host', 'HostS', '👑');
@@ -1190,24 +1193,20 @@ assert.strictEqual(roomManager.rooms.has(resKeepRoom.code), true);
 const rk1Back = roomManager.joinRoom(resKeepRoom.code, 'rk_1_back', 'Rk1', '🐶', rk1Tok);
 assert.ifError(rk1Back.error);
 
-// Multi-hop host transfer (A->B->C) clears previousHostId so A cannot override C
+// Multi-hop host transfer via EXPLICIT leave (A->B->C) clears previousHostId
 const mhRoom = roomManager.createRoom('mh_a', 'HostA', '👑');
-const mhATok = mhRoom.players[0].reconnectToken;
-const mhBTok = roomManager.joinRoom(mhRoom.code, 'mh_b', 'HostB', '🐶').reconnectToken;
+roomManager.joinRoom(mhRoom.code, 'mh_b', 'HostB', '🐶');
 roomManager.joinRoom(mhRoom.code, 'mh_c', 'HostC', '🐱');
 roomManager.startGame(mhRoom.code, 'mh_a');
-roomManager.leaveRoom('mh_a'); // A->B (previousHostId = mh_a)
+roomManager.leaveRoom('mh_a', { explicit: true }); // A->B
 assert.strictEqual(mhRoom.hostId, 'mh_b');
-roomManager.leaveRoom('mh_b'); // B->C (multi-hop clears previousHostId)
+roomManager.leaveRoom('mh_b', { explicit: true }); // B->C
 assert.strictEqual(mhRoom.hostId, 'mh_c');
 assert.strictEqual(mhRoom.previousHostId, null);
-roomManager.joinRoom(mhRoom.code, 'mh_b_back', 'HostB', '🐶', mhBTok);
-assert.strictEqual(mhRoom.hostId, 'mh_c', 'B returning after multi-hop does not steal host from C');
-roomManager.joinRoom(mhRoom.code, 'mh_a_back', 'HostA', '👑', mhATok);
-assert.strictEqual(mhRoom.hostId, 'mh_c', 'A returning after multi-hop does not steal host from C');
+roomManager.leaveRoom('mh_c'); // transient disconnect preserves C as host
+assert.strictEqual(mhRoom.hostId, 'mh_c');
 
-// 0-connected lobby survival reclaim: LC joining a 0-connected lobby keeps host when LA returns
-roomManager.lobbyGraceMs = 30000;
+// 0-connected lobby survival: LA stays host when LC joins while LA is lock-screened
 const zRoom = roomManager.createRoom('z_a', 'LA', '👑');
 const zATok = zRoom.players[0].reconnectToken;
 roomManager.joinRoom(zRoom.code, 'z_b', 'LB', '🐶');
@@ -1215,48 +1214,43 @@ roomManager.leaveRoom('z_a'); // transient
 roomManager.leaveRoom('z_b', { explicit: true }); // explicit; 0 connected
 const zC = roomManager.joinRoom(zRoom.code, 'z_c', 'LC', '🐱');
 assert.ifError(zC.error);
-assert.strictEqual(zRoom.hostId, 'z_c');
+assert.strictEqual(zRoom.hostId, 'z_a', 'LA remains host while lock-screened');
 roomManager.joinRoom(zRoom.code, 'z_a_back', 'LA', '👑', zATok);
-assert.strictEqual(zRoom.hostId, 'z_c', 'LA returning cannot steal host from LC who took over 0-connected lobby');
+assert.strictEqual(zRoom.hostId, 'z_a_back', 'LA keeps host after returning');
 
-// Clue-round transient disconnect grace holds speaker turn briefly then advances after grace expires
+// Clue-round transient disconnect NEVER auto-skips or arms clueDisconnectTimers (#8)
 const cgRoom = roomManager.createRoom('cg_0', 'CG0', '👑');
 roomManager.joinRoom(cgRoom.code, 'cg_1', 'CG1', '🐶');
 roomManager.joinRoom(cgRoom.code, 'cg_2', 'CG2', '🐱');
 roomManager.startGame(cgRoom.code, 'cg_0');
 cgRoom.players.forEach(p => roomManager.playerReady(cgRoom.code, p.id));
 assert.strictEqual(cgRoom.phase, 'clue_round');
-roomManager.clueDisconnectGraceMs = 60;
 const cgSpeaker0 = cgRoom.clueOrder[0];
 const cgSpeaker0Tok = cgRoom.players.find(p => p.id === cgSpeaker0).reconnectToken;
 roomManager.leaveRoom(cgSpeaker0);
-assert.strictEqual(cgRoom.currentClueIndex, 0, 'Transient blip does not instantly skip current clue speaker');
-await new Promise(r => setTimeout(r, 20));
+assert.strictEqual(cgRoom.currentClueIndex, 0, 'Transient disconnect never skips clue speaker');
+assert.strictEqual(roomManager.clueDisconnectTimers.has(cgRoom.code), false, 'No clue disconnect timer scheduled');
+await new Promise(r => setTimeout(r, 40));
+assert.strictEqual(cgRoom.currentClueIndex, 0, 'Speaker still holds turn');
 roomManager.joinRoom(cgRoom.code, 'cg_sp0_back', cgRoom.players.find(p => p.id === cgSpeaker0).name, '👑', cgSpeaker0Tok);
-await new Promise(r => setTimeout(r, 70));
-assert.strictEqual(cgRoom.currentClueIndex, 0, 'Reconnecting within clue grace cancels skip');
-roomManager.leaveRoom('cg_sp0_back');
-await new Promise(r => setTimeout(r, 90));
-assert.strictEqual(cgRoom.currentClueIndex, 1, 'Prolonged disconnect advances clue turn after grace expires');
-roomManager.clueDisconnectGraceMs = 15000;
+assert.strictEqual(cgRoom.currentClueIndex, 0);
 
 roomManager.persistentCustomQuestions = [];
 fs.writeFileSync(customQuestionsTestFile, '[]', 'utf-8');
 
-// Transient mid-game Host disconnect promotes deputy temporarily and restores Host on reconnect
+// Transient mid-game Host disconnect keeps Host unchanged; explicit leave transfers Host (#8)
 const hrRoom = roomManager.createRoom('hr_0', 'HostRel', '👑');
 const hrHostToken = hrRoom.players[0].reconnectToken;
 roomManager.joinRoom(hrRoom.code, 'hr_1', 'BobRel', '🐶');
 roomManager.joinRoom(hrRoom.code, 'hr_2', 'CharlieRel', '🐱');
 roomManager.startGame(hrRoom.code, 'hr_0');
 roomManager.leaveRoom('hr_0');
-assert.strictEqual(hrRoom.hostId, 'hr_1', 'Deputy host takes over while original host is offline');
-assert.strictEqual(hrRoom.players.find(p => p.id === 'hr_1').isHost, true);
-assert.strictEqual(hrRoom.previousHostId, 'hr_0');
+assert.strictEqual(hrRoom.hostId, 'hr_0', 'Original host remains host during lock-screen disconnect');
+assert.strictEqual(hrRoom.players.find(p => p.id === 'hr_0').isHost, true);
 
 const hrRejoin = roomManager.joinRoom(hrRoom.code, 'hr_0_reloaded', 'HostRel', '👑', hrHostToken);
 assert.ifError(hrRejoin.error);
-assert.strictEqual(hrRoom.hostId, 'hr_0_reloaded', 'Original host reclaims host crown upon reconnect');
+assert.strictEqual(hrRoom.hostId, 'hr_0_reloaded', 'Original host keeps host crown upon reconnect');
 assert.strictEqual(hrRoom.players.find(p => p.id === 'hr_0_reloaded').isHost, true);
 assert.strictEqual(hrRoom.players.find(p => p.id === 'hr_1').isHost, false);
 assert.strictEqual(hrRoom.previousHostId, null);
@@ -1690,34 +1684,20 @@ for (const gm of ['classic', 'questions']) {
   }
 }
 
-// clueDisconnectTimers not reset by unrelated player churn (BUG-06)
+// Transient disconnects never schedule clueDisconnectTimers or transfer lobby host (#8)
 {
-  const origGrace = roomManager.clueDisconnectGraceMs;
-  roomManager.clueDisconnectGraceMs = 100;
   const churnRoom = roomManager.createRoom('ch_0', 'CH0', '👑');
   for (let i = 1; i <= 3; i++) roomManager.joinRoom(churnRoom.code, `ch_${i}`, `CH${i}`, '🐱');
   roomManager.startGame(churnRoom.code, 'ch_0');
   churnRoom.players.forEach(p => roomManager.playerReady(churnRoom.code, p.id));
   const sp0 = churnRoom.clueOrder[0];
-  const flapper = churnRoom.players.find(p => p.id !== sp0 && p.id !== 'ch_0');
-  const flapperTok = flapper.reconnectToken;
   roomManager.leaveRoom(sp0);
-  for (let k = 0; k < 4; k++) {
-    await new Promise(r => setTimeout(r, 35));
-    roomManager.leaveRoom(flapper.id);
-    roomManager.joinRoom(churnRoom.code, flapper.id, flapper.name, flapper.avatar, flapperTok);
-  }
-  assert.ok(
-    churnRoom.currentClueIndex > 0 || churnRoom.phase !== 'clue_round',
-    'Unrelated player churn must not starve/reset disconnected speaker grace timer'
-  );
-  roomManager.clueDisconnectGraceMs = origGrace;
+  assert.strictEqual(roomManager.clueDisconnectTimers.has(churnRoom.code), false);
+  assert.strictEqual(churnRoom.currentClueIndex, 0, 'Disconnected speaker retains turn');
 }
 
-// clueDisconnectTimers cleared and guarded when room reaches 0 connected players (BUG-07)
+// 0-connected clue_round does not auto-advance to voting
 {
-  const origGrace = roomManager.clueDisconnectGraceMs;
-  roomManager.clueDisconnectGraceMs = 60;
   const zeroRoom = roomManager.createRoom('zr_0', 'ZR0', '👑');
   roomManager.joinRoom(zeroRoom.code, 'zr_1', 'ZR1', '🐶');
   roomManager.joinRoom(zeroRoom.code, 'zr_2', 'ZR2', '🐱');
@@ -1728,30 +1708,25 @@ for (const gm of ['classic', 'questions']) {
   for (const p of zeroRoom.players) {
     if (p.id !== zSp0) roomManager.leaveRoom(p.id);
   }
-  assert.strictEqual(roomManager.clueDisconnectTimers.has(zeroRoom.code), false, 'Clue disconnect timer cleared at 0 connected');
-  await new Promise(r => setTimeout(r, 100));
+  assert.strictEqual(roomManager.clueDisconnectTimers.has(zeroRoom.code), false);
   assert.strictEqual(zeroRoom.phase, 'clue_round', '0-connected room must not auto-advance to voting');
   assert.strictEqual(zeroRoom.currentClueIndex, 0);
-  roomManager.clueDisconnectGraceMs = origGrace;
 }
 
-// Lobby multi-hop transient disconnect (A->B->C) and intermediate explicit B leave clear previousHostId (BUG-08)
-for (const bAction of ['disconnect', 'explicit']) {
-  const lhRoom = roomManager.createRoom(`lh_${bAction}_a`, 'HostA', '👑');
-  const aTok = lhRoom.players[0].reconnectToken;
-  roomManager.joinRoom(lhRoom.code, `lh_${bAction}_b`, 'PlayerB', '🐱');
-  roomManager.joinRoom(lhRoom.code, `lh_${bAction}_c`, 'PlayerC', '🐶');
-  roomManager.leaveRoom(`lh_${bAction}_a`);
-  assert.strictEqual(lhRoom.hostId, `lh_${bAction}_b`);
-  if (bAction === 'disconnect') {
-    roomManager.leaveRoom(`lh_${bAction}_b`);
-  } else {
-    roomManager.leaveRoom(`lh_${bAction}_b`, { explicit: true });
-  }
-  assert.strictEqual(lhRoom.hostId, `lh_${bAction}_c`);
-  assert.strictEqual(lhRoom.previousHostId, null, `Lobby ${bAction} handoff must clear previousHostId`);
-  roomManager.joinRoom(lhRoom.code, `lh_${bAction}_a_back`, 'HostA', '👑', aTok);
-  assert.strictEqual(lhRoom.hostId, `lh_${bAction}_c`, `Returning A must not steal lobby host from C (${bAction})`);
+// Lobby explicit host handoff transfers host cleanly; transient disconnect keeps host
+{
+  const lhRoom = roomManager.createRoom('lh_exp_a', 'HostA', '👑');
+  const lhATok = lhRoom.players[0].reconnectToken;
+  roomManager.joinRoom(lhRoom.code, 'lh_exp_b', 'PlayerB', '🐱');
+  roomManager.joinRoom(lhRoom.code, 'lh_exp_c', 'PlayerC', '🐶');
+  roomManager.leaveRoom('lh_exp_a');
+  assert.strictEqual(lhRoom.hostId, 'lh_exp_a', 'Transient disconnect keeps HostA in lobby');
+  roomManager.joinRoom(lhRoom.code, 'lh_exp_a2', 'HostA', '👑', lhATok);
+  roomManager.leaveRoom('lh_exp_a2', { explicit: true });
+  assert.strictEqual(lhRoom.hostId, 'lh_exp_b', 'Explicit leave transfers host to PlayerB');
+  roomManager.leaveRoom('lh_exp_b', { explicit: true });
+  assert.strictEqual(lhRoom.hostId, 'lh_exp_c', 'Next explicit leave transfers host to PlayerC');
+  assert.strictEqual(lhRoom.previousHostId, null);
 }
 
 // startGame/playAgain reset lastClueAdvanceAt and lastClueAdvanceBy (BUG-12)
@@ -2562,64 +2537,23 @@ console.log('✅ Round 4 R4-B2 aligned custom question write/load cap and lossle
 }
 console.log('✅ Round 4 R4-B3 NFC canonicalization verified for names, custom questions, and answers');
 
-// Round 4 R4-B4: Subsequent transiently disconnected clue speakers get their own grace window
+// Explicit leave (hasLeft) skips departed speaker immediately in clue_round (#8)
 {
-  const origGrace = roomManager.clueDisconnectGraceMs;
-  const origOnUpdated = roomManager.onRoomUpdated;
-  roomManager.clueDisconnectGraceMs = 120;
-  try {
-    const r4Room = roomManager.createRoom('r4b4_0', 'Spk0', '🦊');
-    roomManager.joinRoom(r4Room.code, 'r4b4_1', 'Spk1', '🐱');
-    roomManager.joinRoom(r4Room.code, 'r4b4_2', 'Spk2', '🐶');
-    roomManager.joinRoom(r4Room.code, 'r4b4_3', 'Spk3', '🐼');
-    roomManager.startGame(r4Room.code, 'r4b4_0');
-    r4Room.players.forEach(p => roomManager.playerReady(r4Room.code, p.id));
-    assert.strictEqual(r4Room.phase, 'clue_round');
-
-    const [id0, id1, id2] = r4Room.clueOrder;
-    // Disconnect speaker 0 at t=0, then speaker 1 at t=60ms (within speaker 0's 120ms grace)
-    roomManager.socketToRoom.set(id0, r4Room.code);
-    roomManager.socketToRoom.set(id1, r4Room.code);
-    roomManager.leaveRoom(id0);
-    await new Promise(resolve => setTimeout(resolve, 60));
-    roomManager.leaveRoom(id1);
-
-    // Wait until speaker 0's timer has fired (~170ms total), speaker 1 should still have its own grace timer
-    await new Promise(resolve => setTimeout(resolve, 110));
-    assert.strictEqual(
-      r4Room.currentClueIndex,
-      1,
-      `Expected speaker 0 timeout to advance only to speaker 1 (got index ${r4Room.currentClueIndex})`
-    );
-    const activeTimer = roomManager.clueDisconnectTimers.get(r4Room.code);
-    assert.ok(activeTimer && activeTimer.speakerId === id1, `Expected grace timer for ${id1}`);
-
-    // After speaker 1's own grace expires, advance to speaker 2
-    await new Promise(resolve => setTimeout(resolve, 150));
-    assert.strictEqual(r4Room.currentClueIndex, 2, 'Expected speaker 1 timeout to advance to speaker 2');
-    assert.strictEqual(r4Room.clueOrder[r4Room.currentClueIndex], id2);
-
-    // Also verify explicit leave (hasLeft) next speaker IS skipped immediately and transitions to voting
-    const lastRoom = roomManager.createRoom('r4b4_last_0', 'L0', '🦊');
-    roomManager.joinRoom(lastRoom.code, 'r4b4_last_1', 'L1', '🐱');
-    roomManager.joinRoom(lastRoom.code, 'r4b4_last_2', 'L2', '🐶');
-    roomManager.joinRoom(lastRoom.code, 'r4b4_last_3', 'L3', '🐼');
-    roomManager.startGame(lastRoom.code, 'r4b4_last_0');
-    lastRoom.players.forEach(p => roomManager.playerReady(lastRoom.code, p.id));
-    const innLeave = lastRoom.players.map(p => p.id).find(id => !lastRoom.imposterIds.includes(id));
-    const remaining = lastRoom.players.map(p => p.id).filter(id => id !== innLeave);
-    lastRoom.clueOrder = [remaining[0], remaining[1], remaining[2], innLeave];
-    lastRoom.currentClueIndex = 2;
-    roomManager.leaveRoom(innLeave, { explicit: true });
-    roomManager.leaveRoom(remaining[2]);
-    await new Promise(resolve => setTimeout(resolve, 180));
-    assert.strictEqual(lastRoom.phase, 'voting', 'After last active disconnected speaker expires and next hasLeft, phase transitions to voting');
-  } finally {
-    roomManager.clueDisconnectGraceMs = origGrace;
-    roomManager.setOnRoomUpdated(origOnUpdated);
-  }
+  const lastRoom = roomManager.createRoom('r4b4_last_0', 'L0', '🦊');
+  roomManager.joinRoom(lastRoom.code, 'r4b4_last_1', 'L1', '🐱');
+  roomManager.joinRoom(lastRoom.code, 'r4b4_last_2', 'L2', '🐶');
+  roomManager.joinRoom(lastRoom.code, 'r4b4_last_3', 'L3', '🐼');
+  roomManager.startGame(lastRoom.code, 'r4b4_last_0');
+  lastRoom.players.forEach(p => roomManager.playerReady(lastRoom.code, p.id));
+  const innLeave = lastRoom.players.map(p => p.id).find(id => !lastRoom.imposterIds.includes(id));
+  const remaining = lastRoom.players.map(p => p.id).filter(id => id !== innLeave);
+  lastRoom.clueOrder = [remaining[0], remaining[1], remaining[2], innLeave];
+  lastRoom.currentClueIndex = 2;
+  roomManager.leaveRoom(innLeave, { explicit: true });
+  roomManager.nextClue(lastRoom.code, lastRoom.hostId, 2);
+  assert.strictEqual(lastRoom.phase, 'voting', 'Advancing past active speaker when final speaker hasLeft transitions to voting');
 }
-console.log('✅ Round 4 R4-B4 chained clue disconnect grace windows verified');
+console.log('✅ Explicit-leave clue skip verified');
 
 // Round 5 R5-B1: NFC normalization before combining-mark capping preserves canonical equivalence for 4+ decomposed marks
 {
@@ -2963,6 +2897,10 @@ console.log('✅ Round 9 Commit 1 persistence, dedup, eviction, usedQuestions & 
         const rangeRes = await reqHttpBuf(assetPath, { headers: { 'Accept-Encoding': 'br, gzip', Range: 'bytes=0-15' } });
         assert.strictEqual(rangeRes.status, 206);
         assert.strictEqual(rangeRes.headers['content-encoding'], undefined, 'Range response must not compress');
+        assert.ok(
+          String(rangeRes.headers.vary || '').toLowerCase().includes('accept-encoding'),
+          `${assetPath}: Range 206 must include Vary: Accept-Encoding`
+        );
         assert.ok(rangeRes.body.equals(rawRes.body.subarray(0, 16)), 'Range bytes must match raw slice');
       }
 
@@ -3129,9 +3067,9 @@ console.log('✅ Round 9 Commit 3 HTTP security headers and 16KB JSON payload li
     roomManager.leaveRoom('r13_unsub_h2', { explicit: true });
     assert.deepStrictEqual(customDeleted, [customCode], 'Unsubscribed onRoomDeleted listener must not fire again');
 
-    // Path 1: scheduleLobbyDisconnectTimer (30s lobby grace expiry)
-    await assertBroadcastStateCleared('scheduleLobbyDisconnectTimer', async (io, armPending) => {
-      roomManager.lobbyGraceMs = 5;
+    // Path 1: scheduleRoomCleanup (30m empty-room expiry in lobby)
+    await assertBroadcastStateCleared('scheduleRoomCleanup-lobby', async (io, armPending) => {
+      roomManager.roomCleanupMs = 5;
       const r = roomManager.createRoom('r13_lobby_1', 'LobbyHost', '🦊');
       const code = r.code;
       broadcastRoomState(io, r, { immediate: true });
@@ -3139,7 +3077,6 @@ console.log('✅ Round 9 Commit 3 HTTP security headers and 16KB JSON payload li
       assert.strictEqual(leaveRes.deleted, false);
       broadcastRoomState(io, leaveRes.room, { immediate: true });
       if (armPending) {
-        // Arm 20ms coalescing timer while 5ms lobby grace timer is about to delete the room
         broadcastRoomState(io, leaveRes.room);
       }
       await wait(40);
@@ -3362,6 +3299,10 @@ console.log('✅ Round 13 B1 coalesced broadcast cleanup on all room deletion pa
       const rangeRes = await reqBuf(staticPath, { 'Accept-Encoding': 'br', Range: 'bytes=0-15' });
       assert.strictEqual(rangeRes.status, 206);
       assert.strictEqual(rangeRes.headers['content-encoding'], undefined);
+      assert.ok(
+        hasVaryToken(rangeRes.headers.vary, 'Accept-Encoding'),
+        `${staticPath}: Range 206 must include Vary: Accept-Encoding`
+      );
     }
 
     // Round 14 Bug 2: HEAD 200 & 304 on compressible static, SPA fallback, and API JSON vs incompressible assets
@@ -3852,11 +3793,12 @@ console.log('✅ Round 15 Bug 1 (Vary: Origin emitted on dynamic CORS responses 
   const { selectContentEncoding, httpCompressionMiddleware } = sandbox.module.exports;
 
   const cases = [
-    // Valid RFC 9110 qvalue edge cases
+    // Valid RFC 9110 qvalue edge cases (OWS allowed around ';', NOT around '=')
     ['br;q=0., gzip;q=0.5', 'gzip'],
     ['br;q=1., gzip;q=0.5', 'br'],
     ['br;Q=0., gzip;Q=0.5', 'gzip'],
-    ['br; q = 0. , gzip; q = 0.5', 'gzip'],
+    ['br; q=0. , gzip; q=0.5', 'gzip'],
+    ['br;q=0.123, gzip;q=0.122', 'br'],
     ['br;q=1.000, gzip;q=0.5', 'br'],
     ['br;q=0.000, gzip;q=0.001', 'gzip'],
     ['gzip;q=0.8, br;q=0.5', 'gzip'],
@@ -3883,7 +3825,29 @@ console.log('✅ Round 15 Bug 1 (Vary: Origin emitted on dynamic CORS responses 
     ['gzip;q=invalid, br;q=invalid', null],
     ['br;q=0, br;q=invalid', null],
     ['br;q=0.5, br;q=invalid', 'br'],
-    ['gzip;q=0, gzip;q=invalid, br;q=0.1', 'br']
+    ['gzip;q=0, gzip;q=invalid, br;q=0.1', 'br'],
+    // Round 23 Bug #2: reject >3 fractional digits and whitespace around '='
+    ['br;q=0.1234', null],
+    ['br;q=0.0001', null],
+    ['gzip;q=1.0000', null],
+    ['br;q=0.1234, gzip;q=0.5', 'gzip'],
+    ['br; q = 0. , gzip; q = 0.5', null],
+    ['gzip; q = 0.9', null],
+    ['br;q =0.8', null],
+    ['br;q= 0.8', null],
+    // Round 24 Bug #2: reject duplicate q= weight parameters per RFC 9110 §12.4.2 / §12.5.3
+    ['br;q=0;q=1', null],
+    ['br;q=0;Q=1', null],
+    ['br;q=1;q=0', null],
+    ['br;q=0.5;q=0.5', null],
+    ['br;q=0.5;q =1', null],
+    ['br;q=invalid;q=1', null],
+    ['gzip;q=0.5, br;q=0;q=1', 'gzip'],
+    ['*, br;q=1;q=0', 'br'],
+    ['*, br;q=0;q=1', 'br'],
+    ['*;q=0;q=1', null],
+    ['br;quality=0.5;q=0.2, gzip;q=0.5', 'gzip'],
+    ['br;quality=0.5;q=0.8;q=0.2, gzip;q=0.5', 'gzip']
   ];
   for (const [header, expected] of cases) {
     assert.strictEqual(
@@ -3931,12 +3895,708 @@ console.log('✅ Round 15 Bug 1 (Vary: Origin emitted on dynamic CORS responses 
     assert.deepStrictEqual(await getEncoding('br;q=, gzip;q=0.5'), { status: 200, encoding: 'gzip' });
     assert.deepStrictEqual(await getEncoding('*;q=invalid'), { status: 200, encoding: null });
     assert.deepStrictEqual(await getEncoding('br;q=1.5, gzip;q=0.5'), { status: 200, encoding: 'gzip' });
+    assert.deepStrictEqual(await getEncoding('br;q=0.1234'), { status: 200, encoding: null });
+    assert.deepStrictEqual(await getEncoding('br;q=0.0001'), { status: 200, encoding: null });
+    assert.deepStrictEqual(await getEncoding('gzip;q=1.0000'), { status: 200, encoding: null });
+    assert.deepStrictEqual(await getEncoding('gzip; q = 0.9'), { status: 200, encoding: null });
+    assert.deepStrictEqual(await getEncoding('br;q =0.8'), { status: 200, encoding: null });
+    assert.deepStrictEqual(await getEncoding('br;q= 0.8'), { status: 200, encoding: null });
+    assert.deepStrictEqual(await getEncoding('br;q=0.123'), { status: 200, encoding: 'br' });
+    assert.deepStrictEqual(await getEncoding('gzip;q=1.000'), { status: 200, encoding: 'gzip' });
+    assert.deepStrictEqual(await getEncoding('br;q=0;q=1'), { status: 200, encoding: null });
+    assert.deepStrictEqual(await getEncoding('br;q=0;Q=1'), { status: 200, encoding: null });
+    assert.deepStrictEqual(await getEncoding('gzip;q=0.5, br;q=0;q=1'), { status: 200, encoding: 'gzip' });
+    assert.deepStrictEqual(await getEncoding('*, br;q=1;q=0'), { status: 200, encoding: 'br' });
+    assert.deepStrictEqual(await getEncoding('br;quality=0.5, gzip;q=0.8'), { status: 200, encoding: 'br' });
   } finally {
     if (typeof srv.closeAllConnections === 'function') srv.closeAllConnections();
     await new Promise((resolve) => srv.close(resolve));
   }
 }
 console.log('✅ Round 15 Bug 2 (selectContentEncoding RFC 9110 qvalue syntax & malformed q= rejection) verified');
+
+// Double Blind Mode tests (tiered decoy data integrity, settings validation/compat, Classic levels 0..3, Question mode, zero-leak)
+{
+  const wordsJson = JSON.parse(fs.readFileSync(path.join(__dirname, 'words.json'), 'utf-8'));
+  const dbWordsJson = JSON.parse(fs.readFileSync(path.join(__dirname, 'double_blind_words.json'), 'utf-8'));
+  assert.strictEqual(dbWordsJson.length, wordsJson.length, 'double_blind_words.json category count must match words.json');
+  const expectedCatIds = new Set(wordsJson.map(c => c.id));
+  const classicWordSet = new Set(wordsJson.flatMap(c => c.words.map(w => w.trim().toLowerCase())));
+  const allPrimaryLower = new Set();
+  let totalSets = 0;
+  const TIER_KEYS = ['word', 'close', 'balanced', 'vague'];
+  for (const cat of dbWordsJson) {
+    assert.ok(expectedCatIds.has(cat.id), `Unexpected category id ${cat.id} in double_blind_words.json`);
+    assert.ok(Array.isArray(cat.pairs) && cat.pairs.length === 15, `${cat.id} must have 15 curated tiered sets`);
+    for (const entry of cat.pairs) {
+      assert.ok(entry && typeof entry === 'object' && !Array.isArray(entry), `Invalid tiered entry in ${cat.id}`);
+      const vals = TIER_KEYS.map(k => entry[k]);
+      for (let i = 0; i < vals.length; i++) {
+        assert.ok(
+          typeof vals[i] === 'string' && vals[i].trim().length > 0,
+          `Empty ${TIER_KEYS[i]} in ${cat.id}`
+        );
+        const lowA = vals[i].trim().toLowerCase();
+        for (let j = i + 1; j < vals.length; j++) {
+          const lowB = vals[j].trim().toLowerCase();
+          assert.notStrictEqual(lowA, lowB, `Duplicate word in ${cat.id} entry: ${vals[i]}`);
+          assert.ok(
+            !lowA.includes(lowB) && !lowB.includes(lowA),
+            `Substring overlap in ${cat.id} entry: ${vals[i]} <-> ${vals[j]}`
+          );
+        }
+      }
+      const primaryLow = entry.word.trim().toLowerCase();
+      assert.ok(!allPrimaryLower.has(primaryLow), `Duplicate primary word across file: ${entry.word}`);
+      allPrimaryLower.add(primaryLow);
+      assert.ok(!classicWordSet.has(primaryLow), `Double Blind primary word should be distinct from words.json: ${entry.word}`);
+      totalSets += 1;
+    }
+  }
+  assert.strictEqual(totalSets, 90, 'Must contain exactly 90 curated Double Blind tiered sets');
+  console.log('✅ double_blind_words.json integrity verified (6 categories, 90 unique tiered sets, 0 substring overlaps)');
+
+  // Helper to verify zero role/hint leaks in blind state
+  const assertZeroBlindLeak = (state, label, isQuestions) => {
+    assert.strictEqual(state.roleInfo.role, 'player', `${label}: role must be "player"`);
+    assert.strictEqual(state.roleInfo.fellowImposters, undefined, `${label}: fellowImposters must be hidden`);
+    assert.strictEqual(state.roleInfo.hint, undefined, `${label}: hint must NEVER leak in Double Blind`);
+    assert.strictEqual(state.roleInfo.hintLevel, undefined, `${label}: hintLevel must NEVER leak in Double Blind`);
+    assert.strictEqual(state.secretWord, null, `${label}: secretWord must be null`);
+    assert.strictEqual(state.imposterWord, null, `${label}: imposterWord must be null`);
+    assert.deepStrictEqual(state.guessOptions, [], `${label}: guessOptions must be empty`);
+    for (const p of state.players) {
+      assert.strictEqual(p.role, undefined, `${label}: players[].role must be undefined`);
+    }
+    if (isQuestions) {
+      assert.strictEqual(state.revealedQuestion, null, `${label}: revealedQuestion must be null in Double Blind`);
+      assert.strictEqual(state.imposterQuestion, null, `${label}: imposterQuestion must be null`);
+      for (const a of state.answers) {
+        assert.strictEqual(a.isImposter, undefined, `${label}: answers[].isImposter must be undefined`);
+      }
+    }
+  };
+
+  // Defaults & settings validation + backward-compat mapping for doubleBlindWordPairing
+  const dbRoom = roomManager.createRoom('db_h', 'DBHost', '👑');
+  assert.strictEqual(dbRoom.settings.doubleBlind, false);
+  assert.strictEqual(dbRoom.settings.doubleBlindWordPairing, 'curated');
+  assert.strictEqual(dbRoom.settings.imposterHintLevel, 2);
+  assert.strictEqual(dbRoom.imposterWord, null);
+
+  assert.ok(roomManager.updateSettings(dbRoom.code, 'db_h', { doubleBlind: 'yes' }).error);
+  assert.ok(roomManager.updateSettings(dbRoom.code, 'db_h', { doubleBlindWordPairing: 'invalid' }).error);
+  // Legacy doubleBlindWordPairing without imposterHintLevel maps random->0, curated->3
+  assert.ok(!roomManager.updateSettings(dbRoom.code, 'db_h', { doubleBlindWordPairing: 'random' }).error);
+  assert.strictEqual(dbRoom.settings.imposterHintLevel, 0);
+  assert.strictEqual(dbRoom.settings.doubleBlindWordPairing, 'random');
+  assert.ok(!roomManager.updateSettings(dbRoom.code, 'db_h', { doubleBlindWordPairing: 'curated' }).error);
+  assert.strictEqual(dbRoom.settings.imposterHintLevel, 3);
+  assert.strictEqual(dbRoom.settings.doubleBlindWordPairing, 'curated');
+  // Explicit imposterHintLevel takes precedence over doubleBlindWordPairing in same patch
+  assert.ok(!roomManager.updateSettings(dbRoom.code, 'db_h', { doubleBlindWordPairing: 'random', imposterHintLevel: 2 }).error);
+  assert.strictEqual(dbRoom.settings.imposterHintLevel, 2);
+  assert.strictEqual(dbRoom.settings.doubleBlindWordPairing, 'curated');
+  assert.ok(!roomManager.updateSettings(dbRoom.code, 'db_h', { doubleBlind: true, imposterHintLevel: 2 }).error);
+  assert.strictEqual(dbRoom.settings.doubleBlind, true);
+  assert.strictEqual(dbRoom.settings.imposterHintLevel, 2);
+
+  // Verify levels 1 (Vague), 2 (Balanced), 3 (Close) pick exact tiered pairs & swap ~50/50
+  const foodEntries = dbWordsJson.find(c => c.id === 'food').pairs;
+  for (const [lvl, tierKey] of [[1, 'vague'], [2, 'balanced'], [3, 'close']]) {
+    const validPairs = new Set(
+      foodEntries.flatMap(e => [`${e.word}||${e[tierKey]}`, `${e[tierKey]}||${e.word}`])
+    );
+    const tierRoom = roomManager.createRoom(`dbt_h_${lvl}`, 'DBTH', '👑');
+    roomManager.joinRoom(tierRoom.code, `dbt_1_${lvl}`, 'DBT1', '🐱');
+    roomManager.joinRoom(tierRoom.code, `dbt_2_${lvl}`, 'DBT2', '🐶');
+    assert.ok(!roomManager.updateSettings(tierRoom.code, `dbt_h_${lvl}`, {
+      doubleBlind: true,
+      imposterHintLevel: lvl,
+      categoryId: 'food'
+    }).error);
+    let primaryAsReal = 0;
+    let decoyAsReal = 0;
+    for (let trial = 0; trial < 30; trial++) {
+      assert.ok(!roomManager.startGame(tierRoom.code, `dbt_h_${lvl}`).error);
+      const pairKey = `${tierRoom.currentWord}||${tierRoom.imposterWord}`;
+      assert.ok(validPairs.has(pairKey), `Level ${lvl} (${tierKey}) unexpected pair: ${pairKey}`);
+      const isPrimaryReal = foodEntries.some(e => e.word === tierRoom.currentWord);
+      if (isPrimaryReal) primaryAsReal += 1;
+      else decoyAsReal += 1;
+      assert.strictEqual(tierRoom.guessOptions.length, 5);
+      assert.ok(tierRoom.guessOptions.includes(tierRoom.currentWord));
+      assert.ok(!tierRoom.guessOptions.some(w => w.toLowerCase() === tierRoom.imposterWord.toLowerCase()));
+      assert.strictEqual(new Set(tierRoom.guessOptions.map(w => w.toLowerCase())).size, 5);
+      for (const p of tierRoom.players) {
+        assertZeroBlindLeak(roomManager.getClientState(tierRoom, p.id), `db-level-${lvl}-${p.id}`, false);
+      }
+      assert.ok(!roomManager.playAgain(tierRoom.code, `dbt_h_${lvl}`).error);
+    }
+    assert.ok(primaryAsReal > 0 && decoyAsReal > 0, `Level ${lvl}: expected 50/50 swap (got ${primaryAsReal}/${decoyAsReal})`);
+    roomManager.evictRoom(tierRoom.code);
+  }
+
+  // 5-player 2-imposter Classic Double Blind (Balanced, default) — allowImposterTeammateReveal: true must NOT leak teammates!
+  assert.ok(!roomManager.updateSettings(dbRoom.code, 'db_h', { imposterCount: 2, allowImposterTeammateReveal: true, categoryId: 'food' }).error);
+  for (let i = 1; i <= 4; i++) {
+    roomManager.joinRoom(dbRoom.code, `db_p${i}`, `DBP${i}`, '🐶');
+  }
+  const dbCuratedStart = roomManager.startGame(dbRoom.code, 'db_h');
+  assert.ok(!dbCuratedStart.error);
+  assert.strictEqual(dbRoom.phase, 'role_reveal');
+  assert.ok(dbRoom.currentWord && dbRoom.imposterWord);
+  assert.notStrictEqual(dbRoom.currentWord.toLowerCase(), dbRoom.imposterWord.toLowerCase());
+  assert.strictEqual(dbRoom.guessOptions.length, 5);
+  assert.ok(dbRoom.guessOptions.includes(dbRoom.currentWord), 'guessOptions must include real word');
+  assert.ok(
+    !dbRoom.guessOptions.some(w => w.toLowerCase() === dbRoom.imposterWord.toLowerCase()),
+    'guessOptions must exclude imposter decoy word'
+  );
+  assert.strictEqual(new Set(dbRoom.guessOptions.map(w => w.toLowerCase())).size, 5, 'guessOptions must be unique');
+
+  // Check zero leak across role_reveal
+  for (const p of dbRoom.players) {
+    const st = roomManager.getClientState(dbRoom, p.id);
+    assertZeroBlindLeak(st, `classic-curated role_reveal ${p.id}`, false);
+    const expectedWord = dbRoom.imposterIds.includes(p.id) ? dbRoom.imposterWord : dbRoom.currentWord;
+    assert.strictEqual(st.roleInfo.word, expectedWord);
+  }
+
+  // Reconnect during role_reveal still has zero leak
+  const impId = dbRoom.imposterIds[0];
+  const impPlayer = dbRoom.players.find(p => p.id === impId);
+  roomManager.leaveRoom(impId, { explicit: false });
+  const rjRes = roomManager.joinRoom(dbRoom.code, 'db_imp_re', impPlayer.name, impPlayer.avatar, impPlayer.reconnectToken);
+  assert.ok(!rjRes.error && rjRes.reconnected);
+  assertZeroBlindLeak(roomManager.getClientState(dbRoom, 'db_imp_re'), 'classic-curated reconnect', false);
+  assert.strictEqual(roomManager.getClientState(dbRoom, 'db_imp_re').roleInfo.word, dbRoom.imposterWord);
+
+  // Move to clue_round and voting — still zero leak
+  for (const p of dbRoom.players) {
+    roomManager.playerReady(dbRoom.code, p.id);
+  }
+  assert.strictEqual(dbRoom.phase, 'clue_round');
+  for (const p of dbRoom.players) {
+    assertZeroBlindLeak(roomManager.getClientState(dbRoom, p.id), `classic-curated clue_round ${p.id}`, false);
+  }
+  roomManager.startVoting(dbRoom.code, dbRoom.hostId);
+  assert.strictEqual(dbRoom.phase, 'voting');
+  for (const p of dbRoom.players) {
+    assertZeroBlindLeak(roomManager.getClientState(dbRoom, p.id), `classic-curated voting ${p.id}`, false);
+  }
+
+  // Vote out both imposters -> imposter_guess plot twist!
+  const dbImpIds = [...dbRoom.imposterIds];
+  const dbInnIds = dbRoom.players.map(p => p.id).filter(id => !dbImpIds.includes(id));
+  for (const p of dbRoom.players) {
+    const targets = dbImpIds.includes(p.id) ? dbInnIds.slice(0, 2) : dbImpIds;
+    const vRes = roomManager.submitVote(dbRoom.code, p.id, targets);
+    assert.ok(!vRes.error);
+  }
+  assert.strictEqual(dbRoom.phase, 'imposter_guess');
+  for (const p of dbRoom.players) {
+    const st = roomManager.getClientState(dbRoom, p.id);
+    if (dbImpIds.includes(p.id)) {
+      assert.strictEqual(st.roleInfo.role, 'imposter');
+      assert.strictEqual(st.roleInfo.word, null);
+      assert.strictEqual(st.roleInfo.decoyWord, dbRoom.imposterWord);
+      assert.strictEqual(st.roleInfo.hint, undefined, 'Double Blind imposter_guess must not leak hint');
+      assert.strictEqual(st.roleInfo.hintLevel, undefined, 'Double Blind imposter_guess must not leak hintLevel');
+      assert.strictEqual(st.guessOptions.length, 5);
+      assert.strictEqual(st.roleInfo.fellowImposters.length, 1);
+    } else {
+      assert.strictEqual(st.roleInfo.role, 'innocent');
+      assert.strictEqual(st.roleInfo.word, dbRoom.currentWord);
+      assert.deepStrictEqual(st.guessOptions, []);
+    }
+    assert.strictEqual(st.imposterWord, null);
+  }
+
+  // Correct guess steals the victory and reveals both words in results
+  const guessWin = roomManager.submitImposterGuess(dbRoom.code, dbImpIds[0], dbRoom.currentWord);
+  assert.ok(!guessWin.error && guessWin.isCorrect === true);
+  assert.strictEqual(dbRoom.phase, 'results');
+  assert.strictEqual(dbRoom.winner, 'imposters');
+  const resState = roomManager.getClientState(dbRoom, dbInnIds[0]);
+  assert.strictEqual(resState.secretWord, dbRoom.currentWord);
+  assert.strictEqual(resState.imposterWord, dbRoom.imposterWord);
+  assert.ok(resState.players.every(p => p.role === 'imposter' || p.role === 'innocent'));
+
+  // Anti-repeat across all 15 curated pairs in 'food' category, then cycle
+  const seenPairKeys = new Set([Array.from(dbRoom.usedDoubleBlindPairs)[0]]);
+  for (let r = 1; r < 15; r++) {
+    assert.ok(!roomManager.playAgain(dbRoom.code, dbRoom.hostId).error);
+    assert.strictEqual(dbRoom.imposterWord, null, 'playAgain must clear imposterWord');
+    assert.ok(!roomManager.startGame(dbRoom.code, dbRoom.hostId).error);
+    assert.strictEqual(dbRoom.usedDoubleBlindPairs.size, r + 1);
+  }
+  assert.strictEqual(dbRoom.usedDoubleBlindPairs.size, 15);
+  assert.ok(!roomManager.playAgain(dbRoom.code, dbRoom.hostId).error);
+  assert.ok(!roomManager.startGame(dbRoom.code, dbRoom.hostId).error);
+  assert.strictEqual(dbRoom.usedDoubleBlindPairs.size, 1, 'After exhausting 15 pairs, set must cycle cleanly');
+
+  // Random mode (imposterHintLevel: 0) draws from Double Blind unique category word pool with anti-repeat wraparound
+  const dbRandRoom = roomManager.createRoom('dbr_h', 'DBRandHost', '👑');
+  roomManager.joinRoom(dbRandRoom.code, 'dbr_1', 'DBR1', '🐱');
+  roomManager.joinRoom(dbRandRoom.code, 'dbr_2', 'DBR2', '🐼');
+  assert.ok(!roomManager.updateSettings(dbRandRoom.code, 'dbr_h', {
+    doubleBlind: true,
+    imposterHintLevel: 0,
+    categoryId: 'animals'
+  }).error);
+  const animalDbPool = new Set(
+    dbWordsJson.find(c => c.id === 'animals').pairs.flatMap(e => [e.word, e.close, e.balanced, e.vague])
+  );
+  assert.strictEqual(animalDbPool.size, 60);
+  assert.ok(!roomManager.startGame(dbRandRoom.code, 'dbr_h').error);
+  assert.ok(dbRandRoom.currentWord && dbRandRoom.imposterWord);
+  assert.notStrictEqual(dbRandRoom.currentWord.toLowerCase(), dbRandRoom.imposterWord.toLowerCase());
+  assert.strictEqual(dbRandRoom.guessOptions.length, 5);
+  assert.ok(!dbRandRoom.guessOptions.some(w => w.toLowerCase() === dbRandRoom.imposterWord.toLowerCase()));
+  assert.ok(
+    animalDbPool.has(dbRandRoom.currentWord) && animalDbPool.has(dbRandRoom.imposterWord),
+    'Double Blind Random must draw both words from the Double Blind unique word pool'
+  );
+  for (const p of dbRandRoom.players) roomManager.playerReady(dbRandRoom.code, p.id);
+  roomManager.startVoting(dbRandRoom.code, 'dbr_h');
+  const rImp = dbRandRoom.imposterIds[0];
+  const rInns = dbRandRoom.players.map(p => p.id).filter(id => id !== rImp);
+  roomManager.submitVote(dbRandRoom.code, rInns[0], [rImp]);
+  roomManager.submitVote(dbRandRoom.code, rInns[1], [rImp]);
+  roomManager.submitVote(dbRandRoom.code, rImp, [rInns[0]]);
+  assert.strictEqual(dbRandRoom.phase, 'imposter_guess');
+  const wrongGuess = roomManager.submitImposterGuess(dbRandRoom.code, rImp, dbRandRoom.imposterWord);
+  assert.ok(!wrongGuess.error && wrongGuess.isCorrect === false);
+  assert.strictEqual(dbRandRoom.phase, 'results');
+  assert.strictEqual(dbRandRoom.winner, 'innocents');
+  const rResState = roomManager.getClientState(dbRandRoom, rImp);
+  assert.strictEqual(rResState.secretWord, dbRandRoom.currentWord);
+  assert.strictEqual(rResState.imposterWord, dbRandRoom.imposterWord);
+  // Exhaust remaining 59 random words in animals pool and confirm clean wraparound
+  assert.strictEqual(dbRandRoom.usedWords.size, 1);
+  for (let r = 1; r < 60; r++) {
+    assert.ok(!roomManager.playAgain(dbRandRoom.code, 'dbr_h').error);
+    assert.ok(!roomManager.startGame(dbRandRoom.code, 'dbr_h').error);
+    assert.strictEqual(dbRandRoom.usedWords.size, r + 1);
+  }
+  assert.ok(!roomManager.playAgain(dbRandRoom.code, 'dbr_h').error);
+  assert.ok(!roomManager.startGame(dbRandRoom.code, 'dbr_h').error);
+  assert.strictEqual(dbRandRoom.usedWords.size, 1, 'Random Double Blind pool wraps around after 60 unique words');
+
+  // Question Imposter + Double Blind (5 players, 2 imposters, allowImposterTeammateReveal: true)
+  const dbqRoom = roomManager.createRoom('dbq_h', 'DBQHost', '👑');
+  for (let i = 1; i <= 4; i++) roomManager.joinRoom(dbqRoom.code, `dbq_p${i}`, `DBQ${i}`, '🦁');
+  assert.ok(!roomManager.updateSettings(dbqRoom.code, 'dbq_h', {
+    gameMode: 'questions',
+    doubleBlind: true,
+    imposterCount: 2,
+    allowImposterTeammateReveal: true
+  }).error);
+  assert.ok(!roomManager.startGame(dbqRoom.code, 'dbq_h').error);
+  assert.strictEqual(dbqRoom.phase, 'question_answering');
+  assert.strictEqual(dbqRoom.imposterWord, null);
+  for (const p of dbqRoom.players) {
+    assertZeroBlindLeak(roomManager.getClientState(dbqRoom, p.id), `q-db answering ${p.id}`, true);
+    assert.ok(!roomManager.submitAnswer(dbqRoom.code, p.id, `Ans-${p.id}`).error);
+  }
+  assert.strictEqual(dbqRoom.phase, 'question_reveal');
+  for (const p of dbqRoom.players) {
+    const st = roomManager.getClientState(dbqRoom, p.id);
+    assertZeroBlindLeak(st, `q-db reveal ${p.id}`, true);
+    const expectedQ = dbqRoom.imposterIds.includes(p.id)
+      ? dbqRoom.currentQuestionPair.imposterQuestion
+      : dbqRoom.currentQuestionPair.normalQuestion;
+    assert.strictEqual(st.roleInfo.myQuestion, expectedQ);
+    assert.strictEqual(st.answers.length, 5);
+  }
+  roomManager.startVoting(dbqRoom.code, 'dbq_h');
+  assert.strictEqual(dbqRoom.phase, 'voting');
+  for (const p of dbqRoom.players) {
+    assertZeroBlindLeak(roomManager.getClientState(dbqRoom, p.id), `q-db voting ${p.id}`, true);
+  }
+  const qImpIds = [...dbqRoom.imposterIds];
+  const qInnIds = dbqRoom.players.map(p => p.id).filter(id => !qImpIds.includes(id));
+  for (const p of dbqRoom.players) {
+    roomManager.submitVote(dbqRoom.code, p.id, qImpIds.includes(p.id) ? qInnIds.slice(0, 2) : qImpIds);
+  }
+  assert.strictEqual(dbqRoom.phase, 'results');
+  assert.strictEqual(dbqRoom.winner, 'innocents');
+  const qResState = roomManager.getClientState(dbqRoom, qInnIds[0]);
+  assert.strictEqual(qResState.revealedQuestion, dbqRoom.currentQuestionPair.normalQuestion);
+  assert.strictEqual(qResState.imposterQuestion, dbqRoom.currentQuestionPair.imposterQuestion);
+  assert.ok(qResState.players.every(p => p.role === 'imposter' || p.role === 'innocent'));
+
+  // Clean up test rooms
+  roomManager.evictRoom(dbRoom.code);
+  roomManager.evictRoom(dbRandRoom.code);
+  roomManager.evictRoom(dbqRoom.code);
+  console.log('✅ Double Blind Classic (curated/random/anti-repeat/Last Stand) & Question Mode zero-leak verified');
+}
+
+// 11 New Features Unit Tests: word_hints.json, imposterHintLevel, sanitizeAvatarCustom, updatePlayerAvatar, 30m cleanup
+{
+  const wordsJson = JSON.parse(fs.readFileSync(path.join(__dirname, 'words.json'), 'utf-8'));
+  const wordHints = JSON.parse(fs.readFileSync(path.join(__dirname, 'word_hints.json'), 'utf-8'));
+  const allWords = wordsJson.flatMap(c => c.words);
+  assert.strictEqual(allWords.length, 124, 'Expected 124 words in words.json');
+  assert.strictEqual(Object.keys(wordHints).length, 124, 'Expected 124 entries in word_hints.json');
+  for (const w of allWords) {
+    const entry = wordHints[w];
+    assert.ok(entry, `Missing hint entry for ${w}`);
+    for (const key of ['vague', 'balanced', 'close']) {
+      assert.ok(typeof entry[key] === 'string' && entry[key].trim().length > 0, `Empty ${key} hint for ${w}`);
+      assert.ok(
+        !entry[key].toLowerCase().includes(w.toLowerCase()),
+        `Hint ${key} for ${w} leaks target word: ${entry[key]}`
+      );
+    }
+  }
+
+  // sanitizeAvatarCustom allowlists, binary header/dimension checks, size limits, legacy strokes stripping, empty -> null
+  const makeTestPngUrl = (w, h, extraBytes = 0) => {
+    const buf = Buffer.alloc(24 + extraBytes);
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(buf, 0);
+    buf.writeUInt32BE(13, 8);
+    buf.write('IHDR', 12, 'ascii');
+    buf.writeUInt32BE(w, 16);
+    buf.writeUInt32BE(h, 20);
+    return `data:image/png;base64,${buf.toString('base64')}`;
+  };
+  const makeTestWebpUrl = (chunk, w, h, { flags = 0, badMagic = false } = {}) => {
+    const isVp8L = chunk === 'VP8L';
+    const totalLen = isVp8L ? 25 : 30;
+    const buf = Buffer.alloc(totalLen);
+    buf.write('RIFF', 0, 'ascii');
+    buf.writeUInt32LE(totalLen - 8, 4);
+    buf.write('WEBP', 8, 'ascii');
+    buf.write(chunk, 12, 'ascii');
+    if (chunk === 'VP8 ') {
+      buf.writeUInt32LE(10, 16);
+      buf[20] = badMagic ? 0x01 : 0x00;
+      buf[23] = 0x9d;
+      buf[24] = 0x01;
+      buf[25] = 0x2a;
+      buf.writeUInt16LE(w, 26);
+      buf.writeUInt16LE(h, 28);
+    } else if (chunk === 'VP8L') {
+      buf.writeUInt32LE(5, 16);
+      buf[20] = badMagic ? 0x00 : 0x2f;
+      const bits = ((w - 1) & 0x3fff) | (((h - 1) & 0x3fff) << 14);
+      buf.writeUInt32LE(bits >>> 0, 21);
+    } else if (chunk === 'VP8X') {
+      buf.writeUInt32LE(10, 16);
+      buf[20] = flags;
+      const wMinus = w - 1;
+      const hMinus = h - 1;
+      buf[24] = wMinus & 0xff;
+      buf[25] = (wMinus >>> 8) & 0xff;
+      buf[26] = (wMinus >>> 16) & 0xff;
+      buf[27] = hMinus & 0xff;
+      buf[28] = (hMinus >>> 8) & 0xff;
+      buf[29] = (hMinus >>> 16) & 0xff;
+    }
+    return `data:image/webp;base64,${buf.toString('base64')}`;
+  };
+
+  const validPng1 = makeTestPngUrl(1, 1);
+  const validPng128 = makeTestPngUrl(128, 128);
+  const validVp8 = makeTestWebpUrl('VP8 ', 64, 128);
+  const validVp8L = makeTestWebpUrl('VP8L', 128, 128);
+  const validVp8X = makeTestWebpUrl('VP8X', 128, 96, { flags: 0x10 });
+
+  assert.strictEqual(roomManager.sanitizeAvatarCustom(null), null);
+  assert.strictEqual(roomManager.sanitizeAvatarCustom({ hat: 'evil_hat', drawing: null }), null);
+  assert.strictEqual(
+    roomManager.sanitizeAvatarCustom({
+      hat: null,
+      strokes: [{ color: '#f43f5e', width: 4, points: [[10, 10], [20, 20]] }]
+    }),
+    null,
+    'Legacy strokes-only payload must sanitize to null'
+  );
+  assert.deepStrictEqual(
+    roomManager.sanitizeAvatarCustom({
+      hat: 'crown',
+      strokes: [{ color: '#f43f5e', width: 4, points: [[10, 10], [20, 20]] }]
+    }),
+    { hat: 'crown', drawing: null },
+    'Legacy strokes field must be stripped while preserving valid hat'
+  );
+  assert.deepStrictEqual(
+    roomManager.sanitizeAvatarCustom({ hat: 'crown', drawing: validPng1 }),
+    { hat: 'crown', drawing: validPng1 }
+  );
+  assert.deepStrictEqual(
+    roomManager.sanitizeAvatarCustom({ hat: null, drawing: validPng128 }),
+    { hat: null, drawing: validPng128 }
+  );
+  assert.deepStrictEqual(
+    roomManager.sanitizeAvatarCustom({ hat: null, drawing: validVp8 }),
+    { hat: null, drawing: validVp8 }
+  );
+  assert.deepStrictEqual(
+    roomManager.sanitizeAvatarCustom({ hat: null, drawing: validVp8L }),
+    { hat: null, drawing: validVp8L }
+  );
+  assert.deepStrictEqual(
+    roomManager.sanitizeAvatarCustom({ hat: null, drawing: validVp8X }),
+    { hat: null, drawing: validVp8X }
+  );
+
+  // Reject unsafe MIME types, URLs, bad headers, oversized dims, animated VP8X, non-canonical base64, >16KB bytes
+  const invalidDrawings = [
+    'data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=',
+    'data:image/jpeg;base64,/9j/4AAQSkZJRg==',
+    'data:text/html;base64,PHNjcmlwdD48L3NjcmlwdD4=',
+    'https://example.com/avatar.png',
+    'blob:http://localhost:3000/abc',
+    `data:image/png;base64,${Buffer.from('not-a-png-header-at-all-12345678').toString('base64')}`,
+    makeTestPngUrl(129, 128),
+    makeTestPngUrl(10000, 10000),
+    makeTestPngUrl(0, 64),
+    makeTestWebpUrl('VP8 ', 129, 64),
+    makeTestWebpUrl('VP8 ', 64, 64, { badMagic: true }),
+    makeTestWebpUrl('VP8L', 128, 129),
+    makeTestWebpUrl('VP8L', 64, 64, { badMagic: true }),
+    makeTestWebpUrl('VP8X', 128, 128, { flags: 0x02 }), // animated WebP rejected
+    makeTestWebpUrl('VP8X', 129, 128),
+    makeTestPngUrl(16, 16, 16 * 1024), // > 16KB decoded payload
+    makeTestPngUrl(1, 1, 1).replace(/==$/, 'B=') // non-canonical base64 padding bits
+  ];
+  for (const bad of invalidDrawings) {
+    assert.strictEqual(
+      roomManager.sanitizeAvatarCustom({ hat: null, drawing: bad }),
+      null,
+      `Invalid drawing must be rejected: ${String(bad).slice(0, 60)}`
+    );
+  }
+  assert.deepStrictEqual(
+    roomManager.sanitizeAvatarCustom({ hat: 'halo', drawing: invalidDrawings[0] }),
+    { hat: 'halo', drawing: null },
+    'Invalid drawing stripped while valid hat retained'
+  );
+
+  // 30m roomCleanupMs
+  assert.strictEqual(roomManager.roomCleanupMs, 30 * 60 * 1000, 'roomCleanupMs must be 30 minutes');
+
+  // updatePlayerAvatar (Lobby-only, persists on reconnect) + imposterHintLevel (0..3, Classic non-DB Imposter only)
+  const featRoom = roomManager.createRoom('feat_h', 'FeatHost', '🦊', { hat: 'wizard', drawing: validPng1 });
+  const featTok = featRoom.players[0].reconnectToken;
+  roomManager.joinRoom(featRoom.code, 'feat_1', 'Feat1', '🐱');
+  roomManager.joinRoom(featRoom.code, 'feat_2', 'Feat2', '🐶');
+  assert.strictEqual(featRoom.settings.imposterHintLevel, 2, 'Default imposterHintLevel is 2 (Balanced)');
+  assert.ok(roomManager.updateSettings(featRoom.code, 'feat_h', { imposterHintLevel: 4 }).error);
+  assert.ok(roomManager.updateSettings(featRoom.code, 'feat_h', { imposterHintLevel: -1 }).error);
+  assert.ok(roomManager.updateSettings(featRoom.code, 'feat_h', { imposterHintLevel: 1.5 }).error);
+
+  const avUpd = roomManager.updatePlayerAvatar(featRoom.code, 'feat_1', '🐼', { hat: 'halo', drawing: validVp8L });
+  assert.ifError(avUpd.error);
+  assert.strictEqual(avUpd.changed, true, 'First distinct avatar update reports changed: true');
+  const avNoop = roomManager.updatePlayerAvatar(featRoom.code, 'feat_1', '🐼', { hat: 'halo', drawing: validVp8L });
+  assert.ifError(avNoop.error);
+  assert.strictEqual(avNoop.changed, false, 'Identical avatar update reports changed: false');
+  const avEmpty = roomManager.updatePlayerAvatar(featRoom.code, 'feat_1');
+  assert.ifError(avEmpty.error);
+  assert.strictEqual(avEmpty.changed, false, 'Empty avatar update reports changed: false');
+  const avClear = roomManager.updatePlayerAvatar(featRoom.code, 'feat_1', '🐼', { hat: 'halo', drawing: null });
+  assert.ifError(avClear.error);
+  assert.strictEqual(avClear.changed, true, 'Clearing drawing reports changed: true');
+  assert.strictEqual(
+    roomManager.getClientState(featRoom, 'feat_h').players.find(p => p.id === 'feat_1').avatarCustom.drawing,
+    null
+  );
+  // Disconnected lobby player cannot mutate avatar
+  assert.strictEqual(
+    roomManager.getClientState(featRoom, 'feat_h').players.find(p => p.id === 'feat_1').avatarCustom.hat,
+    'halo'
+  );
+  roomManager.leaveRoom('feat_h');
+  assert.ok(
+    roomManager.updatePlayerAvatar(featRoom.code, 'feat_h', '🐸', { hat: 'crown', drawing: null }).error,
+    'Transiently disconnected lobby player must be rejected by updatePlayerAvatar'
+  );
+  roomManager.joinRoom(featRoom.code, 'feat_h2', 'FeatHost', '🦊', featTok);
+  const featReconnCustom = roomManager.getClientState(featRoom, 'feat_h2').players.find(p => p.id === 'feat_h2').avatarCustom;
+  assert.strictEqual(featReconnCustom.hat, 'wizard', 'avatarCustom.hat persists across reconnect');
+  assert.strictEqual(featReconnCustom.drawing, validPng1, 'avatarCustom.drawing persists across reconnect');
+
+  // Level 0 = Off -> no hint attached
+  assert.ifError(roomManager.updateSettings(featRoom.code, 'feat_h2', { imposterHintLevel: 0 }).error);
+  roomManager.startGame(featRoom.code, 'feat_h2');
+  const imp0 = featRoom.imposterIds[0];
+  assert.strictEqual(roomManager.getClientState(featRoom, imp0).roleInfo.hint, undefined);
+  assert.ok(roomManager.updatePlayerAvatar(featRoom.code, imp0, '🐸', null).error, 'Avatar locked mid-game');
+  roomManager.playAgain(featRoom.code, 'feat_h2');
+
+  // Levels 1, 2, 3 attach exact curated hints for Imposter ONLY (never Innocent)
+  for (const [lvl, key] of [[1, 'vague'], [2, 'balanced'], [3, 'close']]) {
+    assert.ifError(roomManager.updateSettings(featRoom.code, 'feat_h2', { imposterHintLevel: lvl, doubleBlind: false }).error);
+    roomManager.startGame(featRoom.code, 'feat_h2');
+    const impId = featRoom.imposterIds[0];
+    const innId = featRoom.players.find(p => p.id !== impId).id;
+    const impSt = roomManager.getClientState(featRoom, impId);
+    const innSt = roomManager.getClientState(featRoom, innId);
+    assert.strictEqual(impSt.roleInfo.hint, wordHints[featRoom.currentWord][key]);
+    assert.strictEqual(impSt.roleInfo.hintLevel, lvl);
+    assert.strictEqual(innSt.roleInfo.hint, undefined, 'Innocent must never receive clue hint');
+    roomManager.playAgain(featRoom.code, 'feat_h2');
+  }
+
+  // Double Blind NEVER attaches hint
+  assert.ifError(roomManager.updateSettings(featRoom.code, 'feat_h2', { doubleBlind: true, imposterHintLevel: 3 }).error);
+  roomManager.startGame(featRoom.code, 'feat_h2');
+  for (const p of featRoom.players) {
+    assert.strictEqual(roomManager.getClientState(featRoom, p.id).roleInfo.hint, undefined);
+  }
+  roomManager.evictRoom(featRoom.code);
+  console.log('✅ word_hints (124/124), imposterHintLevel (0..3), sanitizeAvatarCustom, updatePlayerAvatar & 30m cleanup verified');
+}
+
+// Multi-select Word & Question Categories Unit Tests
+{
+  const mcRoom = roomManager.createRoom('mc_h', 'MCHost', '🦊');
+  roomManager.joinRoom(mcRoom.code, 'mc_1', 'MC1', '🐱');
+  roomManager.joinRoom(mcRoom.code, 'mc_2', 'MC2', '🐶');
+
+  // Defaults
+  assert.deepStrictEqual(mcRoom.settings.categoryIds, []);
+  assert.strictEqual(mcRoom.settings.categoryId, 'all');
+  assert.deepStrictEqual(mcRoom.settings.questionCategoryIds, []);
+  assert.strictEqual(mcRoom.settings.questionCategoryId, 'all');
+
+  // Classic validation rejects non-arrays, unknown IDs, 'all' inside array
+  assert.ok(roomManager.updateSettings(mcRoom.code, 'mc_h', { categoryIds: 'food' }).error);
+  assert.ok(roomManager.updateSettings(mcRoom.code, 'mc_h', { categoryIds: ['nonexistent'] }).error);
+  assert.ok(roomManager.updateSettings(mcRoom.code, 'mc_h', { categoryIds: ['all'] }).error);
+  assert.ok(roomManager.updateSettings(mcRoom.code, 'mc_h', { categoryIds: [123] }).error);
+
+  // Dedupe & canonical ordering -> categoryId 'multi'
+  assert.ifError(
+    roomManager.updateSettings(mcRoom.code, 'mc_h', { categoryIds: ['animals', 'food', 'animals'] }).error
+  );
+  assert.deepStrictEqual(mcRoom.settings.categoryIds, ['food', 'animals']);
+  assert.strictEqual(mcRoom.settings.categoryId, 'multi');
+
+  // Normal Classic draws strictly from selected subset and hits both across trials
+  const seenClassicCats = new Set();
+  for (let i = 0; i < 20; i++) {
+    assert.ifError(roomManager.startGame(mcRoom.code, 'mc_h').error);
+    assert.ok(['food', 'animals'].includes(mcRoom.currentCategory.id));
+    seenClassicCats.add(mcRoom.currentCategory.id);
+    roomManager.playAgain(mcRoom.code, 'mc_h');
+  }
+  assert.deepStrictEqual([...seenClassicCats].sort(), ['animals', 'food']);
+
+  // Double Blind Classic (Random level 0 & Balanced level 2) respects categoryIds
+  for (const lvl of [0, 2]) {
+    assert.ifError(
+      roomManager.updateSettings(mcRoom.code, 'mc_h', { doubleBlind: true, imposterHintLevel: lvl }).error
+    );
+    for (let i = 0; i < 10; i++) {
+      assert.ifError(roomManager.startGame(mcRoom.code, 'mc_h').error);
+      assert.ok(['food', 'animals'].includes(mcRoom.currentCategory.id));
+      roomManager.playAgain(mcRoom.code, 'mc_h');
+    }
+  }
+
+  // Selecting all 6 word categories normalizes to [] / 'all'
+  const allWordIds = JSON.parse(fs.readFileSync(path.join(__dirname, 'words.json'), 'utf-8')).map(c => c.id);
+  assert.ifError(roomManager.updateSettings(mcRoom.code, 'mc_h', { categoryIds: allWordIds }).error);
+  assert.deepStrictEqual(mcRoom.settings.categoryIds, []);
+  assert.strictEqual(mcRoom.settings.categoryId, 'all');
+
+  // Legacy single categoryId stays synced with categoryIds
+  assert.ifError(roomManager.updateSettings(mcRoom.code, 'mc_h', { categoryId: 'jobs' }).error);
+  assert.deepStrictEqual(mcRoom.settings.categoryIds, ['jobs']);
+  assert.strictEqual(mcRoom.settings.categoryId, 'jobs');
+  assert.ifError(roomManager.updateSettings(mcRoom.code, 'mc_h', { categoryId: 'all' }).error);
+  assert.deepStrictEqual(mcRoom.settings.categoryIds, []);
+
+  // Question Mode multi-select validation & pooling
+  roomManager.clearCustomQuestions(mcRoom.code, 'mc_h');
+  assert.ifError(roomManager.updateSettings(mcRoom.code, 'mc_h', { gameMode: 'questions', includeAdultQuestions: false }).error);
+  assert.ok(roomManager.updateSettings(mcRoom.code, 'mc_h', { questionCategoryIds: 'Travel' }).error);
+  assert.ok(roomManager.updateSettings(mcRoom.code, 'mc_h', { questionCategoryIds: ['all'] }).error);
+  assert.ok(roomManager.updateSettings(mcRoom.code, 'mc_h', { questionCategoryIds: ['No Such Topic'] }).error);
+  assert.ok(roomManager.updateSettings(mcRoom.code, 'mc_h', { questionCategoryIds: ['Custom Questions'] }).error);
+
+  assert.ifError(
+    roomManager.updateSettings(mcRoom.code, 'mc_h', {
+      questionCategoryIds: ['Travel', 'Food & Dining', 'Travel']
+    }).error
+  );
+  assert.deepStrictEqual(mcRoom.settings.questionCategoryIds, ['Travel', 'Food & Dining']);
+  assert.strictEqual(mcRoom.settings.questionCategoryId, 'multi');
+
+  const seenQCats = new Set();
+  for (let i = 0; i < 20; i++) {
+    assert.ifError(roomManager.startGame(mcRoom.code, 'mc_h').error);
+    assert.ok(['Travel', 'Food & Dining'].includes(mcRoom.currentQuestionPair.category));
+    seenQCats.add(mcRoom.currentQuestionPair.category);
+    roomManager.playAgain(mcRoom.code, 'mc_h');
+  }
+  assert.deepStrictEqual([...seenQCats].sort(), ['Food & Dining', 'Travel']);
+
+  // Explicitly multi-selecting After Dark (18+) overrides includeAdultQuestions: false
+  assert.ifError(
+    roomManager.updateSettings(mcRoom.code, 'mc_h', {
+      includeAdultQuestions: false,
+      questionCategoryIds: ['Food & Dining', 'After Dark (18+)']
+    }).error
+  );
+  let sawAdultMulti = false;
+  for (let i = 0; i < 40; i++) {
+    assert.ifError(roomManager.startGame(mcRoom.code, 'mc_h').error);
+    assert.ok(['Food & Dining', 'After Dark (18+)'].includes(mcRoom.currentQuestionPair.category));
+    if (mcRoom.currentQuestionPair.category === 'After Dark (18+)') sawAdultMulti = true;
+    roomManager.playAgain(mcRoom.code, 'mc_h');
+  }
+  assert.ok(sawAdultMulti, 'Explicitly selecting After Dark (18+) in multi-select must include it');
+
+  // Mixing Custom Questions + curated, then pruning Custom Questions when removed/cleared
+  const cqAdd = roomManager.addCustomQuestion(mcRoom.code, 'mc_h', {
+    normalQuestion: 'Multi select normal test prompt?',
+    imposterQuestion: 'Multi select imposter test prompt?'
+  });
+  assert.ifError(cqAdd.error);
+  assert.ifError(
+    roomManager.updateSettings(mcRoom.code, 'mc_h', {
+      questionCategoryIds: ['Custom Questions', 'Food & Dining']
+    }).error
+  );
+  let sawCustomMulti = false;
+  let sawFoodMulti = false;
+  for (let i = 0; i < 30; i++) {
+    assert.ifError(roomManager.startGame(mcRoom.code, 'mc_h').error);
+    assert.ok(['Custom Questions', 'Food & Dining'].includes(mcRoom.currentQuestionPair.category));
+    if (mcRoom.currentQuestionPair.category === 'Custom Questions') sawCustomMulti = true;
+    if (mcRoom.currentQuestionPair.category === 'Food & Dining') sawFoodMulti = true;
+    roomManager.playAgain(mcRoom.code, 'mc_h');
+  }
+  assert.ok(sawCustomMulti && sawFoodMulti, 'Multi-select pool must include both Custom Questions and Food & Dining');
+
+  // Removing last custom question prunes only 'Custom Questions' while retaining 'Food & Dining'
+  assert.ifError(roomManager.removeCustomQuestion(mcRoom.code, 'mc_h', cqAdd.customPair.id).error);
+  assert.deepStrictEqual(mcRoom.settings.questionCategoryIds, ['Food & Dining']);
+  assert.strictEqual(mcRoom.settings.questionCategoryId, 'Food & Dining');
+
+  // Sole 'Custom Questions' selection resets to [] / 'all' on clearCustomQuestions
+  const cqAdd2 = roomManager.addCustomQuestion(mcRoom.code, 'mc_h', {
+    normalQuestion: 'Sole custom normal test prompt?',
+    imposterQuestion: 'Sole custom imposter test prompt?'
+  });
+  assert.ifError(cqAdd2.error);
+  assert.ifError(
+    roomManager.updateSettings(mcRoom.code, 'mc_h', { questionCategoryIds: ['Custom Questions'] }).error
+  );
+  assert.ifError(roomManager.clearCustomQuestions(mcRoom.code, 'mc_h').error);
+  assert.deepStrictEqual(mcRoom.settings.questionCategoryIds, []);
+  assert.strictEqual(mcRoom.settings.questionCategoryId, 'all');
+
+  roomManager.evictRoom(mcRoom.code);
+  console.log('✅ Multi-select Word & Question categories (sync, pools, Double Blind, 18+, pruning) verified');
+}
 
 console.log('\n🎉 ALL ROOM MANAGER, MULTI-IMPOSTER, QUESTION MODE & CUSTOM QUESTION TESTS PASSED!\n');
 } finally {

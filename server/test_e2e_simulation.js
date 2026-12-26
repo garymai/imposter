@@ -87,6 +87,7 @@ async function runE2ESimulation() {
     });
     assert.ok(createRes.success);
     assert.ok(createRes.reconnectToken, 'create_room returns reconnectToken');
+    const hostToken = createRes.reconnectToken;
     const roomCode = createRes.roomCode;
     console.log(`✅ Host created room: ${roomCode}`);
 
@@ -269,16 +270,37 @@ async function runE2ESimulation() {
     await new Promise((r) => setTimeout(r, 100));
 
     const activeHost = remainingClients.find((c) => latestState.get(c)?.isHost);
-    assert.ok(activeHost, 'Active connected host exists after imposter disconnect');
-    assert.strictEqual(latestState.get(activeHost).phase, 'imposter_guess');
-    assert.strictEqual(latestState.get(activeHost).imposterDisconnected, true);
-
-    await emitAck(activeHost, 'skip_imposter_guess', {});
+    if (activeHost) {
+      assert.strictEqual(latestState.get(activeHost).phase, 'voting', 'Voting waits for lock-screened imposter until force_advance');
+      assert.ok((await emitAck(activeHost, 'force_advance', {})).success);
+      await new Promise((r) => setTimeout(r, 100));
+      assert.strictEqual(latestState.get(activeHost).phase, 'imposter_guess');
+      assert.strictEqual(latestState.get(activeHost).imposterDisconnected, false);
+      await emitAck(activeHost, 'skip_imposter_guess', {});
+    } else {
+      // Imposter happened to be Host — under #8 Host stays Host on transient disconnect!
+      const hostReconn = await createClient();
+      const hr = await emitAck(hostReconn, 'join_room', {
+        roomCode,
+        playerName: 'Host Alice',
+        avatar: '👑',
+        reconnectToken: hostToken
+      });
+      assert.ok(hr.success && hr.state.isHost, 'Disconnected host retains host crown on reconnect');
+      assert.strictEqual(hr.state.phase, 'voting');
+      assert.ok((await emitAck(hostReconn, 'force_advance', {})).success);
+      await new Promise((r) => setTimeout(r, 100));
+      assert.strictEqual(latestState.get(hostReconn).phase, 'imposter_guess');
+      assert.strictEqual(latestState.get(hostReconn).imposterDisconnected, false);
+      await emitAck(hostReconn, 'skip_imposter_guess', {});
+      remainingClients.push(hostReconn);
+    }
+    const checkHost = remainingClients.find((c) => latestState.get(c)?.isHost);
     await new Promise((r) => setTimeout(r, 100));
-    assert.strictEqual(latestState.get(activeHost).phase, 'results');
+    assert.strictEqual(latestState.get(checkHost).phase, 'results');
 
     // 13. Explicit leave_room on results must NOT snap leaving client back into results
-    const nonHostRemaining = remainingClients.filter((c) => c !== activeHost);
+    const nonHostRemaining = remainingClients.filter((c) => c !== checkHost);
     const leavingClient = nonHostRemaining[0];
     const secondLeavingClient = nonHostRemaining[1];
     let leftReceivedAfterLeave = false;
@@ -287,7 +309,7 @@ async function runE2ESimulation() {
     });
     await emitAck(leavingClient, 'leave_room', {});
     await emitAck(secondLeavingClient, 'leave_room', {});
-    await emitAck(activeHost, 'play_again', {});
+    await emitAck(checkHost, 'play_again', {});
     await new Promise((r) => setTimeout(r, 100));
     assert.strictEqual(
       leftReceivedAfterLeave,
@@ -379,36 +401,32 @@ async function runE2ESimulation() {
     assert.strictEqual(latestState.get(clueHost).settings.questionCategoryId, 'all');
     console.log('✅ Question Mode E2E flow & custom questions lifecycle verified');
 
-    // 16. Async lobby disconnect grace timer broadcasts room_state & recovers host for new joiners
-    roomManager.lobbyGraceMs = 80;
+    // 16. Transient lobby host disconnect preserves host & player (#8 lock-screen resilience)
     const graceHostSock = await createClient();
     const graceCreate = await emitAck(graceHostSock, 'create_room', { playerName: 'GraceHost', avatar: '👑' });
     const graceCode = graceCreate.roomCode;
+    const graceHostTok = graceCreate.reconnectToken;
     graceHostSock.disconnect();
     await new Promise((r) => setTimeout(r, 20));
 
     const graceBobSock = await createClient();
-    const graceBroadcastPromise = new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error('Timeout waiting for lobby grace timer broadcast')), 2000);
-      graceBobSock.on('room_state', (s) => {
-        if (s && s.code === graceCode && s.players.every((p) => p.name !== 'GraceHost')) {
-          clearTimeout(timer);
-          resolve(s);
-        }
-      });
-    });
-
     const graceBobJoin = await emitAck(graceBobSock, 'join_room', {
       roomCode: graceCode,
       playerName: 'GraceBob',
       avatar: '🐶'
     });
     assert.ok(graceBobJoin.success);
-    assert.strictEqual(graceBobJoin.state.isHost, true, 'New joiner recovers host immediately when existing host is offline');
-    const prunedBroadcast = await graceBroadcastPromise;
-    assert.strictEqual(prunedBroadcast.players.length, 1, 'Grace timer broadcast removes expired offline host on clients');
-    roomManager.lobbyGraceMs = 30000;
-    console.log('✅ Async lobby grace timer Socket.IO broadcast & host recovery verified');
+    assert.strictEqual(graceBobJoin.state.isHost, false, 'New joiner does NOT steal host from lock-screened host');
+    assert.strictEqual(graceBobJoin.state.players.length, 2, 'Lock-screened host remains in lobby');
+    const graceHostBack = await createClient();
+    const graceBackRes = await emitAck(graceHostBack, 'join_room', {
+      roomCode: graceCode,
+      playerName: 'GraceHost',
+      avatar: '👑',
+      reconnectToken: graceHostTok
+    });
+    assert.ok(graceBackRes.success && graceBackRes.state.isHost, 'Returning host retains host crown');
+    console.log('✅ Lobby lock-screen resilience Socket.IO test verified');
 
     // 17. Mid-game leave during imposter_guess, mid-game End Round (play_again) reconnect, full mid-game abandon cleanup, & networkUtils
     const mgHost = await createClient();
@@ -721,6 +739,115 @@ async function runE2ESimulation() {
         'TRUST_PROXY comma-separated list validates each hop right-to-left'
       );
       process.env.TRUST_PROXY = '1';
+      // Round 23 Bug #4: reject spoofed/malformed X-Real-IP and X-Forwarded-For tokens (require net.isIP !== 0)
+      assert.strictEqual(
+        getClientIp({ handshake: { address: '127.0.0.1', headers: { 'x-real-ip': 'spoof-bucket-xyz' } } }),
+        '127.0.0.1',
+        'Rejects non-IP X-Real-IP under TRUST_PROXY=1'
+      );
+      assert.strictEqual(
+        getClientIp({ handshake: { address: '127.0.0.1', headers: { 'x-real-ip': '1.2.3.4, 5.6.7.8' } } }),
+        '127.0.0.1',
+        'Rejects comma-separated X-Real-IP under TRUST_PROXY=1'
+      );
+      assert.strictEqual(
+        getClientIp({ handshake: { address: '127.0.0.1', headers: { 'x-forwarded-for': 'spoof-xff-xyz' } } }),
+        '127.0.0.1',
+        'Rejects non-IP X-Forwarded-For under TRUST_PROXY=1'
+      );
+      assert.strictEqual(
+        getClientIp({ handshake: { address: '127.0.0.1', headers: { 'x-forwarded-for': '198.51.100.5, spoof-xff-xyz' } } }),
+        '127.0.0.1',
+        'Rejects malformed rightmost XFF hop under TRUST_PROXY=1'
+      );
+      assert.strictEqual(
+        getClientIp({ handshake: { address: '::ffff:127.0.0.1', headers: { 'x-real-ip': '2001:db8::1' } } }),
+        '2001:db8::1',
+        'Accepts valid IPv6 X-Real-IP under TRUST_PROXY=1'
+      );
+      process.env.TRUST_PROXY = 'loopback';
+      assert.strictEqual(
+        getClientIp({ handshake: { address: '127.0.0.1', headers: { 'x-forwarded-for': 'spoof-xff-xyz' } } }),
+        '127.0.0.1',
+        'Rejects non-IP X-Forwarded-For under TRUST_PROXY=loopback'
+      );
+      assert.strictEqual(
+        getClientIp({ handshake: { address: '127.0.0.1', headers: { 'x-forwarded-for': '::ffff:cb00:7137' } } }),
+        '203.0.113.55',
+        'Unwraps hex IPv4-mapped IPv6 under TRUST_PROXY=loopback'
+      );
+      assert.strictEqual(
+        getClientIp({ handshake: { address: '127.0.0.1', headers: { 'x-forwarded-for': '2001:db8::1%foo' } } }),
+        '2001:db8::1',
+        'Strips IPv6 zone suffix under TRUST_PROXY=loopback'
+      );
+      assert.strictEqual(
+        getClientIp({ handshake: { address: '127.0.0.1', headers: { 'x-forwarded-for': '2001:db8::1%' } } }),
+        '127.0.0.1',
+        'Rejects malformed empty IPv6 zone suffix under TRUST_PROXY=loopback'
+      );
+
+      // Round 24 Bug #1 & #3: canonical RFC 4291 ::ffff:0:0/96 unwrapping, RFC 5952 IPv6, and %zone stripping
+      delete process.env.TRUST_PROXY;
+      const peerCanonicalCases = [
+        ['::ffff:203.0.113.55', '203.0.113.55'],
+        ['::FFFF:203.0.113.55', '203.0.113.55'],
+        ['0:0:0:0:0:ffff:203.0.113.55', '203.0.113.55'],
+        ['0000:0000:0000:0000:0000:FFFF:203.0.113.55', '203.0.113.55'],
+        ['::ffff:cb00:7137', '203.0.113.55'],
+        ['::FFFF:CB00:7137', '203.0.113.55'],
+        ['0:0:0:0:0:ffff:cb00:7137', '203.0.113.55'],
+        ['::ffff:0:0', '0.0.0.0'],
+        ['::ffff:0.0.0.0', '0.0.0.0'],
+        ['::ffff:0:1', '0.0.0.1'],
+        ['::ffff:1', '::ffff:1'],
+        ['::FFFF:0001', '::ffff:1'],
+        ['::0:ffff:1', '::ffff:1'],
+        ['2001:DB8::1', '2001:db8::1'],
+        ['2001:0db8::0001', '2001:db8::1'],
+        ['2001:db8:0:1:1:1:1:1', '2001:db8:0:1:1:1:1:1'],
+        ['2001:db8:0:0:1:0:0:1', '2001:db8::1:0:0:1'],
+        ['2001:db8:0:1:0:0:0:1', '2001:db8:0:1::1'],
+        ['0:0:0:0:0:0:0:1', '::1'],
+        ['0:0:0:0:0:0:0:0', '::'],
+        ['2001:db8::1%foo', '2001:db8::1'],
+        ['fe80::1%z1', 'fe80::1'],
+        ['::ffff:203.0.113.55%eth0', '203.0.113.55'],
+        ['::ffff:cb00:7137%z1', '203.0.113.55']
+      ];
+      for (const [input, expected] of peerCanonicalCases) {
+        assert.strictEqual(
+          getClientIp({ handshake: { address: input, headers: {} } }),
+          expected,
+          `normalizeIp via peer (${input}) expected ${expected}`
+        );
+      }
+
+      process.env.TRUST_PROXY = '1';
+      for (const [input, expected] of peerCanonicalCases) {
+        assert.strictEqual(
+          getClientIp({ handshake: { address: '127.0.0.1', headers: { 'x-forwarded-for': input } } }),
+          expected,
+          `X-Forwarded-For (${input}) expected ${expected}`
+        );
+        assert.strictEqual(
+          getClientIp({ handshake: { address: '127.0.0.1', headers: { 'x-real-ip': input } } }),
+          expected,
+          `X-Real-IP (${input}) expected ${expected}`
+        );
+      }
+      for (const badZone of ['2001:db8::1%', '2001:db8::1%foo bar', '1.2.3.4%eth0']) {
+        assert.strictEqual(
+          getClientIp({ handshake: { address: '127.0.0.1', headers: { 'x-forwarded-for': badZone } } }),
+          '127.0.0.1',
+          `Rejects malformed zone in XFF (${badZone})`
+        );
+        assert.strictEqual(
+          getClientIp({ handshake: { address: '127.0.0.1', headers: { 'x-real-ip': badZone } } }),
+          '127.0.0.1',
+          `Rejects malformed zone in X-Real-IP (${badZone})`
+        );
+      }
 
       // Bounded rate limiter cap check under 4,000+ distinct-IP burst
       const bounded = createBoundedRateLimiter({ windowMs: 60000, maxPerWindow: 15, maxEntries: 500, pruneIntervalMs: 30000 });
@@ -800,6 +927,98 @@ async function runE2ESimulation() {
         spoofedRes && spoofedRes.error && /too many rooms/i.test(spoofedRes.error),
         `Untrusted peer must not bypass create_room rate limit via spoofed XFF (got ${JSON.stringify(spoofedRes)})`
       );
+
+      // Live Round 24 Bug #1 & #3: alternate IPv4-mapped forms & %zone suffixes collapse into one rate-limit bucket
+      process.env.TRUST_PROXY = '1';
+      const createClientWithHeaders = (extraHeaders) => new Promise((resolve, reject) => {
+        const client = ClientIO(SERVER_URL, {
+          transports: ['websocket'],
+          extraHeaders
+        });
+        allClients.push(client);
+        client.on('room_state', (s) => latestState.set(client, s));
+        const timer = setTimeout(() => reject(new Error('Client connect timeout')), 4000);
+        client.on('connect', () => {
+          clearTimeout(timer);
+          resolve(client);
+        });
+      });
+
+      const mappedBase = '203.0.113.55';
+      for (let i = 0; i < 15; i++) {
+        const s = await createClientWithIp(mappedBase);
+        const r = await emitAck(s, 'create_room', { playerName: `Map${i}`, avatar: '🦊' });
+        assert.ok(r && r.success, `Expected create_room #${i + 1} for ${mappedBase} to succeed (got ${JSON.stringify(r)})`);
+        await emitAck(s, 'leave_room', {});
+      }
+      for (const variant of [
+        '::ffff:203.0.113.55',
+        '::FFFF:203.0.113.55',
+        '0:0:0:0:0:ffff:203.0.113.55',
+        '0000:0000:0000:0000:0000:FFFF:203.0.113.55',
+        '::ffff:cb00:7137',
+        '::FFFF:CB00:7137',
+        '0:0:0:0:0:ffff:cb00:7137',
+        '::ffff:cb00:7137%z1'
+      ]) {
+        const s = await createClientWithHeaders({ 'X-Forwarded-For': variant });
+        const r = await emitAck(s, 'create_room', { playerName: 'MapBypass', avatar: '🤖' });
+        assert.ok(
+          r && r.error && /too many rooms/i.test(r.error),
+          `IPv4-mapped variant ${variant} must share exhausted 203.0.113.55 bucket (got ${JSON.stringify(r)})`
+        );
+      }
+
+      // Non-mapped ::ffff:1 stays distinct from exhausted localhost peer bucket
+      const nonMappedClient = await createClientWithHeaders({ 'X-Forwarded-For': '::ffff:1' });
+      const nonMappedRes = await emitAck(nonMappedClient, 'create_room', { playerName: 'NonMapped', avatar: '🐱' });
+      assert.ok(
+        nonMappedRes && nonMappedRes.success,
+        `Non-mapped ::ffff:1 must not collide into exhausted peer bucket (got ${JSON.stringify(nonMappedRes)})`
+      );
+      await emitAck(nonMappedClient, 'leave_room', {});
+
+      // IPv6 canonicalization & %zone stripping collapse into one bucket
+      for (let i = 0; i < 15; i++) {
+        const s = await createClientWithHeaders({ 'X-Forwarded-For': '2001:db8::10' });
+        const r = await emitAck(s, 'create_room', { playerName: `V6_${i}`, avatar: '🐶' });
+        assert.ok(r && r.success, `Expected create_room #${i + 1} for 2001:db8::10 to succeed (got ${JSON.stringify(r)})`);
+        await emitAck(s, 'leave_room', {});
+      }
+      for (const variant of ['2001:db8::10%foo', '2001:db8::10%bar', '2001:DB8::10', '2001:0db8::0010']) {
+        const s = await createClientWithHeaders({ 'X-Forwarded-For': variant });
+        const r = await emitAck(s, 'create_room', { playerName: 'ZoneBypass', avatar: '🤖' });
+        assert.ok(
+          r && r.error && /too many rooms/i.test(r.error),
+          `IPv6 variant ${variant} must share exhausted 2001:db8::10 bucket (got ${JSON.stringify(r)})`
+        );
+      }
+
+      // Link-local X-Real-IP %zone collapse
+      for (let i = 0; i < 15; i++) {
+        const s = await createClientWithHeaders({ 'X-Real-IP': 'fe80::10%z1' });
+        const r = await emitAck(s, 'create_room', { playerName: `LL_${i}`, avatar: '🐸' });
+        assert.ok(r && r.success, `Expected create_room #${i + 1} for fe80::10%z1 to succeed (got ${JSON.stringify(r)})`);
+        await emitAck(s, 'leave_room', {});
+      }
+      for (const variant of ['fe80::10%z2', 'FE80::0010']) {
+        const s = await createClientWithHeaders({ 'X-Real-IP': variant });
+        const r = await emitAck(s, 'create_room', { playerName: 'LLBypass', avatar: '🤖' });
+        assert.ok(
+          r && r.error && /too many rooms/i.test(r.error),
+          `Link-local X-Real-IP variant ${variant} must share exhausted fe80::10 bucket (got ${JSON.stringify(r)})`
+        );
+      }
+
+      // Malformed %zone suffixes stay rejected -> fall back to exhausted peer bucket
+      for (const badZone of ['2001:db8::99%', '2001:db8::99%foo bar', '1.2.3.4%eth0']) {
+        const s = await createClientWithHeaders({ 'X-Forwarded-For': badZone });
+        const r = await emitAck(s, 'create_room', { playerName: 'BadZone', avatar: '🤖' });
+        assert.ok(
+          r && r.error && /too many rooms/i.test(r.error),
+          `Malformed zone ${badZone} must fall back to exhausted peer bucket (got ${JSON.stringify(r)})`
+        );
+      }
       console.log('✅ TRUST_PROXY IP extraction, bounded rate map, 24p LAN join, brute-force & mutation limits verified');
 
       // 23. Round 10 R10-B2: player_ready rate limiting and duplicate no-op broadcast suppression
@@ -939,6 +1158,258 @@ async function runE2ESimulation() {
         `Expected 23-player vote burst to coalesce to <10 host room_state frames (got ${cVoteFrames})`
       );
       console.log(`✅ 24p burst coalescing verified (joins=${cJoinFrames}, ready=${cReadyFrames}, answers=${cAnsFrames}, votes=${cVoteFrames}, phaseFlush=${clueLatencyMs}ms)`);
+
+      // 25. Double Blind Classic Mode full Socket.IO lifecycle (zero-leak + plot-twist Last Stand)
+      const dbClients = [
+        await createClientWithIp('198.51.100.200'),
+        await createClientWithIp('198.51.100.201'),
+        await createClientWithIp('198.51.100.202'),
+        await createClientWithIp('198.51.100.203')
+      ];
+      const [dbHost, ...dbGuests] = dbClients;
+      const dbCreate = await emitAck(dbHost, 'create_room', { playerName: 'DBHost', avatar: '👑' });
+      assert.ok(dbCreate.success, `DB create_room failed: ${JSON.stringify(dbCreate)}`);
+      for (let i = 0; i < dbGuests.length; i++) {
+        const j = await emitAck(dbGuests[i], 'join_room', {
+          roomCode: dbCreate.roomCode,
+          playerName: `DBG${i + 1}`,
+          avatar: '🐶'
+        });
+        assert.ok(j.success);
+      }
+      assert.ok((await emitAck(dbHost, 'update_settings', {
+        newSettings: { gameMode: 'classic', doubleBlind: true, imposterHintLevel: 2, imposterCount: 1 }
+      })).success);
+      assert.ok((await emitAck(dbHost, 'start_game', {})).success);
+      await new Promise((r) => setTimeout(r, 60));
+
+      const dbRoomObj = roomManager.rooms.get(dbCreate.roomCode);
+      const dbRealWord = dbRoomObj.currentWord;
+      const dbDecoyWord = dbRoomObj.imposterWord;
+      assert.ok(dbRealWord && dbDecoyWord && dbRealWord !== dbDecoyWord);
+      for (const c of dbClients) {
+        const st = latestState.get(c);
+        assert.strictEqual(st.phase, 'role_reveal');
+        assert.strictEqual(st.roleInfo.role, 'player');
+        assert.strictEqual(st.roleInfo.hint, undefined);
+        assert.strictEqual(st.roleInfo.hintLevel, undefined);
+        assert.strictEqual(st.secretWord, null);
+        assert.strictEqual(st.imposterWord, null);
+        assert.deepStrictEqual(st.guessOptions, []);
+        assert.strictEqual(st.roleInfo.word, dbRoomObj.imposterIds.includes(c.id) ? dbDecoyWord : dbRealWord);
+      }
+      await Promise.all(dbClients.map((c) => emitAck(c, 'player_ready', {})));
+      await new Promise((r) => setTimeout(r, 60));
+      assert.strictEqual(latestState.get(dbHost).phase, 'clue_round');
+      for (const c of dbClients) {
+        assert.strictEqual(latestState.get(c).roleInfo.role, 'player');
+        assert.ok(Boolean(latestState.get(c).roleInfo.word));
+      }
+      assert.ok((await emitAck(dbHost, 'start_voting', {})).success);
+      await new Promise((r) => setTimeout(r, 60));
+      const dbImpId = dbRoomObj.imposterIds[0];
+      const dbImpClient = dbClients.find((c) => c.id === dbImpId);
+      const dbInnClients = dbClients.filter((c) => c.id !== dbImpId);
+      for (const c of dbInnClients) {
+        assert.ok((await emitAck(c, 'submit_vote', { targetIds: [dbImpId] })).success);
+      }
+      assert.ok((await emitAck(dbImpClient, 'submit_vote', { targetIds: [dbInnClients[0].id] })).success);
+      await new Promise((r) => setTimeout(r, 60));
+      assert.strictEqual(latestState.get(dbImpClient).phase, 'imposter_guess');
+      assert.strictEqual(latestState.get(dbImpClient).roleInfo.role, 'imposter');
+      assert.strictEqual(latestState.get(dbImpClient).roleInfo.decoyWord, dbDecoyWord);
+      assert.ok(latestState.get(dbImpClient).guessOptions.includes(dbRealWord));
+      assert.ok(!latestState.get(dbImpClient).guessOptions.includes(dbDecoyWord));
+      assert.strictEqual(latestState.get(dbInnClients[0]).roleInfo.role, 'innocent');
+
+      assert.ok((await emitAck(dbImpClient, 'submit_imposter_guess', { guessedWord: dbRealWord })).success);
+      await new Promise((r) => setTimeout(r, 60));
+      const finalSt = latestState.get(dbHost);
+      assert.strictEqual(finalSt.phase, 'results');
+      assert.strictEqual(finalSt.winner, 'imposters');
+      assert.strictEqual(finalSt.secretWord, dbRealWord);
+      assert.strictEqual(finalSt.imposterWord, dbDecoyWord);
+      console.log('✅ Section 25: Double Blind Classic E2E lifecycle verified');
+
+      // 26. Double Blind Question Imposter Mode full Socket.IO lifecycle
+      assert.ok((await emitAck(dbHost, 'play_again', {})).success);
+      assert.ok((await emitAck(dbHost, 'update_settings', {
+        newSettings: { gameMode: 'questions', doubleBlind: true, imposterCount: 1 }
+      })).success);
+      assert.ok((await emitAck(dbHost, 'start_game', {})).success);
+      await new Promise((r) => setTimeout(r, 60));
+      await Promise.all(dbClients.map((c, idx) => emitAck(c, 'submit_answer', { answer: `DBAns${idx}` })));
+      await new Promise((r) => setTimeout(r, 60));
+      for (const c of dbClients) {
+        const st = latestState.get(c);
+        assert.strictEqual(st.phase, 'question_reveal');
+        assert.strictEqual(st.roleInfo.role, 'player');
+        assert.strictEqual(st.revealedQuestion, null);
+        assert.strictEqual(st.imposterQuestion, null);
+        assert.ok(st.roleInfo.myQuestion);
+        assert.ok(st.answers.every((a) => a.isImposter === undefined));
+      }
+      assert.ok((await emitAck(dbHost, 'start_voting', {})).success);
+      await new Promise((r) => setTimeout(r, 60));
+      const dbqImpId = dbRoomObj.imposterIds[0];
+      const dbqInnClients = dbClients.filter((c) => c.id !== dbqImpId);
+      const dbqImpClient = dbClients.find((c) => c.id === dbqImpId);
+      for (const c of dbqInnClients) {
+        assert.strictEqual(latestState.get(c).revealedQuestion, null);
+        assert.strictEqual(latestState.get(c).roleInfo.role, 'player');
+        assert.ok((await emitAck(c, 'submit_vote', { targetIds: [dbqImpId] })).success);
+      }
+      assert.ok((await emitAck(dbqImpClient, 'submit_vote', { targetIds: [dbqInnClients[0].id] })).success);
+      await new Promise((r) => setTimeout(r, 60));
+      const qFinal = latestState.get(dbHost);
+      assert.strictEqual(qFinal.phase, 'results');
+      assert.strictEqual(qFinal.winner, 'innocents');
+      assert.ok(qFinal.revealedQuestion && qFinal.imposterQuestion);
+      assert.ok(qFinal.players.every((p) => p.role === 'imposter' || p.role === 'innocent'));
+      console.log('✅ Section 26: Double Blind Question Mode E2E lifecycle verified');
+
+      // 27. update_avatar sync in Lobby & mid-game rejection + imposterHintLevel over Socket.IO
+      assert.ok((await emitAck(dbHost, 'play_again', {})).success);
+      const pngBuf = Buffer.alloc(24);
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(pngBuf, 0);
+      pngBuf.writeUInt32BE(13, 8);
+      pngBuf.write('IHDR', 12, 'ascii');
+      pngBuf.writeUInt32BE(1, 16);
+      pngBuf.writeUInt32BE(1, 20);
+      const testDrawing = `data:image/png;base64,${pngBuf.toString('base64')}`;
+      const avPayload = {
+        avatar: '🦄',
+        avatarCustom: { hat: 'crown', drawing: testDrawing }
+      };
+      const avAck = await emitAck(dbGuests[0], 'update_avatar', avPayload);
+      assert.ok(
+        avAck.success &&
+        avAck.avatar === '🦄' &&
+        avAck.avatarCustom.hat === 'crown' &&
+        avAck.avatarCustom.drawing === testDrawing
+      );
+      await new Promise((r) => setTimeout(r, 60));
+      const hostSawGuest = latestState.get(dbHost).players.find((p) => p.id === dbGuests[0].id);
+      assert.strictEqual(hostSawGuest.avatar, '🦄');
+      assert.strictEqual(hostSawGuest.avatarCustom.hat, 'crown');
+      assert.strictEqual(hostSawGuest.avatarCustom.drawing, testDrawing);
+
+      // Round 23 Bug #1: no-op/empty update_avatar emits 0 broadcasts; distinct burst coalesces
+      let avFrames = 0;
+      const onAvFrame = () => { avFrames += 1; };
+      dbHost.on('room_state', onAvFrame);
+      for (let i = 0; i < 5; i++) {
+        const noopAck = await emitAck(dbGuests[0], 'update_avatar', avPayload);
+        assert.ok(
+          noopAck.success &&
+          noopAck.avatar === '🦄' &&
+          noopAck.avatarCustom.hat === 'crown' &&
+          noopAck.avatarCustom.drawing === testDrawing
+        );
+      }
+      for (let i = 0; i < 3; i++) {
+        const emptyAck = await emitAck(dbGuests[0], 'update_avatar', {});
+        assert.ok(emptyAck.success && emptyAck.avatar === '🦄');
+      }
+      await new Promise((r) => setTimeout(r, 60));
+      assert.strictEqual(avFrames, 0, `No-op/empty update_avatar calls must emit 0 room_state frames (got ${avFrames})`);
+      const hats = ['tophat', 'cap', 'party', 'cowboy', 'wizard'];
+      await Promise.all(
+        hats.map((hat) =>
+          emitAck(dbGuests[0], 'update_avatar', { avatar: '🦄', avatarCustom: { hat, drawing: null } })
+        )
+      );
+      await new Promise((r) => setTimeout(r, 80));
+      dbHost.off('room_state', onAvFrame);
+      assert.ok(avFrames >= 1 && avFrames < 5, `5 simultaneous distinct update_avatar calls must coalesce to <5 frames (got ${avFrames})`);
+      assert.strictEqual(
+        latestState.get(dbHost).players.find((p) => p.id === dbGuests[0].id).avatarCustom.hat,
+        'wizard'
+      );
+
+      // Verify Double Blind levels 0 (Random), 1 (Vague), and 3 (Close) over Socket.IO with zero hint leak
+      // Use a fresh host/guest set so dbHost's 20/5s event rate-limit bucket is not exhausted.
+      const dbtClients = [
+        await createClientWithIp('198.51.100.210'),
+        await createClientWithIp('198.51.100.211'),
+        await createClientWithIp('198.51.100.212')
+      ];
+      const [dbtHost, ...dbtGuests] = dbtClients;
+      const dbtCreate = await emitAck(dbtHost, 'create_room', { playerName: 'DBTierHost', avatar: '👑' });
+      assert.ok(dbtCreate.success);
+      for (let i = 0; i < dbtGuests.length; i++) {
+        assert.ok((await emitAck(dbtGuests[i], 'join_room', {
+          roomCode: dbtCreate.roomCode,
+          playerName: `DBTierG${i + 1}`,
+          avatar: '🐶'
+        })).success);
+      }
+      const dbJsonSets = JSON.parse(fs.readFileSync(path.join(__dirname, 'double_blind_words.json'), 'utf8'));
+      const foodSets = dbJsonSets.find((c) => c.id === 'food').pairs;
+      const closeFoodPairs = new Set(foodSets.flatMap((e) => [`${e.word}||${e.close}`, `${e.close}||${e.word}`]));
+      const vagueFoodPairs = new Set(foodSets.flatMap((e) => [`${e.word}||${e.vague}`, `${e.vague}||${e.word}`]));
+      const foodDbPool = new Set(foodSets.flatMap((e) => [e.word, e.close, e.balanced, e.vague]));
+      for (const lvl of [0, 1, 3]) {
+        assert.ok((await emitAck(dbtHost, 'update_settings', {
+          newSettings: { gameMode: 'classic', doubleBlind: true, categoryId: 'food', imposterHintLevel: lvl }
+        })).success);
+        assert.ok((await emitAck(dbtHost, 'start_game', {})).success);
+        await new Promise((r) => setTimeout(r, 50));
+        const rObj = roomManager.rooms.get(dbtCreate.roomCode);
+        if (lvl === 3) {
+          assert.ok(closeFoodPairs.has(`${rObj.currentWord}||${rObj.imposterWord}`), 'Level 3 Close must use close pair');
+        } else if (lvl === 1) {
+          assert.ok(vagueFoodPairs.has(`${rObj.currentWord}||${rObj.imposterWord}`), 'Level 1 Vague must use vague pair');
+        } else if (lvl === 0) {
+          assert.ok(foodDbPool.has(rObj.currentWord) && foodDbPool.has(rObj.imposterWord), 'Level 0 Random uses DB pool');
+        }
+        for (const c of dbtClients) {
+          const st = latestState.get(c);
+          assert.strictEqual(st.roleInfo.role, 'player');
+          assert.strictEqual(st.roleInfo.hint, undefined);
+          assert.strictEqual(st.roleInfo.hintLevel, undefined);
+        }
+        assert.ok((await emitAck(dbtHost, 'play_again', {})).success);
+      }
+
+      assert.ok((await emitAck(dbHost, 'update_settings', {
+        newSettings: { gameMode: 'classic', doubleBlind: false, imposterHintLevel: 3 }
+      })).success);
+      assert.ok((await emitAck(dbHost, 'start_game', {})).success);
+      await new Promise((r) => setTimeout(r, 60));
+      const midGameAv = await emitAck(dbGuests[0], 'update_avatar', { avatar: '🐸', avatarCustom: null });
+      assert.ok(midGameAv.error, 'update_avatar must be rejected mid-game');
+      const hintImposter = dbClients.find((c) => latestState.get(c).roleInfo.role === 'imposter');
+      const hintInnocent = dbClients.find((c) => latestState.get(c).roleInfo.role === 'innocent');
+      assert.ok(latestState.get(hintImposter).roleInfo.hint, 'Imposter receives clue hint at level 3');
+      assert.strictEqual(latestState.get(hintImposter).roleInfo.hintLevel, 3);
+      assert.strictEqual(latestState.get(hintInnocent).roleInfo.hint, undefined, 'Innocent never receives clue hint');
+
+      // Multi-select Word & Question categories over Socket.IO
+      assert.ok((await emitAck(dbtHost, 'update_settings', {
+        newSettings: { gameMode: 'classic', doubleBlind: false, categoryIds: ['animals', 'food'] }
+      })).success);
+      await new Promise((r) => setTimeout(r, 50));
+      assert.deepStrictEqual(latestState.get(dbtHost).settings.categoryIds, ['food', 'animals']);
+      assert.strictEqual(latestState.get(dbtHost).settings.categoryId, 'multi');
+      assert.deepStrictEqual(latestState.get(dbtGuests[0]).settings.categoryIds, ['food', 'animals']);
+      assert.ok((await emitAck(dbtHost, 'start_game', {})).success);
+      await new Promise((r) => setTimeout(r, 50));
+      assert.ok(['food', 'animals'].includes(roomManager.rooms.get(dbtCreate.roomCode).currentCategory.id));
+      assert.ok((await emitAck(dbtHost, 'play_again', {})).success);
+
+      assert.ok((await emitAck(dbtHost, 'update_settings', {
+        newSettings: { gameMode: 'questions', questionCategoryIds: ['Food & Dining', 'Travel'] }
+      })).success);
+      await new Promise((r) => setTimeout(r, 50));
+      assert.deepStrictEqual(latestState.get(dbtHost).settings.questionCategoryIds, ['Travel', 'Food & Dining']);
+      assert.strictEqual(latestState.get(dbtHost).settings.questionCategoryId, 'multi');
+      assert.deepStrictEqual(latestState.get(dbtGuests[0]).settings.questionCategoryIds, ['Travel', 'Food & Dining']);
+      assert.ok((await emitAck(dbtHost, 'start_game', {})).success);
+      await new Promise((r) => setTimeout(r, 50));
+      assert.ok(['Food & Dining', 'Travel'].includes(roomManager.rooms.get(dbtCreate.roomCode).currentQuestionPair.category));
+
+      console.log('✅ Section 27: update_avatar sync/lock, imposterHintLevel & multi-select categories Socket.IO E2E verified');
     } finally {
       if (prevTrustProxy === undefined) delete process.env.TRUST_PROXY;
       else process.env.TRUST_PROXY = prevTrustProxy;
