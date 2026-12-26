@@ -12,6 +12,7 @@
     "build": "npm run build:client",
     "test:unit": "node server/test_room.js",
     "test:e2e": "node server/test_e2e_simulation.js",
+    "test:browser": "node server/test_browser_e2e.js",
     "test": "npm run test:unit && npm run test:e2e"
   },
   "dependencies": {

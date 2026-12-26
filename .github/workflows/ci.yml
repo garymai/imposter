@@ -9,6 +9,7 @@ on:
 jobs:
   test-and-build:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     strategy:
       matrix:
         node-version: [20, 22]
@@ -40,3 +41,17 @@ jobs:
 
       - name: Run unit and E2E tests
         run: npm test
+
+      - name: Detect headless Chromium/Chrome binary
+        run: |
+          for bin in google-chrome chromium chromium-browser; do
+            if command -v "$bin" >/dev/null 2>&1; then
+              echo "BROWSER_PATH=$(command -v "$bin")" >> "$GITHUB_ENV"
+              exit 0
+            fi
+          done
+          echo "::error::No Chrome/Chromium browser found in runner PATH"
+          exit 1
+
+      - name: Run headless browser E2E, CSP, a11y & zoom tests
+        run: npm run test:browser
