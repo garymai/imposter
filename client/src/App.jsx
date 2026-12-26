@@ -34,20 +34,20 @@ function PhaseLoadingFallback() {
 
 function PhaseErrorFallback({ onRetry }) {
   return (
-    <div className="flex-1 flex items-center justify-center p-6">
+    <div className="flex-1 flex items-center justify-center p-3 sm:p-6">
       <div
         role="alert"
         aria-live="assertive"
-        className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-6 shadow-2xl text-center space-y-4"
+        className="w-full max-w-md min-w-0 bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-6 shadow-2xl text-center space-y-4"
       >
         <div className="w-12 h-12 mx-auto rounded-2xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center text-rose-400">
           <AlertCircle className="w-6 h-6" aria-hidden="true" />
         </div>
         <div className="space-y-1.5">
-          <h1 tabIndex={-1} className="text-xl font-extrabold text-white focus:outline-none">
+          <h1 tabIndex={-1} className="text-xl font-extrabold text-white break-words focus:outline-none">
             Couldn&apos;t load this screen
           </h1>
-          <p className="text-sm text-slate-300">
+          <p className="text-sm text-slate-300 break-words">
             Check your connection and try again, or reload the page.
           </p>
         </div>
@@ -55,17 +55,17 @@ function PhaseErrorFallback({ onRetry }) {
           <button
             type="button"
             onClick={onRetry}
-            className="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-sm font-bold flex items-center gap-2 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
+            className="min-w-0 max-w-full px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-sm font-bold flex flex-wrap items-center justify-center gap-2 text-center leading-tight transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
           >
             <RefreshCw className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
-            <span>Retry</span>
+            <span className="min-w-0 break-words">Retry</span>
           </button>
           <button
             type="button"
             onClick={() => window.location.reload()}
-            className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+            className="min-w-0 max-w-full px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-sm font-semibold text-center leading-tight transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
           >
-            Reload Page
+            <span className="min-w-0 break-words">Reload Page</span>
           </button>
         </div>
       </div>

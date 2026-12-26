@@ -235,7 +235,7 @@ export default function CustomQuestionModal({ isOpen, onClose, returnFocusRef })
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 [@media(max-height:500px)]:p-2 bg-slate-950/85 backdrop-blur-md animate-in fade-in duration-200"
+      className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 [@media(max-height:500px)]:p-2 bg-slate-950/85 backdrop-blur-md animate-in fade-in duration-200"
     >
       <div
         ref={dialogRef}
@@ -243,16 +243,16 @@ export default function CustomQuestionModal({ isOpen, onClose, returnFocusRef })
         aria-modal="true"
         aria-labelledby="custom-questions-modal-title"
         tabIndex={-1}
-        className="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-lg min-w-0 shadow-2xl overflow-clip flex flex-col max-h-[92dvh] [@media(max-height:500px)]:max-h-[95dvh] focus:outline-none"
+        className="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-lg min-w-0 shadow-2xl overflow-y-auto [@media(min-width:640px)_and_(min-height:501px)]:overflow-clip flex flex-col max-h-[92dvh] [@media(max-height:500px)]:max-h-[95dvh] focus:outline-none"
       >
         {/* Header */}
-        <div className="flex-shrink-0 px-3.5 py-3 sm:p-5 [@media(max-height:500px)]:px-3 [@media(max-height:500px)]:py-1.5 border-b border-slate-800 flex items-center justify-between gap-2 min-w-0">
+        <div className="flex-shrink-0 px-3 py-2.5 sm:px-5 sm:py-4 [@media(max-height:500px)]:px-3 [@media(max-height:500px)]:py-1.5 border-b border-slate-800 flex items-center justify-between gap-1.5 sm:gap-2 min-w-0">
           <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1">
-            <div className="w-8 h-8 sm:w-9 sm:h-9 [@media(max-height:500px)]:w-7 [@media(max-height:500px)]:h-7 flex-shrink-0 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400">
+            <div className="hidden sm:flex w-8 h-8 sm:w-9 sm:h-9 [@media(max-height:500px)]:w-7 [@media(max-height:500px)]:h-7 flex-shrink-0 rounded-xl bg-amber-500/15 border border-amber-500/30 items-center justify-center text-amber-400">
               <Star className="w-4 h-4 sm:w-5 sm:h-5 fill-current" />
             </div>
             <div className="min-w-0 flex-1">
-              <h3 id="custom-questions-modal-title" className="font-black text-white text-sm sm:text-lg leading-tight break-words">
+              <h3 id="custom-questions-modal-title" className="min-w-0 font-black text-white text-sm sm:text-lg leading-tight break-words">
                 Custom Question Pairs
               </h3>
               <span className="text-xs text-slate-400 block break-words">
@@ -265,14 +265,14 @@ export default function CustomQuestionModal({ isOpen, onClose, returnFocusRef })
             type="button"
             onClick={onClose}
             aria-label="Close custom questions modal"
-            className="flex-shrink-0 p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition"
+            className="flex-shrink-0 p-1.5 sm:p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Tab Switcher */}
-        <div className="flex-shrink-0 px-3.5 pt-2.5 sm:px-5 sm:pt-3 [@media(max-height:500px)]:px-3 [@media(max-height:500px)]:pt-1">
+        <div className="flex-shrink-0 px-3 pt-2.5 sm:px-5 sm:pt-3 [@media(max-height:500px)]:px-3 [@media(max-height:500px)]:pt-1">
           <div
             role="tablist"
             aria-label="Custom question sections"
@@ -321,7 +321,7 @@ export default function CustomQuestionModal({ isOpen, onClose, returnFocusRef })
         </div>
 
         {/* Modal Body */}
-        <div className="p-3.5 sm:p-5 [@media(max-height:500px)]:p-2.5 overflow-y-auto flex-1 min-h-0 space-y-3 sm:space-y-4 [@media(max-height:500px)]:space-y-1.5">
+        <div className="p-3 sm:p-5 [@media(max-height:500px)]:p-2.5 [@media(min-width:640px)_and_(min-height:501px)]:flex-1 [@media(min-width:640px)_and_(min-height:501px)]:min-h-0 [@media(min-width:640px)_and_(min-height:501px)]:overflow-y-auto space-y-3 sm:space-y-4 [@media(max-height:500px)]:space-y-1.5">
           {modalError && (
             <div role="alert" aria-live="assertive" className="p-3 bg-rose-500/10 border border-rose-500/20 rounded-2xl text-xs font-semibold text-rose-300 flex items-center gap-2">
               <AlertCircle className="w-4 h-4 flex-shrink-0" />

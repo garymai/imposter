@@ -62,14 +62,14 @@ export default class ErrorBoundary extends React.Component {
     }
 
     return (
-      <div className="min-h-[100dvh] bg-slate-950 text-slate-100 flex items-center justify-center p-6">
-        <main className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-6 shadow-2xl text-center space-y-4">
+      <div className="min-h-[100dvh] bg-slate-950 text-slate-100 flex items-center justify-center p-3 sm:p-6">
+        <main className="w-full max-w-md min-w-0 bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-6 shadow-2xl text-center space-y-4">
           <div className="w-12 h-12 mx-auto rounded-2xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center text-rose-400">
             <AlertCircle className="w-6 h-6" aria-hidden="true" />
           </div>
           <div role="alert" aria-live="assertive" className="space-y-1.5">
-            <h1 className="text-xl font-extrabold text-white">Something went wrong</h1>
-            <p className="text-sm text-slate-300">
+            <h1 className="text-xl font-extrabold text-white break-words">Something went wrong</h1>
+            <p className="text-sm text-slate-300 break-words">
               The app hit an unexpected error. Reload the page to get back into the game.
             </p>
           </div>
@@ -77,10 +77,10 @@ export default class ErrorBoundary extends React.Component {
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-sm font-bold flex items-center gap-2 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
+              className="min-w-0 max-w-full px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-sm font-bold flex flex-wrap items-center justify-center gap-2 text-center leading-tight transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
             >
               <RefreshCw className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
-              <span>Reload Page</span>
+              <span className="min-w-0 break-words">Reload Page</span>
             </button>
           </div>
         </main>
