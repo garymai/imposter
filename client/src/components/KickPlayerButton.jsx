@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { UserX, Loader2 } from 'lucide-react';
 
-export function useKickConfirm({ players, isHost, isRoomReady, error, kickPlayer }) {
+export function useKickConfirm({ players, isHost, isRoomReady, error, errorId, kickPlayer }) {
   const [confirmKickId, setConfirmKickId] = useState(null);
   const [kickingIds, setKickingIds] = useState(() => new Set());
   const kickingIdsRef = useRef(new Set());
@@ -67,7 +67,7 @@ export function useKickConfirm({ players, isHost, isRoomReady, error, kickPlayer
     if (error) {
       resetConfirmKick();
     }
-  }, [error, resetConfirmKick]);
+  }, [error, errorId, resetConfirmKick]);
 
   useEffect(() => {
     resetConfirmKick();

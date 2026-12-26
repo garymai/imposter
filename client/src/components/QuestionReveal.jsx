@@ -4,7 +4,7 @@ import { MessageSquare, Vote, AlertTriangle, ShieldCheck, Skull, Sparkles, HelpC
 import KickPlayerButton, { useKickConfirm } from './KickPlayerButton';
 
 export default function QuestionReveal() {
-  const { gameState, startVoting, kickPlayer, isRoomReady, error } = useSocket();
+  const { gameState, startVoting, kickPlayer, isRoomReady, error, errorId } = useSocket();
   const [isPending, setIsPending] = useState(false);
 
   const isHost = gameState?.isHost;
@@ -20,6 +20,7 @@ export default function QuestionReveal() {
     isHost,
     isRoomReady,
     error,
+    errorId,
     kickPlayer
   });
 

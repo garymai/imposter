@@ -1037,6 +1037,7 @@ export const SocketProvider = ({ children }) => {
         rejoinSuspendedSession,
         dismissSuspendedSession,
         error: errorState?.text || null,
+        errorId: errorState?.id || 0,
         setError: reportError,
         createRoom,
         joinRoom,

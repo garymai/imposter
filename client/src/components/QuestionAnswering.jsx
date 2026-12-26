@@ -4,7 +4,7 @@ import { Send, CheckCircle2, Eye, EyeOff, Lock, Users, AlertCircle } from 'lucid
 import KickPlayerButton, { useKickConfirm } from './KickPlayerButton';
 
 export default function QuestionAnswering() {
-  const { gameState, submitAnswer, forceAdvance, kickPlayer, isRoomReady, error } = useSocket();
+  const { gameState, submitAnswer, forceAdvance, kickPlayer, isRoomReady, error, errorId } = useSocket();
   const [answerInput, setAnswerInput] = useState('');
   const [isRevealed, setIsRevealed] = useState(true);
   const [pendingAction, setPendingAction] = useState(null); // null | 'primary' | 'secondary'
@@ -27,6 +27,7 @@ export default function QuestionAnswering() {
     isHost,
     isRoomReady,
     error,
+    errorId,
     kickPlayer
   });
 

@@ -6,7 +6,7 @@ import KickPlayerButton, { useKickConfirm } from './KickPlayerButton';
 const EMPTY_PLAYERS = [];
 
 export default function Voting() {
-  const { gameState, submitVote, forceAdvance, kickPlayer, isRoomReady, error } = useSocket();
+  const { gameState, submitVote, forceAdvance, kickPlayer, isRoomReady, error, errorId } = useSocket();
   const [selectedIds, setSelectedIds] = useState([]);
   const [pendingAction, setPendingAction] = useState(null); // null | 'primary' | 'secondary'
   const [confirmForceAdvance, setConfirmForceAdvance] = useState(false);
@@ -27,6 +27,7 @@ export default function Voting() {
     isHost,
     isRoomReady,
     error,
+    errorId,
     kickPlayer
   });
 

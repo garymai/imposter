@@ -4,7 +4,7 @@ import { Mic, ArrowRight, Vote, Check, Sparkles, Eye, EyeOff, AlertCircle } from
 import KickPlayerButton, { useKickConfirm } from './KickPlayerButton';
 
 export default function ClueRound() {
-  const { gameState, nextClue, startVoting, kickPlayer, isRoomReady, error } = useSocket();
+  const { gameState, nextClue, startVoting, kickPlayer, isRoomReady, error, errorId } = useSocket();
   const [showWordReminder, setShowWordReminder] = useState(false);
   const [pendingAction, setPendingAction] = useState(null); // null | 'primary' | 'secondary'
 
@@ -32,6 +32,7 @@ export default function ClueRound() {
     isHost,
     isRoomReady,
     error,
+    errorId,
     kickPlayer
   });
 

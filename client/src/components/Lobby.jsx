@@ -156,6 +156,7 @@ export default function Lobby() {
     kickPlayer,
     leaveRoom,
     error,
+    errorId,
     setError
   } = useSocket();
 
@@ -225,6 +226,7 @@ export default function Lobby() {
     isHost: Boolean(gameState?.isHost),
     isRoomReady,
     error,
+    errorId,
     kickPlayer
   });
 
