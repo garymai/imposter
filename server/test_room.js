@@ -3420,6 +3420,168 @@ console.log('✅ Round 13 B1 coalesced broadcast cleanup on all room deletion pa
 }
 console.log('✅ Round 13 B2 (304 Vary: Accept-Encoding) & B3 (headersSent guard) verified');
 
+// Round 14 Bug 1: createRoom accounts for vacated solo room before maxRooms cap and eviction
+{
+  const savedRooms = new Map(roomManager.rooms);
+  const savedSocketToRoom = new Map(roomManager.socketToRoom);
+  const savedMaxRooms = roomManager.maxRooms;
+  const savedLobbyGrace = roomManager.lobbyGraceMs;
+  const savedRoomCleanup = roomManager.roomCleanupMs;
+  const clearAllTempRooms = () => {
+    for (const code of Array.from(roomManager.rooms.keys())) {
+      if (!savedRooms.has(code)) {
+        roomManager.evictRoom(code);
+      }
+    }
+  };
+
+  try {
+    roomManager.rooms.clear();
+    roomManager.socketToRoom.clear();
+
+    // 1A: Solo host in lobby at maxRooms=1 succeeds and deletes old room
+    roomManager.maxRooms = 1;
+    const r1aFirst = roomManager.createRoom('r14_1a_host', 'SoloA', '🦊');
+    const code1aFirst = r1aFirst.code;
+    const r1aSecond = roomManager.createRoom('r14_1a_host', 'SoloA', '🦊');
+    assert.notStrictEqual(r1aSecond.code, code1aFirst, '1A: should create a new room code');
+    assert.strictEqual(roomManager.rooms.has(code1aFirst), false, '1A: vacated solo lobby must be deleted');
+    assert.strictEqual(roomManager.rooms.size, 1, '1A: total rooms must remain at maxRooms (1)');
+    assert.strictEqual(roomManager.socketToRoom.get('r14_1a_host'), r1aSecond.code, '1A: socket must map to new room');
+    roomManager.evictRoom(r1aSecond.code);
+
+    // 1B: Solo host at maxRooms=2 does NOT evict an unrelated 0-connected reconnectable in-game room
+    roomManager.maxRooms = 2;
+    roomManager.roomCleanupMs = 60000;
+    const rGame = roomManager.createRoom('r14_1b_g1', 'G1', '🐶');
+    const gameCode = rGame.code;
+    roomManager.joinRoom(gameCode, 'r14_1b_g2', 'G2', '🐱');
+    roomManager.joinRoom(gameCode, 'r14_1b_g3', 'G3', '🐼');
+    const started1b = roomManager.startGame(gameCode, 'r14_1b_g1');
+    assert.ifError(started1b.error);
+    const g1Token = rGame.players.find(p => p.id === 'r14_1b_g1').reconnectToken;
+    roomManager.leaveRoom('r14_1b_g1');
+    roomManager.leaveRoom('r14_1b_g2');
+    roomManager.leaveRoom('r14_1b_g3');
+    assert.strictEqual(roomManager.rooms.has(gameCode), true, '1B: disconnected in-game room remains reconnectable');
+
+    const rSolo = roomManager.createRoom('r14_1b_solo', 'SoloB', '🦊');
+    const soloCode = rSolo.code;
+    assert.strictEqual(roomManager.rooms.size, 2);
+    const rSoloNext = roomManager.createRoom('r14_1b_solo', 'SoloB', '🦊');
+    assert.strictEqual(roomManager.rooms.has(gameCode), true, '1B: unrelated reconnectable in-game room must NOT be evicted');
+    assert.strictEqual(roomManager.rooms.has(soloCode), false, '1B: old solo lobby must be deleted');
+    assert.strictEqual(roomManager.rooms.has(rSoloNext.code), true, '1B: new room must exist');
+    assert.strictEqual(roomManager.rooms.size, 2, '1B: total rooms should stay at 2');
+    const rejoin1b = roomManager.joinRoom(gameCode, 'r14_1b_g1_back', 'G1', '🐶', g1Token);
+    assert.ifError(rejoin1b.error);
+    assert.strictEqual(rejoin1b.reconnected, true, '1B: unrelated in-game room remains reconnectable');
+    roomManager.evictRoom(gameCode);
+    roomManager.evictRoom(rSoloNext.code);
+
+    // 1C: Non-solo host (2 connected players) at maxRooms=1 is rejected without leaving current room
+    roomManager.maxRooms = 1;
+    const r1c = roomManager.createRoom('r14_1c_host', 'HostC', '🦊');
+    roomManager.joinRoom(r1c.code, 'r14_1c_p2', 'GuestC', '🐱');
+    assert.throws(
+      () => roomManager.createRoom('r14_1c_host', 'HostC', '🦊'),
+      /Server room limit reached/,
+      '1C: non-solo host at maxRooms=1 must be rejected'
+    );
+    assert.strictEqual(roomManager.rooms.has(r1c.code), true, '1C: current room must remain');
+    assert.strictEqual(roomManager.socketToRoom.get('r14_1c_host'), r1c.code, '1C: host must remain mapped to current room');
+    assert.strictEqual(r1c.players.length, 2, '1C: host must remain in current room');
+
+    // Outsider (not in any room) at maxRooms=1 is still rejected
+    assert.throws(
+      () => roomManager.createRoom('r14_outsider', 'Outsider', '🦁'),
+      /Server room limit reached/,
+      'Outsider at maxRooms=1 must still be rejected'
+    );
+    roomManager.evictRoom(r1c.code);
+
+    // 1D: Lobby host with a disconnected player holding a pending grace timer is rejected without leaving
+    roomManager.lobbyGraceMs = 60000;
+    const r1d = roomManager.createRoom('r14_1d_host', 'HostD', '🦊');
+    roomManager.joinRoom(r1d.code, 'r14_1d_p2', 'GuestD', '🐱');
+    roomManager.leaveRoom('r14_1d_p2'); // transient disconnect starts lobby grace timer
+    assert.throws(
+      () => roomManager.createRoom('r14_1d_host', 'HostD', '🦊'),
+      /Server room limit reached/,
+      '1D: lobby host with grace-timer peer must be rejected (leaveRoom keeps room)'
+    );
+    assert.strictEqual(roomManager.rooms.has(r1d.code), true, '1D: room must remain');
+    assert.strictEqual(roomManager.socketToRoom.get('r14_1d_host'), r1d.code, '1D: host must remain in room');
+    roomManager.evictRoom(r1d.code);
+
+    // 1E: Solo remaining player in-game (all others explicitly left) at maxRooms=1 succeeds
+    const r1e = roomManager.createRoom('r14_1e_h', 'H1E', '🦊');
+    const code1e = r1e.code;
+    roomManager.joinRoom(code1e, 'r14_1e_p2', 'P2E', '🐱');
+    roomManager.joinRoom(code1e, 'r14_1e_p3', 'P3E', '🐶');
+    assert.ifError(roomManager.startGame(code1e, 'r14_1e_h').error);
+    roomManager.leaveRoom('r14_1e_p2', { explicit: true });
+    roomManager.leaveRoom('r14_1e_p3', { explicit: true });
+    const r1eNext = roomManager.createRoom('r14_1e_h', 'H1E', '🦊');
+    assert.strictEqual(roomManager.rooms.has(code1e), false, '1E: vacated solo in-game room must be deleted');
+    assert.strictEqual(roomManager.rooms.size, 1, '1E: total rooms must stay at 1');
+    roomManager.evictRoom(r1eNext.code);
+
+    // 1F: In-game host with a disconnected reconnectable peer at maxRooms=1 is rejected without leaving
+    const r1f = roomManager.createRoom('r14_1f_h', 'H1F', '🦊');
+    const code1f = r1f.code;
+    roomManager.joinRoom(code1f, 'r14_1f_p2', 'P2F', '🐱');
+    roomManager.joinRoom(code1f, 'r14_1f_p3', 'P3F', '🐶');
+    assert.ifError(roomManager.startGame(code1f, 'r14_1f_h').error);
+    roomManager.leaveRoom('r14_1f_p2', { explicit: true });
+    roomManager.leaveRoom('r14_1f_p3'); // transient disconnect retains reconnectToken
+    assert.throws(
+      () => roomManager.createRoom('r14_1f_h', 'H1F', '🦊'),
+      /Server room limit reached/,
+      '1F: in-game host with reconnectable peer must be rejected (leaveRoom keeps room)'
+    );
+    assert.strictEqual(roomManager.rooms.has(code1f), true, '1F: room must remain');
+    assert.strictEqual(roomManager.socketToRoom.get('r14_1f_h'), code1f, '1F: host must remain in room');
+    roomManager.evictRoom(code1f);
+
+    // 1G: Solo in-game host at maxRooms=2 does NOT evict an unrelated 0-connected reconnectable room
+    roomManager.maxRooms = 2;
+    const r1gUnrel = roomManager.createRoom('r14_1g_u1', 'U1', '🐶');
+    const unrelCode = r1gUnrel.code;
+    roomManager.joinRoom(unrelCode, 'r14_1g_u2', 'U2', '🐱');
+    roomManager.joinRoom(unrelCode, 'r14_1g_u3', 'U3', '🐼');
+    assert.ifError(roomManager.startGame(unrelCode, 'r14_1g_u1').error);
+    roomManager.leaveRoom('r14_1g_u1');
+    roomManager.leaveRoom('r14_1g_u2');
+    roomManager.leaveRoom('r14_1g_u3');
+
+    const r1gSolo = roomManager.createRoom('r14_1g_h', 'H1G', '🦊');
+    const soloGameCode = r1gSolo.code;
+    roomManager.joinRoom(soloGameCode, 'r14_1g_p2', 'P2G', '🐱');
+    roomManager.joinRoom(soloGameCode, 'r14_1g_p3', 'P3G', '🐶');
+    assert.ifError(roomManager.startGame(soloGameCode, 'r14_1g_h').error);
+    roomManager.leaveRoom('r14_1g_p2', { explicit: true });
+    roomManager.leaveRoom('r14_1g_p3', { explicit: true });
+
+    const r1gNext = roomManager.createRoom('r14_1g_h', 'H1G', '🦊');
+    assert.strictEqual(roomManager.rooms.has(unrelCode), true, '1G: unrelated reconnectable room must NOT be evicted');
+    assert.strictEqual(roomManager.rooms.has(soloGameCode), false, '1G: vacated solo in-game room must be deleted');
+    assert.strictEqual(roomManager.rooms.size, 2, '1G: total rooms must stay at 2');
+    roomManager.evictRoom(unrelCode);
+    roomManager.evictRoom(r1gNext.code);
+  } finally {
+    clearAllTempRooms();
+    roomManager.rooms.clear();
+    for (const [k, v] of savedRooms.entries()) roomManager.rooms.set(k, v);
+    roomManager.socketToRoom.clear();
+    for (const [k, v] of savedSocketToRoom.entries()) roomManager.socketToRoom.set(k, v);
+    roomManager.maxRooms = savedMaxRooms;
+    roomManager.lobbyGraceMs = savedLobbyGrace;
+    roomManager.roomCleanupMs = savedRoomCleanup;
+  }
+}
+console.log('✅ Round 14 Bug 1 (createRoom solo-room vacancy before maxRooms cap/eviction) verified');
+
 console.log('\n🎉 ALL ROOM MANAGER, MULTI-IMPOSTER, QUESTION MODE & CUSTOM QUESTION TESTS PASSED!\n');
 } finally {
   roomManager.lobbyGraceMs = 30000;

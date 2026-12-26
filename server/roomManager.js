@@ -803,7 +803,34 @@ class RoomManager {
   }
 
   createRoom(hostSocketId, playerName, avatar = '🦊') {
-    if (this.rooms.size >= this.maxRooms) {
+    const existingOwnCode = this.socketToRoom.get(hostSocketId);
+    const existingOwnRoom = existingOwnCode ? this.rooms.get(existingOwnCode) : null;
+    const existingPlayerIdx = existingOwnRoom
+      ? existingOwnRoom.players.findIndex(p => p.id === hostSocketId)
+      : -1;
+    let willFreeOwnRoom = false;
+    if (existingOwnRoom && existingPlayerIdx !== -1) {
+      const remainingPlayers = existingOwnRoom.players.filter((_, idx) => idx !== existingPlayerIdx);
+      if (existingOwnRoom.phase === 'lobby') {
+        if (remainingPlayers.length === 0) {
+          willFreeOwnRoom = true;
+        } else if (!remainingPlayers.some(p => p.isConnected)) {
+          const leavingTimerKey = `${existingOwnCode}:${existingOwnRoom.players[existingPlayerIdx].name.toLowerCase()}`;
+          const hasPendingGrace = remainingPlayers.some(p => {
+            const key = `${existingOwnCode}:${p.name.toLowerCase()}`;
+            return key !== leavingTimerKey && this.lobbyDisconnectTimers.has(key);
+          });
+          willFreeOwnRoom = !hasPendingGrace;
+        }
+      } else {
+        willFreeOwnRoom =
+          !remainingPlayers.some(p => p.isConnected && !p.hasLeft) &&
+          !remainingPlayers.some(p => !p.hasLeft && p.reconnectToken);
+      }
+    }
+
+    const effectiveRooms = this.rooms.size - (willFreeOwnRoom ? 1 : 0);
+    if (effectiveRooms >= this.maxRooms) {
       // Evict the oldest 0-connected room (Map preserves insertion order) before rejecting
       let evictedCode = null;
       for (const [existingCode, existingRoom] of this.rooms.entries()) {
