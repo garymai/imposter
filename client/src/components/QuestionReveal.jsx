@@ -46,12 +46,12 @@ export default function QuestionReveal() {
     <div className="max-w-lg mx-auto w-full p-4 flex-1 flex flex-col justify-between">
       <div className="pb-5">
         {/* Header */}
-        <div className="flex items-center justify-between gap-2 mb-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
           <span className="text-xs font-semibold uppercase tracking-wider text-slate-400 bg-slate-900 border border-slate-800 px-3 py-1 rounded-full">
             Phase 2: Discussion
           </span>
           <div className="text-xs text-indigo-400 flex items-center gap-1 font-semibold">
-            <MessageSquare className="w-3.5 h-3.5" />
+            <MessageSquare className="w-3.5 h-3.5 flex-shrink-0" />
             <span>Debate Time!</span>
           </div>
         </div>
@@ -114,7 +114,7 @@ export default function QuestionReveal() {
 
         {/* Answers List */}
         <div>
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2.5 px-1 flex items-center justify-between">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2.5 px-1 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
             <span>Submitted Answers ({answers.length})</span>
             <span className="text-[11px] text-slate-400 font-normal">Cross-examine each other!</span>
           </h2>
@@ -137,34 +137,38 @@ export default function QuestionReveal() {
                       : 'bg-slate-900/90 border-slate-800'
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-2 mb-1.5 min-w-0">
-                    <div className="flex items-center gap-2 min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5 min-w-0">
+                    <div className="flex items-center gap-2 min-w-[min(100%,9rem)] flex-1">
                       <span aria-hidden="true" className="text-xl flex-shrink-0">{item.avatar}</span>
-                      <span className="font-bold text-sm text-white truncate min-w-0"><bdi>{item.name}</bdi></span>
-                      {isMe && (
-                        <span className="text-xs px-1.5 py-0.5 rounded bg-slate-800 text-slate-200 flex-shrink-0">
-                          You
-                        </span>
-                      )}
-                      {hasLeft ? (
-                        <span className="text-xs px-1.5 py-0.5 rounded bg-slate-800 text-slate-200 flex-shrink-0">
-                          Left
-                        </span>
-                      ) : isOffline ? (
-                        <span className="text-xs px-1.5 py-0.5 rounded bg-slate-800 text-slate-200 flex-shrink-0">
-                          Offline
-                        </span>
-                      ) : null}
+                      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 min-w-0 flex-1">
+                        <span className="font-bold text-sm text-white min-w-0 max-w-full break-words"><bdi>{item.name}</bdi></span>
+                        {isMe && (
+                          <span className="text-xs px-1.5 py-0.5 rounded bg-slate-800 text-slate-200 flex-shrink-0">
+                            You
+                          </span>
+                        )}
+                        {hasLeft ? (
+                          <span className="text-xs px-1.5 py-0.5 rounded bg-slate-800 text-slate-200 flex-shrink-0">
+                            Left
+                          </span>
+                        ) : isOffline ? (
+                          <span className="text-xs px-1.5 py-0.5 rounded bg-slate-800 text-slate-200 flex-shrink-0">
+                            Offline
+                          </span>
+                        ) : null}
+                      </div>
                     </div>
                     {isHost && !isMe && !hasLeft && (
-                      <KickPlayerButton
-                        playerId={item.playerId}
-                        playerName={item.name}
-                        isArmed={confirmKickId === item.playerId}
-                        isPending={kickingIds.has(item.playerId)}
-                        disabled={!isRoomReady}
-                        onKick={handleKickClick}
-                      />
+                      <div className="flex flex-wrap items-center gap-1.5 flex-shrink-0 ml-auto max-w-full">
+                        <KickPlayerButton
+                          playerId={item.playerId}
+                          playerName={item.name}
+                          isArmed={confirmKickId === item.playerId}
+                          isPending={kickingIds.has(item.playerId)}
+                          disabled={!isRoomReady}
+                          onKick={handleKickClick}
+                        />
+                      </div>
                     )}
                   </div>
 

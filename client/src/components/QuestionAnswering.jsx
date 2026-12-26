@@ -235,9 +235,9 @@ export default function QuestionAnswering() {
 
         {/* Live Submission Progress */}
         <div className="mt-4 p-3 bg-slate-900/60 border border-slate-800/80 rounded-2xl">
-          <div className="flex items-center justify-between text-xs text-slate-400 mb-2">
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs text-slate-400 mb-2">
             <span className="flex items-center gap-1.5">
-              <Users className="w-3.5 h-3.5 text-indigo-400" />
+              <Users className="w-3.5 h-3.5 text-indigo-400 flex-shrink-0" />
               <span>Answers Submitted</span>
             </span>
             <strong className="text-slate-200">
@@ -252,7 +252,7 @@ export default function QuestionAnswering() {
               return (
                 <div
                   key={p.id}
-                  className={`text-xs px-2 py-1 rounded-lg flex items-center gap-1 border transition ${
+                  className={`text-xs px-2 py-1 rounded-lg flex flex-wrap items-center gap-1 max-w-full border transition ${
                     hasLeft || isOffline
                       ? 'bg-slate-950/80 border-slate-800/80 text-slate-300'
                       : p.hasAnswered
@@ -260,11 +260,11 @@ export default function QuestionAnswering() {
                       : 'bg-slate-950 border-slate-800 text-slate-300'
                   }`}
                 >
-                  <span aria-hidden="true">{p.avatar}</span>
-                  <span className="truncate max-w-[140px] sm:max-w-[160px]"><bdi>{p.name}</bdi></span>
-                  {hasLeft && <span className="text-xs text-slate-300">(Left)</span>}
-                  {isOffline && <span className="text-xs text-slate-300">(Offline)</span>}
-                  {!hasLeft && p.hasAnswered && <CheckCircle2 className="w-3 h-3 text-emerald-400" />}
+                  <span aria-hidden="true" className="flex-shrink-0">{p.avatar}</span>
+                  <span className="min-w-0 max-w-full break-words"><bdi>{p.name}</bdi></span>
+                  {hasLeft && <span className="text-xs text-slate-300 flex-shrink-0">(Left)</span>}
+                  {isOffline && <span className="text-xs text-slate-300 flex-shrink-0">(Offline)</span>}
+                  {!hasLeft && p.hasAnswered && <CheckCircle2 className="w-3 h-3 text-emerald-400 flex-shrink-0" />}
                   {isHost && p.id !== gameState?.myPlayerId && !hasLeft && (
                     <KickPlayerButton
                       playerId={p.id}

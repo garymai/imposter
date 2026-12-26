@@ -464,7 +464,7 @@ export default function Lobby() {
           >
             🕵️‍♂️
           </div>
-          <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight bg-gradient-to-r from-rose-400 via-pink-400 to-amber-400 bg-clip-text text-transparent focus:outline-none">
+          <h1 className="max-w-full break-words leading-tight text-[clamp(1.25rem,11vw,2.25rem)] sm:text-5xl font-extrabold tracking-tight bg-gradient-to-r from-rose-400 via-pink-400 to-amber-400 bg-clip-text text-transparent focus:outline-none">
             THE IMPOSTER
           </h1>
           <p className="text-slate-400 text-sm sm:text-base mt-2 font-medium">
@@ -971,7 +971,7 @@ export default function Lobby() {
             {gameState.players.map((player) => (
               <div
                 key={player.id}
-                className={`p-3.5 rounded-2xl border flex items-center gap-3 transition ${
+                className={`min-w-0 p-3.5 rounded-2xl border flex flex-wrap items-center justify-between gap-2.5 transition ${
                   player.isConnected === false
                     ? 'bg-slate-950/80 border-slate-800/80'
                     : player.id === gameState.myPlayerId
@@ -979,35 +979,39 @@ export default function Lobby() {
                     : 'bg-slate-900 border-slate-800'
                 }`}
               >
-                <div aria-hidden="true" className="text-2xl flex-shrink-0">{player.avatar}</div>
-                <div className="overflow-hidden flex-1 min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <span className="font-bold text-sm text-white truncate">
-                      <bdi>{player.name}</bdi>
+                <div className="flex items-center gap-2.5 min-w-[min(100%,9rem)] flex-1">
+                  <div aria-hidden="true" className="text-2xl flex-shrink-0">{player.avatar}</div>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 min-w-0">
+                      <span className="font-bold text-sm text-white min-w-0 max-w-full break-words">
+                        <bdi>{player.name}</bdi>
+                      </span>
+                      {player.isHost && (
+                        <Crown className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
+                      )}
+                    </div>
+                    <span className="text-xs text-slate-300 block">
+                      {player.hasLeft
+                        ? 'Left'
+                        : player.isConnected === false
+                        ? 'Offline'
+                        : player.id === gameState.myPlayerId
+                        ? '(You)'
+                        : 'Ready'}
                     </span>
-                    {player.isHost && (
-                      <Crown className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
-                    )}
                   </div>
-                  <span className="text-xs text-slate-300 block">
-                    {player.hasLeft
-                      ? 'Left'
-                      : player.isConnected === false
-                      ? 'Offline'
-                      : player.id === gameState.myPlayerId
-                      ? '(You)'
-                      : 'Ready'}
-                  </span>
                 </div>
                 {isHost && player.id !== gameState.myPlayerId && !player.hasLeft && (
-                  <KickPlayerButton
-                    playerId={player.id}
-                    playerName={player.name}
-                    isArmed={confirmKickId === player.id}
-                    isPending={kickingIds.has(player.id)}
-                    disabled={!isRoomReady}
-                    onKick={handleKickClick}
-                  />
+                  <div className="flex flex-wrap items-center gap-1.5 flex-shrink-0 ml-auto max-w-full">
+                    <KickPlayerButton
+                      playerId={player.id}
+                      playerName={player.name}
+                      isArmed={confirmKickId === player.id}
+                      isPending={kickingIds.has(player.id)}
+                      disabled={!isRoomReady}
+                      onKick={handleKickClick}
+                    />
+                  </div>
                 )}
               </div>
             ))}

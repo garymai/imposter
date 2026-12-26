@@ -172,12 +172,12 @@ export default function Voting() {
     <div className="max-w-lg mx-auto w-full p-4 flex-1 flex flex-col justify-between">
       {/* Header */}
       <div className="pb-5">
-        <div className="flex items-center justify-between mb-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
           <span className="text-xs font-semibold uppercase tracking-wider text-slate-400 bg-slate-900 border border-slate-800 px-3 py-1 rounded-full">
             Phase 3: Voting
           </span>
           <div className="text-xs text-slate-400 flex items-center gap-1.5">
-            <Clock className="w-3.5 h-3.5 text-rose-400" />
+            <Clock className="w-3.5 h-3.5 text-rose-400 flex-shrink-0" />
             <span>Discussion & Ballot</span>
           </div>
         </div>
@@ -237,7 +237,7 @@ export default function Voting() {
                 aria-pressed={isSelected}
                 disabled={submitted || Boolean(pendingAction)}
                 onClick={() => handleToggleSelect(player.id)}
-                className={`p-4 rounded-2xl border text-left flex items-center justify-between transition-all duration-200 ${
+                className={`min-w-0 p-4 rounded-2xl border text-left flex flex-wrap items-center justify-between gap-2 transition-all duration-200 ${
                   submitted || pendingAction ? 'cursor-default opacity-80' : 'active:scale-[0.98]'
                 } ${
                   isSelected
@@ -245,11 +245,11 @@ export default function Voting() {
                     : 'bg-slate-900 border-slate-800 hover:border-slate-700'
                 }`}
               >
-                <div className="flex items-center gap-3 flex-1 overflow-hidden pr-2">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 flex-1 min-w-[min(100%,6rem)]">
                   <span aria-hidden="true" className="text-3xl flex-shrink-0">{player.avatar}</span>
-                  <div className="flex-1 overflow-hidden">
-                    <div className="flex items-center gap-1.5">
-                      <span className="font-bold text-white text-base leading-tight truncate">
+                  <div className="flex-1 min-w-[min(100%,5rem)]">
+                    <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 min-w-0">
+                      <span className="font-bold text-white text-base leading-tight min-w-0 max-w-full break-words">
                         <bdi>{player.name}</bdi>
                       </span>
                       {player.isConnected === false && (
@@ -269,7 +269,7 @@ export default function Voting() {
                 </div>
 
                 <div
-                  className={`w-6 h-6 rounded-full flex items-center justify-center border flex-shrink-0 transition ${
+                  className={`w-6 h-6 rounded-full flex items-center justify-center border flex-shrink-0 ml-auto transition ${
                     isSelected
                       ? 'bg-rose-600 border-rose-500 text-white'
                       : 'border-slate-700 bg-slate-950'
@@ -284,7 +284,7 @@ export default function Voting() {
 
         {/* Live Voting Progress */}
         <div className="p-4 bg-slate-900/60 border border-slate-800/80 rounded-2xl">
-          <div className="flex items-center justify-between text-xs text-slate-400 mb-3">
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs text-slate-400 mb-3">
             <span>Votes Submitted</span>
             <strong className="text-slate-200">
               {votedCount} / {totalPlayers} {totalPlayers === 1 ? 'player' : 'players'}
@@ -298,7 +298,7 @@ export default function Voting() {
               return (
                 <div
                   key={p.id}
-                  className={`text-xs px-2.5 py-1 rounded-lg flex items-center gap-1.5 border ${
+                  className={`text-xs px-2.5 py-1 rounded-lg flex flex-wrap items-center gap-1.5 max-w-full border ${
                     hasLeft || isOffline
                       ? 'bg-slate-950/80 border-slate-800/80 text-slate-300'
                       : p.hasVoted
@@ -306,11 +306,11 @@ export default function Voting() {
                       : 'bg-slate-950 border-slate-800 text-slate-300'
                   }`}
                 >
-                  <span aria-hidden="true">{p.avatar}</span>
-                  <span className="truncate max-w-[140px] sm:max-w-[160px]"><bdi>{p.name}</bdi></span>
-                  {hasLeft && <span className="text-xs text-slate-300">(Left)</span>}
-                  {isOffline && <span className="text-xs text-slate-300">(Offline)</span>}
-                  {!hasLeft && p.hasVoted && <CheckCircle className="w-3 h-3 text-emerald-400" />}
+                  <span aria-hidden="true" className="flex-shrink-0">{p.avatar}</span>
+                  <span className="min-w-0 max-w-full break-words"><bdi>{p.name}</bdi></span>
+                  {hasLeft && <span className="text-xs text-slate-300 flex-shrink-0">(Left)</span>}
+                  {isOffline && <span className="text-xs text-slate-300 flex-shrink-0">(Offline)</span>}
+                  {!hasLeft && p.hasVoted && <CheckCircle className="w-3 h-3 text-emerald-400 flex-shrink-0" />}
                   {isHost && p.id !== myPlayerId && !hasLeft && (
                     <KickPlayerButton
                       playerId={p.id}

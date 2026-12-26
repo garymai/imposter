@@ -288,7 +288,7 @@ export default function RoleCard() {
           )}
         </button>
 
-        <div className="flex items-center justify-center gap-2 text-[11px] text-slate-400 flex-nowrap">
+        <div className="flex flex-wrap items-center justify-center gap-2 text-[11px] text-slate-400">
           <span className="whitespace-nowrap">
             Ready: <strong className="text-slate-200">{readyCount}</strong> / {totalPlayers}{' '}
             {totalPlayers === 1 ? 'player' : 'players'}
@@ -298,7 +298,7 @@ export default function RoleCard() {
               type="button"
               disabled={!isRoomReady || Boolean(pendingAction)}
               onClick={handleForceAdvance}
-              className={`min-h-[32px] px-2.5 py-1 whitespace-nowrap rounded-lg text-[11px] font-bold border transition disabled:opacity-40 disabled:cursor-not-allowed ${
+              className={`min-h-[32px] max-w-full px-2.5 py-1 rounded-lg text-[11px] font-bold border transition disabled:opacity-40 disabled:cursor-not-allowed ${
                 confirmForceAdvance
                   ? 'bg-amber-500 text-slate-950 border-amber-400'
                   : 'bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-amber-300 border-slate-700'
