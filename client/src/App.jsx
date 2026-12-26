@@ -19,6 +19,8 @@ function GameContainer() {
   const endTimerRef = useRef(null);
   const prevConnectedRef = useRef(isConnected);
   const isMountedRef = useRef(true);
+  const mainRef = useRef(null);
+  const prevViewKeyRef = useRef(null);
 
   useEffect(() => {
     if (!isRoomReady || !gameState?.isHost) {
@@ -135,6 +137,28 @@ function GameContainer() {
     gameState && gameState.phase !== 'lobby' && gameState.phase !== 'results';
   const viewKey = `${gameState?.code || 'home'}:${gameState?.phase || 'lobby'}`;
 
+  useEffect(() => {
+    const isInitialMount = prevViewKeyRef.current === null;
+    const viewChanged = prevViewKeyRef.current !== viewKey;
+    prevViewKeyRef.current = viewKey;
+    if (isInitialMount || !viewChanged) return;
+    if (typeof window === 'undefined') return;
+    const raf = window.requestAnimationFrame(() => {
+      const mainEl = mainRef.current;
+      if (!mainEl) return;
+      const heading = mainEl.querySelector('h1');
+      if (heading) {
+        if (!heading.hasAttribute('tabindex')) {
+          heading.setAttribute('tabindex', '-1');
+        }
+        heading.focus({ preventScroll: true });
+      } else {
+        mainEl.focus({ preventScroll: true });
+      }
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [viewKey]);
+
   return (
     <div className="relative min-h-[100dvh] bg-slate-950 text-slate-100 flex flex-col justify-between overflow-x-clip">
       {/* Offline / Rejoining Alert Bar */}
@@ -174,7 +198,7 @@ function GameContainer() {
 
       {/* Mid-Game Controls */}
       {showMidGameBar && (
-        <div className="w-full border-b border-slate-800/70 bg-slate-950/90 px-3 sm:px-4 py-2">
+        <header className="w-full border-b border-slate-800/70 bg-slate-950/90 px-3 sm:px-4 py-2">
           <div className="max-w-lg mx-auto flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs text-slate-400 min-w-0 truncate">
               <span className="hidden sm:inline">Room </span>
@@ -185,7 +209,7 @@ function GameContainer() {
                 <span className="text-slate-400">
                   {' · '}
                   <span className="text-slate-300 font-medium">
-                    {myPlayer.avatar} {myPlayer.name}
+                    <span aria-hidden="true">{myPlayer.avatar}</span> {myPlayer.name}
                   </span>
                 </span>
               )}
@@ -223,11 +247,11 @@ function GameContainer() {
               </button>
             </div>
           </div>
-        </div>
+        </header>
       )}
 
       {/* Main Game Phase View */}
-      <main key={viewKey} className="flex-1 w-full flex flex-col">
+      <main ref={mainRef} tabIndex={-1} key={viewKey} className="flex-1 w-full flex flex-col focus:outline-none">
         {renderCurrentPhase()}
       </main>
     </div>

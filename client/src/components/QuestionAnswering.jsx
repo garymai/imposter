@@ -95,9 +95,9 @@ export default function QuestionAnswering() {
         <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 bg-slate-900 border border-slate-800 px-3 py-1 rounded-full inline-block">
           Phase 1: Question Round
         </span>
-        <h2 className="text-xl sm:text-2xl font-black text-white mt-1.5">
+        <h1 tabIndex={-1} className="text-xl sm:text-2xl font-black text-white mt-1.5 focus:outline-none">
           Your Secret Question
-        </h2>
+        </h1>
         <p className="text-xs text-slate-400 mt-0.5">
           Answer the question shown on your screen. Keep it private!
         </p>
@@ -118,7 +118,7 @@ export default function QuestionAnswering() {
               <div className="flex items-center justify-between">
                 {category ? (
                   <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-800/80 border border-slate-700/60 text-xs font-semibold text-slate-300">
-                    <span>{category.icon}</span>
+                    <span aria-hidden="true">{category.icon}</span>
                     <span>{category.name}</span>
                   </div>
                 ) : <div />}
@@ -145,7 +145,7 @@ export default function QuestionAnswering() {
 
               {/* Hint */}
               <p className="text-[11px] text-slate-400">
-                💡 Tip: Give an answer that proves you belong without being overly obvious!
+                <span aria-hidden="true">💡</span> Tip: Give an answer that proves you belong without being overly obvious!
               </p>
             </div>
           ) : (
@@ -157,7 +157,7 @@ export default function QuestionAnswering() {
               <div className="w-16 h-16 mb-3 rounded-2xl bg-slate-800/80 border border-slate-700 flex items-center justify-center text-indigo-400 shadow-lg">
                 <Lock className="w-8 h-8" />
               </div>
-              <h3 className="text-xl font-black text-white mb-1">Question Is Hidden</h3>
+              <h2 className="text-xl font-black text-white mb-1">Question Is Hidden</h2>
               <p className="text-xs text-slate-400 max-w-xs mb-4">
                 Tap anywhere to reveal your secret question
               </p>
@@ -258,7 +258,7 @@ export default function QuestionAnswering() {
                       : 'bg-slate-950 border-slate-800 text-slate-300'
                   }`}
                 >
-                  <span>{p.avatar}</span>
+                  <span aria-hidden="true">{p.avatar}</span>
                   <span className="truncate max-w-[140px] sm:max-w-[160px]">{p.name}</span>
                   {hasLeft && <span className="text-xs text-slate-300">(Left)</span>}
                   {isOffline && <span className="text-xs text-slate-300">(Offline)</span>}

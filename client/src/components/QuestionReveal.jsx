@@ -54,9 +54,9 @@ export default function QuestionReveal() {
           <span className="text-[11px] font-black uppercase tracking-widest text-indigo-400 block mb-1">
             The Revealed Question Is
           </span>
-          <h2 className="text-xl sm:text-2xl font-black text-white tracking-tight leading-snug break-words">
+          <h1 tabIndex={-1} className="text-xl sm:text-2xl font-black text-white tracking-tight leading-snug break-words focus:outline-none">
             "{revealedQuestion}"
-          </h2>
+          </h1>
 
           <div className="mt-3 p-2.5 bg-slate-950/80 border border-slate-800 rounded-xl text-xs text-slate-300 flex items-center justify-center gap-2">
             <AlertTriangle className="w-4 h-4 text-amber-400 flex-shrink-0" />
@@ -80,7 +80,7 @@ export default function QuestionReveal() {
               </p>
               {roleInfo?.fellowImposters?.length > 0 && (
                 <p className="text-xs text-amber-300 mt-1">
-                  🤝 Fellow {roleInfo.fellowImposters.length > 1 ? 'Imposters' : 'Imposter'}:{' '}
+                  <span aria-hidden="true">🤝</span> Fellow {roleInfo.fellowImposters.length > 1 ? 'Imposters' : 'Imposter'}:{' '}
                   <strong>{roleInfo.fellowImposters.join(', ')}</strong>
                 </p>
               )}
@@ -100,10 +100,10 @@ export default function QuestionReveal() {
 
         {/* Answers List */}
         <div>
-          <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2.5 px-1 flex items-center justify-between">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2.5 px-1 flex items-center justify-between">
             <span>Submitted Answers ({answers.length})</span>
             <span className="text-[11px] text-slate-400 font-normal">Cross-examine each other!</span>
-          </h4>
+          </h2>
 
           <div className="space-y-2.5">
             {answers.map((item) => {
@@ -125,7 +125,7 @@ export default function QuestionReveal() {
                 >
                   <div className="flex items-center justify-between gap-2 mb-1.5 min-w-0">
                     <div className="flex items-center gap-2 min-w-0 flex-1">
-                      <span className="text-xl flex-shrink-0">{item.avatar}</span>
+                      <span aria-hidden="true" className="text-xl flex-shrink-0">{item.avatar}</span>
                       <span className="font-bold text-sm text-white truncate min-w-0">{item.name}</span>
                       {isMe && (
                         <span className="text-xs px-1.5 py-0.5 rounded bg-slate-800 text-slate-200 flex-shrink-0">

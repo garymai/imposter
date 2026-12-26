@@ -87,9 +87,9 @@ export default function RoleCard() {
         <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 bg-slate-900 border border-slate-800 px-3 py-1 rounded-full inline-block">
           Phase 1: Secret Roles
         </span>
-        <h2 className="text-lg min-[360px]:text-xl sm:text-2xl font-black text-white mt-1 sm:mt-1.5">
+        <h1 tabIndex={-1} className="text-lg min-[360px]:text-xl sm:text-2xl font-black text-white mt-1 sm:mt-1.5 focus:outline-none">
           Your Secret Assignment
-        </h2>
+        </h1>
         <p className="text-[11px] sm:text-xs text-slate-400 mt-0.5">
           {isRevealed
             ? 'Keep your screen hidden from other players!'
@@ -149,7 +149,7 @@ export default function RoleCard() {
                     Category
                   </span>
                   <div className="text-sm sm:text-lg font-bold text-slate-200 flex items-center justify-center gap-2">
-                    <span className="text-lg sm:text-xl">{roleInfo?.category?.icon}</span>
+                    <span aria-hidden="true" className="text-lg sm:text-xl">{roleInfo?.category?.icon}</span>
                     <span>{roleInfo?.category?.name}</span>
                   </div>
                 </div>
@@ -179,7 +179,7 @@ export default function RoleCard() {
                     You don't know the word! Listen carefully to earlier clues, stay calm, and give a related hint.
                     {roleInfo?.fellowImposters?.length > 0 && (
                       <div className="mt-1.5 pt-1.5 border-t border-slate-800 text-amber-300">
-                        🤝 Fellow {roleInfo.fellowImposters.length > 1 ? 'Imposters' : 'Imposter'}:{' '}
+                        <span aria-hidden="true">🤝</span> Fellow {roleInfo.fellowImposters.length > 1 ? 'Imposters' : 'Imposter'}:{' '}
                         <strong>{roleInfo.fellowImposters.join(', ')}</strong>
                       </div>
                     )}
@@ -208,11 +208,11 @@ export default function RoleCard() {
               </div>
               {myPlayer && (
                 <div className="inline-flex items-center gap-1.5 px-3 py-1 mb-2.5 rounded-full bg-slate-800/90 border border-slate-700/70 text-xs font-semibold text-slate-200 max-w-full">
-                  <span>{myPlayer.avatar}</span>
+                  <span aria-hidden="true">{myPlayer.avatar}</span>
                   <span className="truncate max-w-[180px]">{myPlayer.name}</span>
                 </div>
               )}
-              <h3 className="text-2xl font-black text-white mb-2">Role Is Hidden</h3>
+              <h2 className="text-2xl font-black text-white mb-2">Role Is Hidden</h2>
               <p className="text-xs sm:text-sm text-slate-400 max-w-xs mx-auto mb-6">
                 Tap anywhere on this card to reveal your secret word and role.
               </p>

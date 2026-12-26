@@ -159,7 +159,7 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
         setNormalQuestion((prev) => (prev.trim() === cleanNorm ? '' : prev));
         setImposterQuestion((prev) => (prev.trim() === cleanImp ? '' : prev));
         if (isOpenRef.current && tabRef.current === 'new') {
-          setFeedbackMsg('Added to room! ⭐');
+          setFeedbackMsg('Added to room!');
           if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
           feedbackTimerRef.current = setTimeout(() => {
             if (isMountedRef.current) setFeedbackMsg(null);
@@ -334,7 +334,7 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
               {/* Normal Question */}
               <div>
                 <label htmlFor="cq-normal-question" className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs [@media(max-height:500px)]:text-[11px] font-bold uppercase tracking-wider text-emerald-400 mb-1.5 [@media(max-height:500px)]:mb-0.5">
-                  <span>🛡️ Normal Question (Innocents)</span>
+                  <span><span aria-hidden="true">🛡️</span> Normal Question (Innocents)</span>
                   <span className="text-[11px] text-slate-300 font-mono">
                     {normalQuestion.length}/150
                   </span>
@@ -355,7 +355,7 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
               {/* Imposter Question */}
               <div>
                 <label htmlFor="cq-imposter-question" className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs [@media(max-height:500px)]:text-[11px] font-bold uppercase tracking-wider text-rose-400 mb-1.5 [@media(max-height:500px)]:mb-0.5">
-                  <span>🕵️‍♂️ Imposter Question (Secret)</span>
+                  <span><span aria-hidden="true">🕵️‍♂️</span> Imposter Question (Secret)</span>
                   <span className="text-[11px] text-slate-300 font-mono">
                     {imposterQuestion.length}/150
                   </span>
@@ -387,7 +387,7 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
               {feedbackMsg && (
                 <div role="status" aria-live="polite" className="p-3 [@media(max-height:500px)]:p-2 bg-emerald-500/15 border border-emerald-500/30 rounded-2xl text-center text-xs font-bold text-emerald-400 flex items-center justify-center gap-1.5">
                   <Check className="w-4 h-4" />
-                  <span>{feedbackMsg}</span>
+                  <span>{feedbackMsg} <span aria-hidden="true">⭐</span></span>
                 </div>
               )}
 
@@ -455,13 +455,13 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
                   >
                     <div className="pr-10 min-w-0">
                       <span className="text-[11px] uppercase font-bold text-emerald-400 block mb-0.5">
-                        🛡️ Normal
+                        <span aria-hidden="true">🛡️</span> Normal
                       </span>
                       <p className="text-xs font-medium text-slate-200 break-words">"{q.normalQuestion}"</p>
                     </div>
                     <div className="pr-10 min-w-0">
                       <span className="text-[11px] uppercase font-bold text-rose-400 block mb-0.5">
-                        🕵️‍♂️ Imposter
+                        <span aria-hidden="true">🕵️‍♂️</span> Imposter
                       </span>
                       <p className="text-xs font-medium text-slate-300 break-words">"{q.imposterQuestion}"</p>
                     </div>
@@ -497,10 +497,10 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
                   >
                     <div className="flex-1 min-w-[160px] basis-[160px] space-y-1">
                       <p className="text-xs font-medium text-slate-200 break-words">
-                        🛡️ "{tpl.normalQuestion}"
+                        <span aria-hidden="true">🛡️</span> "{tpl.normalQuestion}"
                       </p>
                       <p className="text-xs font-medium text-slate-300 break-words">
-                        🕵️‍♂️ "{tpl.imposterQuestion}"
+                        <span aria-hidden="true">🕵️‍♂️</span> "{tpl.imposterQuestion}"
                       </p>
                     </div>
 

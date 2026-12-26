@@ -76,7 +76,7 @@ export default function Results() {
               : 'bg-gradient-to-b from-rose-950/80 to-slate-900 border-rose-500/50 shadow-rose-950/50'
           }`}
         >
-          <div className="w-20 h-20 mx-auto mb-3 rounded-3xl bg-slate-900/60 border border-slate-700/50 flex items-center justify-center text-4xl shadow-inner animate-float">
+          <div aria-hidden="true" className="w-20 h-20 mx-auto mb-3 rounded-3xl bg-slate-900/60 border border-slate-700/50 flex items-center justify-center text-4xl shadow-inner animate-float">
             {innocentsWon ? '🎉' : '🕵️‍♂️'}
           </div>
 
@@ -90,9 +90,9 @@ export default function Results() {
             Game Concluded
           </span>
 
-          <h2 className="text-[clamp(1.25rem,7vw,2.25rem)] leading-tight break-words font-black text-white tracking-tight mt-1">
+          <h1 tabIndex={-1} className="text-[clamp(1.25rem,7vw,2.25rem)] leading-tight break-words font-black text-white tracking-tight mt-1 focus:outline-none">
             {innocentsWon ? 'Innocents Win!' : isMultiImposter ? 'Imposters Win!' : 'Imposter Wins!'}
-          </h2>
+          </h1>
 
           <p className="text-xs sm:text-sm text-slate-300 mt-2 max-w-sm mx-auto leading-relaxed">
             {winReason}
@@ -103,7 +103,7 @@ export default function Results() {
             <div className="mt-5 space-y-2.5 text-left">
               <div className="p-3.5 bg-slate-950/90 border border-slate-800 rounded-2xl">
                 <span className="text-[11px] uppercase tracking-widest font-black text-emerald-400 block mb-0.5">
-                  🛡️ Normal Question (Innocents)
+                  <span aria-hidden="true">🛡️</span> Normal Question (Innocents)
                 </span>
                 <span className="text-sm sm:text-base font-bold text-white block leading-snug break-words">
                   "{gameState.revealedQuestion}"
@@ -111,7 +111,7 @@ export default function Results() {
               </div>
               <div className="p-3.5 bg-slate-950/90 border border-rose-500/40 rounded-2xl">
                 <span className="text-[11px] uppercase tracking-widest font-black text-rose-400 block mb-0.5">
-                  🕵️‍♂️ Imposter Question (Secret)
+                  <span aria-hidden="true">🕵️‍♂️</span> Imposter Question (Secret)
                 </span>
                 <span className="text-sm sm:text-base font-bold text-rose-200 block leading-snug break-words">
                   "{gameState.imposterQuestion}"
@@ -121,7 +121,7 @@ export default function Results() {
               {gameState?.questionAuthor && (
                 <div className="text-center pt-1">
                   <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs font-bold">
-                    <span>⭐</span>
+                    <span aria-hidden="true">⭐</span>
                     <span>Prompt written by {gameState.questionAuthor}</span>
                   </span>
                 </div>
@@ -141,10 +141,10 @@ export default function Results() {
 
         {/* Players & Roles Breakdown */}
         <div className="mb-6">
-          <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3 px-1 flex items-center gap-1.5">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3 px-1 flex items-center gap-1.5">
             <Award className="w-4 h-4 text-slate-400" />
             <span>Players, Roles & Votes</span>
-          </h4>
+          </h2>
 
           <div className="space-y-2">
             {players.map((player) => {
@@ -169,12 +169,12 @@ export default function Results() {
                 >
                   <div className="flex items-center justify-between gap-2 min-w-0">
                     <div className="flex items-center gap-3 flex-1 min-w-0">
-                      <span className="text-2xl flex-shrink-0">{player.avatar}</span>
+                      <span aria-hidden="true" className="text-2xl flex-shrink-0">{player.avatar}</span>
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-1.5 min-w-0">
-                          <h5 className="font-bold text-white text-sm truncate">
+                          <h3 className="font-bold text-white text-sm truncate">
                             {player.name}
-                          </h5>
+                          </h3>
                           {player.id === gameState.myPlayerId && (
                             <span className="text-xs px-1.5 py-0.5 rounded bg-slate-800 text-slate-200 flex-shrink-0">
                               You

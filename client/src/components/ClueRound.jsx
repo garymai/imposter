@@ -71,7 +71,7 @@ export default function ClueRound() {
         {/* Category Banner */}
         <div className="p-3 bg-slate-900 border border-slate-800 rounded-2xl flex flex-wrap items-center justify-between gap-2 text-sm mb-4">
           <div className="flex items-center gap-2 min-w-0 max-w-full">
-            <span className="text-xl flex-shrink-0">{roleInfo?.category?.icon}</span>
+            <span aria-hidden="true" className="text-xl flex-shrink-0">{roleInfo?.category?.icon}</span>
             <span className="text-slate-300 font-semibold min-w-0 break-words">{roleInfo?.category?.name}</span>
           </div>
 
@@ -98,17 +98,21 @@ export default function ClueRound() {
               : 'bg-slate-900/90 border-slate-800'
           }`}
         >
-          <div className="text-6xl mb-3 animate-float inline-block">
+          <div aria-hidden="true" className="text-6xl mb-3 animate-float inline-block">
             {currentSpeaker?.avatar || '🗣️'}
           </div>
 
           <div className="text-xs font-bold uppercase tracking-widest text-slate-400 mb-1">
-            {isMyTurn ? '🚨 Your Turn to Speak!' : 'Currently Speaking'}
+            {isMyTurn ? (
+              <><span aria-hidden="true">🚨</span> Your Turn to Speak!</>
+            ) : (
+              'Currently Speaking'
+            )}
           </div>
 
-          <h2 className="text-3xl font-black text-white tracking-tight break-words">
+          <h1 tabIndex={-1} className="text-3xl font-black text-white tracking-tight break-words focus:outline-none">
             {isMyTurn ? 'Say Your Clue!' : `${currentSpeakerName}'s Turn`}
-          </h2>
+          </h1>
 
           {(currentSpeakerHasLeft || currentSpeakerOffline) && (
             <div className="mt-2 inline-flex items-center px-2.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-200 text-xs font-bold">
@@ -129,9 +133,9 @@ export default function ClueRound() {
 
         {/* Turn Order List */}
         <div>
-          <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2 px-1">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2 px-1">
             Turn Order
-          </h4>
+          </h2>
           <div className="space-y-1.5">
             {clueOrder.map((pid, idx) => {
               const player = gameState?.players.find((p) => p.id === pid);
@@ -157,7 +161,7 @@ export default function ClueRound() {
                     <span className="w-5 text-center text-xs font-mono text-slate-300 flex-shrink-0">
                       {idx + 1}.
                     </span>
-                    <span className="text-base flex-shrink-0">{player?.avatar}</span>
+                    <span aria-hidden="true" className="text-base flex-shrink-0">{player?.avatar}</span>
                     <span className="truncate min-w-0">{player?.name || 'Player'}</span>
                     {player?.id === gameState.myPlayerId && (
                       <span className="text-xs px-1.5 py-0.5 rounded bg-slate-800 text-slate-200 flex-shrink-0">

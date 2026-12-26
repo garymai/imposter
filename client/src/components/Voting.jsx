@@ -182,9 +182,9 @@ export default function Voting() {
         </div>
 
         <div className="text-center mb-6">
-          <h2 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
+          <h1 tabIndex={-1} className="text-2xl sm:text-3xl font-black text-white tracking-tight focus:outline-none">
             Who is the Imposter?
-          </h2>
+          </h1>
           <p className="text-sm text-slate-400 mt-1">
             {requiredVotes === 1 ? (
               <span>Select <strong>1 suspect</strong> to vote out.</span>
@@ -245,12 +245,12 @@ export default function Voting() {
                 }`}
               >
                 <div className="flex items-center gap-3 flex-1 overflow-hidden pr-2">
-                  <span className="text-3xl flex-shrink-0">{player.avatar}</span>
+                  <span aria-hidden="true" className="text-3xl flex-shrink-0">{player.avatar}</span>
                   <div className="flex-1 overflow-hidden">
                     <div className="flex items-center gap-1.5">
-                      <h4 className="font-bold text-white text-base leading-tight truncate">
+                      <span className="font-bold text-white text-base leading-tight truncate">
                         {player.name}
-                      </h4>
+                      </span>
                       {player.isConnected === false && (
                         <span className="text-xs px-1.5 py-0.5 rounded bg-slate-800 text-slate-200 flex-shrink-0">
                           Offline
@@ -305,7 +305,7 @@ export default function Voting() {
                       : 'bg-slate-950 border-slate-800 text-slate-300'
                   }`}
                 >
-                  <span>{p.avatar}</span>
+                  <span aria-hidden="true">{p.avatar}</span>
                   <span className="truncate max-w-[140px] sm:max-w-[160px]">{p.name}</span>
                   {hasLeft && <span className="text-xs text-slate-300">(Left)</span>}
                   {isOffline && <span className="text-xs text-slate-300">(Offline)</span>}

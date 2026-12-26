@@ -280,7 +280,10 @@ export default function Lobby() {
       <div className="flex-1 flex flex-col items-center justify-center p-4">
         {/* Game Title */}
         <div className="text-center mb-5 sm:mb-6">
-          <div className="inline-flex items-center justify-center w-16 h-16 sm:w-20 sm:h-20 rounded-3xl bg-rose-500/10 border border-rose-500/20 mb-3 shadow-xl text-4xl animate-float">
+          <div
+            aria-hidden="true"
+            className="inline-flex items-center justify-center w-16 h-16 sm:w-20 sm:h-20 rounded-3xl bg-rose-500/10 border border-rose-500/20 mb-3 shadow-xl text-4xl animate-float"
+          >
             🕵️‍♂️
           </div>
           <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight bg-gradient-to-r from-rose-400 via-pink-400 to-amber-400 bg-clip-text text-transparent">
@@ -423,7 +426,7 @@ export default function Lobby() {
                         : 'hover:bg-slate-800/60'
                     }`}
                   >
-                    {emoji}
+                    <span aria-hidden="true">{emoji}</span>
                   </button>
                 ))}
               </div>
@@ -491,9 +494,9 @@ export default function Lobby() {
                 Room Code
               </span>
               <div className="flex flex-wrap items-center gap-x-3 gap-y-2 mt-1">
-                <h2 className="text-3xl min-[360px]:text-4xl sm:text-5xl font-black font-mono tracking-wider text-white break-words">
+                <h1 tabIndex={-1} className="text-3xl min-[360px]:text-4xl sm:text-5xl font-black font-mono tracking-wider text-white break-words focus:outline-none">
                   {gameState.code}
-                </h2>
+                </h1>
                 <div className="flex items-center gap-1.5 flex-shrink-0">
                   <span className="sr-only" role="status" aria-live="polite">
                     {copyStatus === 'copied' ? 'Room code copied to clipboard.' : ''}
@@ -561,15 +564,15 @@ export default function Lobby() {
           <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 mb-6 shadow-xl space-y-4">
             <div className="flex items-center gap-2 text-slate-300">
               <Settings2 className="w-5 h-5 text-rose-400" />
-              <h3 className="font-bold text-base">Game Settings (Host)</h3>
+              <h2 className="font-bold text-base">Game Settings (Host)</h2>
             </div>
 
             {/* Game Mode Selector */}
             <div>
-              <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">
+              <span id="lobby-game-mode-label" className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">
                 Game Mode
-              </label>
-              <div role="group" aria-label="Game Mode" className="flex flex-wrap gap-2 bg-slate-950 p-1.5 rounded-2xl border border-slate-800">
+              </span>
+              <div role="group" aria-labelledby="lobby-game-mode-label" className="flex flex-wrap gap-2 bg-slate-950 p-1.5 rounded-2xl border border-slate-800">
                 <button
                   type="button"
                   aria-pressed={effectiveGameMode === 'classic'}
@@ -581,7 +584,7 @@ export default function Lobby() {
                       : 'text-slate-300 hover:text-white'
                   }`}
                 >
-                  <span>🕵️</span>
+                  <span aria-hidden="true">🕵️</span>
                   <span>Classic Word</span>
                 </button>
                 <button
@@ -595,24 +598,30 @@ export default function Lobby() {
                       : 'text-slate-400 hover:text-white'
                   }`}
                 >
-                  <span>❓</span>
+                  <span aria-hidden="true">❓</span>
                   <span>Question Imposter</span>
                 </button>
               </div>
               <p className="text-[11px] text-slate-400 mt-1.5 px-1">
-                {effectiveGameMode === 'questions'
-                  ? '❓ Everyone answers their secret question. Imposter gets a slightly different question. Then debate who gave the odd answer!'
-                  : '🕵️ Innocents see the secret word. Imposter bluffs without knowing it!'}
+                {effectiveGameMode === 'questions' ? (
+                  <>
+                    <span aria-hidden="true">❓</span> Everyone answers their secret question. Imposter gets a slightly different question. Then debate who gave the odd answer!
+                  </>
+                ) : (
+                  <>
+                    <span aria-hidden="true">🕵️</span> Innocents see the secret word. Imposter bluffs without knowing it!
+                  </>
+                )}
               </p>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1 border-t border-slate-800/80">
               {/* Number of Imposters (1 to 4) */}
               <div>
-                <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">
+                <span id="lobby-imposters-label" className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">
                   Imposters
-                </label>
-                <div role="group" aria-label="Number of imposters" className="grid grid-cols-4 gap-1.5 bg-slate-950 p-1.5 rounded-2xl border border-slate-800">
+                </span>
+                <div role="group" aria-labelledby="lobby-imposters-label" className="grid grid-cols-4 gap-1.5 bg-slate-950 p-1.5 rounded-2xl border border-slate-800">
                   {[1, 2, 3, 4].map((count) => (
                     <button
                       key={count}
@@ -633,7 +642,7 @@ export default function Lobby() {
                 </div>
                 {effectiveSettings.imposterCount > 1 && (
                   <p className="text-xs text-amber-400/90 mt-1.5 flex items-center gap-1 font-medium">
-                    <span>⚠️ Requires at least {minPlayers} players</span>
+                    <span><span aria-hidden="true">⚠️</span> Requires at least {minPlayers} players</span>
                   </p>
                 )}
               </div>
@@ -693,7 +702,7 @@ export default function Lobby() {
                 >
                   <div>
                     <span className="text-xs font-bold text-slate-200 block">
-                      🌶️ Include After Dark (18+)
+                      <span aria-hidden="true">🌶️</span> Include After Dark (18+)
                     </span>
                     <span className="text-[11px] text-slate-400">
                       Mix spicy 18+ prompts into Random / All Topics
@@ -716,7 +725,11 @@ export default function Lobby() {
           <div className="bg-slate-900/60 border border-slate-800/80 rounded-2xl p-4 mb-6 text-sm text-slate-400 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
               Mode: <strong className="text-slate-200">
-                {gameState.settings.gameMode === 'questions' ? '❓ Question Imposter' : '🕵️ Classic Word'}
+                {gameState.settings.gameMode === 'questions' ? (
+                  <><span aria-hidden="true">❓</span> Question Imposter</>
+                ) : (
+                  <><span aria-hidden="true">🕵️</span> Classic Word</>
+                )}
               </strong>{' '}
               ({gameState.settings.imposterCount} Imposter{gameState.settings.imposterCount > 1 ? 's' : ''})
             </div>
@@ -725,12 +738,12 @@ export default function Lobby() {
                 {gameState.settings.gameMode === 'questions'
                   ? (gameState.settings.questionCategoryId === 'all' || !gameState.settings.questionCategoryId
                       ? gameState.settings.includeAdultQuestions
-                        ? '🎲 All Topics (incl. 18+)'
-                        : '🎲 All Topics'
+                        ? <><span aria-hidden="true">🎲</span> All Topics (incl. 18+)</>
+                        : <><span aria-hidden="true">🎲</span> All Topics</>
                       : gameState.settings.questionCategoryId)
                   : (selectedClassicCategory
-                      ? `${selectedClassicCategory.icon} ${selectedClassicCategory.name}`
-                      : '🎲 Random')}
+                      ? <><span aria-hidden="true">{selectedClassicCategory.icon}</span> {selectedClassicCategory.name}</>
+                      : <><span aria-hidden="true">🎲</span> Random</>)}
               </strong>
             </div>
           </div>
@@ -740,17 +753,21 @@ export default function Lobby() {
         {gameState.settings.gameMode === 'questions' && (
           <div className="bg-gradient-to-r from-amber-500/10 via-orange-500/10 to-amber-500/10 border border-amber-500/30 rounded-3xl p-4 mb-6 flex flex-col sm:flex-row items-center justify-between gap-3 shadow-lg">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-2xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-xl flex-shrink-0">
+              <div aria-hidden="true" className="w-10 h-10 rounded-2xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-xl flex-shrink-0">
                 ✍️
               </div>
               <div>
-                <h4 className="font-bold text-white text-sm">
+                <h2 className="font-bold text-white text-sm">
                   Add Your Own Question Pairs!
-                </h4>
+                </h2>
                 <p className="text-xs text-slate-400">
-                  {gameState.customQuestionsCount > 0
-                    ? `⭐ ${gameState.customQuestionsCount} custom question${gameState.customQuestionsCount !== 1 ? 's' : ''} added to this room`
-                    : 'Submit inside-joke questions for your group to play!'}
+                  {gameState.customQuestionsCount > 0 ? (
+                    <>
+                      <span aria-hidden="true">⭐</span> {gameState.customQuestionsCount} custom question{gameState.customQuestionsCount !== 1 ? 's' : ''} added to this room
+                    </>
+                  ) : (
+                    'Submit inside-joke questions for your group to play!'
+                  )}
                 </p>
               </div>
             </div>
@@ -768,10 +785,10 @@ export default function Lobby() {
 
         {/* Players Grid */}
         <div className="mb-6">
-          <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3 px-1">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3 px-1">
             Joined Players ({connectedPlayers.length}
             {offlineCount > 0 ? ` online · ${offlineCount} offline` : ''})
-          </h4>
+          </h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {gameState.players.map((player) => (
               <div
@@ -784,7 +801,7 @@ export default function Lobby() {
                     : 'bg-slate-900 border-slate-800'
                 }`}
               >
-                <div className="text-2xl flex-shrink-0">{player.avatar}</div>
+                <div aria-hidden="true" className="text-2xl flex-shrink-0">{player.avatar}</div>
                 <div className="overflow-hidden flex-1 min-w-0">
                   <div className="flex items-center gap-1.5">
                     <span className="font-bold text-sm text-white truncate">

@@ -90,9 +90,9 @@ export default function ImposterGuess() {
           Suspense Round
         </span>
 
-        <h2 className="text-3xl font-black text-white mb-2">
+        <h1 tabIndex={-1} className="text-3xl font-black text-white mb-2 focus:outline-none">
           {isMultiImposter ? 'Imposters Were Caught!' : 'Imposter Was Caught!'}
-        </h2>
+        </h1>
         <p className="text-slate-400 text-sm max-w-sm mb-6">
           {isMultiImposter
             ? 'The Innocents correctly identified all Imposters. However, they get one shared last-chance attempt to guess the secret word and steal the victory!'
@@ -160,20 +160,20 @@ export default function ImposterGuess() {
             Last Chance
           </span>
 
-          <h2 className="text-3xl font-black text-white mt-2">Steal the Win!</h2>
+          <h1 tabIndex={-1} className="text-3xl font-black text-white mt-2 focus:outline-none">Steal the Win!</h1>
           <p className="text-xs text-slate-400 mt-1">
             You were accused! If you guess the secret word correctly, you win!
           </p>
 
           {isMultiImposter && (
             <div className="mt-3 p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-semibold">
-              🤝 All imposters share ONE guess — coordinate before tapping!
+              <span aria-hidden="true">🤝</span> All imposters share ONE guess — coordinate before tapping!
             </div>
           )}
 
           {category && (
             <div className="mt-3 inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-slate-900 border border-slate-800 text-xs font-semibold text-slate-300">
-              <span>{category.icon}</span>
+              <span aria-hidden="true">{category.icon}</span>
               <span>Category: {category.name}</span>
             </div>
           )}
@@ -182,10 +182,10 @@ export default function ImposterGuess() {
         {/* Multiple choice word options */}
         {guessOptions.length > 0 && (
           <div className="mb-6">
-            <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2.5 px-1">
+            <span id="imposter-pick-word-label" className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2.5 px-1">
               Pick a Word
-            </label>
-            <div className="grid grid-cols-1 gap-2.5">
+            </span>
+            <div role="group" aria-labelledby="imposter-pick-word-label" className="grid grid-cols-1 gap-2.5">
               {guessOptions.map((word) => (
                 <button
                   key={word}
