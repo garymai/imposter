@@ -99,7 +99,7 @@ export function useModalFocusTrap(isOpen, onClose, returnFocusRef, options) {
         );
       const target = isRestorable(preferred) ? preferred : isRestorable(prev) ? prev : null;
       if (target) {
-        target.focus();
+        target.focus({ preventScroll: true });
         return;
       }
       const active = document.activeElement;
