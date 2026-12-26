@@ -258,7 +258,7 @@ export default function Lobby() {
     if (!isRoomReady || error || !gameState || gameState.phase !== 'lobby') {
       setIsStarting(false);
     }
-  }, [isConnected, isRoomReady, error, gameState]);
+  }, [isConnected, isRoomReady, error, errorId, gameState]);
 
   useEffect(() => {
     isMountedRef.current = true;

@@ -98,7 +98,7 @@ export default function Voting() {
         forceTimerRef.current = null;
       }
     }
-  }, [submitted, isRoomReady, error]);
+  }, [submitted, isRoomReady, error, errorId]);
 
   useEffect(() => {
     return () => {

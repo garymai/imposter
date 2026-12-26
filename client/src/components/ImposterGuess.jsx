@@ -3,7 +3,7 @@ import { useSocket } from '../context/SocketContext';
 import { Sparkles, Send, AlertTriangle, AlertCircle } from 'lucide-react';
 
 export default function ImposterGuess() {
-  const { gameState, submitImposterGuess, skipImposterGuess, isRoomReady, error } = useSocket();
+  const { gameState, submitImposterGuess, skipImposterGuess, isRoomReady, error, errorId } = useSocket();
   const [customGuess, setCustomGuess] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [confirmSkipGuess, setConfirmSkipGuess] = useState(false);
@@ -23,7 +23,7 @@ export default function ImposterGuess() {
         skipTimerRef.current = null;
       }
     }
-  }, [isRoomReady, error]);
+  }, [isRoomReady, error, errorId]);
 
   useEffect(() => {
     setConfirmSkipGuess(false);

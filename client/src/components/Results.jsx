@@ -3,7 +3,7 @@ import { useSocket } from '../context/SocketContext';
 import { RotateCcw, ShieldCheck, Skull, Vote, Award, AlertCircle, LogOut } from 'lucide-react';
 
 export default function Results() {
-  const { gameState, playAgain, leaveRoom, isRoomReady, error } = useSocket();
+  const { gameState, playAgain, leaveRoom, isRoomReady, error, errorId } = useSocket();
   const [isResetting, setIsResetting] = useState(false);
 
   const isHost = gameState?.isHost;
@@ -19,7 +19,7 @@ export default function Results() {
     if (!isRoomReady || error || gameState?.phase !== 'results') {
       setIsResetting(false);
     }
-  }, [isRoomReady, error, gameState?.phase]);
+  }, [isRoomReady, error, errorId, gameState?.phase]);
 
   const handlePlayAgain = () => {
     if (!isRoomReady || isResetting) return;

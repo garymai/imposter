@@ -3,7 +3,7 @@ import { useSocket } from '../context/SocketContext';
 import { Eye, EyeOff, ShieldCheck, Skull, CheckCircle2, Lock, AlertCircle } from 'lucide-react';
 
 export default function RoleCard() {
-  const { gameState, playerReady, forceAdvance, isRoomReady, error } = useSocket();
+  const { gameState, playerReady, forceAdvance, isRoomReady, error, errorId } = useSocket();
   const [isRevealed, setIsRevealed] = useState(false);
   const [pendingAction, setPendingAction] = useState(null); // null | 'primary' | 'secondary'
   const [confirmForceAdvance, setConfirmForceAdvance] = useState(false);
@@ -30,7 +30,7 @@ export default function RoleCard() {
         forceTimerRef.current = null;
       }
     }
-  }, [hasConfirmed, isRoomReady, error]);
+  }, [hasConfirmed, isRoomReady, error, errorId]);
 
   useEffect(() => {
     setConfirmForceAdvance(false);

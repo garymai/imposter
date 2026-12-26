@@ -42,7 +42,7 @@ export default function QuestionAnswering() {
         forceTimerRef.current = null;
       }
     }
-  }, [hasSubmitted, isRoomReady, error]);
+  }, [hasSubmitted, isRoomReady, error, errorId]);
 
   useEffect(() => {
     setConfirmForceAdvance(false);
