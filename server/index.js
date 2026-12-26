@@ -1,6 +1,7 @@
 const express = require('express');
 const http = require('http');
 const fs = require('fs');
+const zlib = require('zlib');
 const { Server } = require('socket.io');
 const path = require('path');
 const cors = require('cors');
@@ -78,6 +79,286 @@ if (trustProxySetting !== false) {
 }
 const server = http.createServer(app);
 
+const MIN_COMPRESS_BYTES = 1024;
+const COMPRESSIBLE_CONTENT_TYPE = /^(?:text\/|application\/(?:x-)?javascript\b|application\/(?:[a-z0-9.+-]+\+)?json\b|application\/(?:[a-z0-9.+-]+\+)?xml\b|application\/manifest\+json\b|image\/svg\+xml\b)/i;
+
+function appendVaryHeader(res, value) {
+  const existing = res.getHeader('Vary');
+  if (!existing) {
+    res.setHeader('Vary', value);
+    return;
+  }
+  const tokens = (Array.isArray(existing) ? existing.join(',') : String(existing))
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (!tokens.some((t) => t.toLowerCase() === value.toLowerCase())) {
+    tokens.push(value);
+    res.setHeader('Vary', tokens.join(', '));
+  }
+}
+
+function selectContentEncoding(acceptEncodingHeader) {
+  if (typeof acceptEncodingHeader !== 'string' || !acceptEncodingHeader.trim()) {
+    return null;
+  }
+  const qualities = Object.create(null);
+  let wildcardQ = null;
+  for (const part of acceptEncodingHeader.split(',')) {
+    const [rawName, ...params] = part.trim().split(';');
+    const name = rawName ? rawName.trim().toLowerCase() : '';
+    if (!name) continue;
+    let q = 1;
+    for (const p of params) {
+      const m = p.trim().match(/^q\s*=\s*([0-9]*\.?[0-9]+)$/i);
+      if (m) {
+        q = Number(m[1]);
+        if (!Number.isFinite(q) || q < 0) q = 0;
+        if (q > 1) q = 1;
+      }
+    }
+    if (name === '*') wildcardQ = q;
+    else qualities[name] = q;
+  }
+  const brQ = qualities.br !== undefined ? qualities.br : (wildcardQ !== null ? wildcardQ : 0);
+  const gzipQ = qualities.gzip !== undefined ? qualities.gzip : (wildcardQ !== null ? wildcardQ : 0);
+  if (brQ > 0 && brQ >= gzipQ) return 'br';
+  if (gzipQ > 0) return 'gzip';
+  return null;
+}
+
+function httpCompressionMiddleware(req, res, next) {
+  if (
+    req.method === 'HEAD' ||
+    req.method === 'OPTIONS' ||
+    req.headers.range ||
+    (req.path && req.path.startsWith('/socket.io'))
+  ) {
+    return next();
+  }
+
+  const chosenEncoding = selectContentEncoding(req.headers['accept-encoding']);
+  const origWrite = res.write.bind(res);
+  const origEnd = res.end.bind(res);
+  let decided = false;
+  let compressing = false;
+  let zlibStream = null;
+  let pendingChunks = [];
+  let pendingBytes = 0;
+
+  function toBuffer(chunk, encoding) {
+    if (chunk === undefined || chunk === null) return null;
+    if (Buffer.isBuffer(chunk)) return chunk;
+    return Buffer.from(chunk, typeof encoding === 'string' ? encoding : undefined);
+  }
+
+  function restoreMethods() {
+    res.write = origWrite;
+    res.end = origEnd;
+  }
+
+  function isResponseCompressible() {
+    if (res.headersSent) return false;
+    if (res.statusCode < 200 || res.statusCode === 204 || res.statusCode === 205 || res.statusCode === 304) {
+      return false;
+    }
+    if (res.getHeader('Content-Encoding')) return false;
+    const cc = res.getHeader('Cache-Control');
+    if (cc && /\bno-transform\b/i.test(String(cc))) return false;
+    const ct = res.getHeader('Content-Type');
+    if (!ct || !COMPRESSIBLE_CONTENT_TYPE.test(String(ct).trim())) return false;
+    return true;
+  }
+
+  function shouldVaryOnEncoding() {
+    const ct = res.getHeader('Content-Type');
+    return Boolean(ct && COMPRESSIBLE_CONTENT_TYPE.test(String(ct).trim()));
+  }
+
+  function flushPassthrough(finalChunk, finalEnc, cb) {
+    decided = true;
+    restoreMethods();
+    if (shouldVaryOnEncoding()) {
+      appendVaryHeader(res, 'Accept-Encoding');
+    }
+    for (const item of pendingChunks) {
+      origWrite(item);
+    }
+    pendingChunks = [];
+    pendingBytes = 0;
+    if (finalChunk !== undefined) {
+      return origEnd(finalChunk, finalEnc, cb);
+    }
+    return origEnd(cb);
+  }
+
+  function prepareCompressedHeaders() {
+    appendVaryHeader(res, 'Accept-Encoding');
+    res.setHeader('Content-Encoding', chosenEncoding);
+    res.removeHeader('Content-Length');
+    const etag = res.getHeader('ETag');
+    if (typeof etag === 'string' && !etag.startsWith('W/')) {
+      res.setHeader('ETag', `W/${etag}`);
+    }
+  }
+
+  function startZlibStream() {
+    decided = true;
+    compressing = true;
+    prepareCompressedHeaders();
+    zlibStream = chosenEncoding === 'br'
+      ? zlib.createBrotliCompress({
+          params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5 }
+        })
+      : zlib.createGzip({ level: 6 });
+
+    let waitingForZlibDrain = false;
+    zlibStream.on('drain', () => {
+      if (waitingForZlibDrain) {
+        waitingForZlibDrain = false;
+        res.emit('drain');
+      }
+    });
+    zlibStream.on('data', (chunk) => {
+      origWrite(chunk);
+    });
+    zlibStream.on('end', () => {
+      origEnd();
+    });
+    zlibStream.on('error', () => {
+      if (!res.writableEnded) {
+        origEnd();
+      }
+    });
+    res.once('close', () => {
+      if (zlibStream && !zlibStream.destroyed) {
+        zlibStream.destroy();
+      }
+    });
+
+    let ok = true;
+    for (const item of pendingChunks) {
+      if (!zlibStream.write(item)) ok = false;
+    }
+    pendingChunks = [];
+    pendingBytes = 0;
+    if (!ok) waitingForZlibDrain = true;
+    return {
+      ok,
+      markWaitingDrain: () => { waitingForZlibDrain = true; }
+    };
+  }
+
+  let markZlibDrain = () => {};
+
+  res.write = function compressedWrite(chunk, encoding, cb) {
+    if (typeof encoding === 'function') {
+      cb = encoding;
+      encoding = undefined;
+    }
+    if (decided) {
+      if (compressing) {
+        const ok = zlibStream.write(chunk, encoding, cb);
+        if (!ok) markZlibDrain();
+        return ok;
+      }
+      return origWrite(chunk, encoding, cb);
+    }
+    if (!chosenEncoding || !isResponseCompressible()) {
+      return flushPassthroughWrite(chunk, encoding, cb);
+    }
+    const contentLengthHeader = res.getHeader('Content-Length');
+    const declaredLength = contentLengthHeader !== undefined ? Number(contentLengthHeader) : NaN;
+    if (Number.isFinite(declaredLength) && declaredLength < MIN_COMPRESS_BYTES) {
+      return flushPassthroughWrite(chunk, encoding, cb);
+    }
+    const buf = toBuffer(chunk, encoding);
+    if (buf && buf.length > 0) {
+      pendingChunks.push(buf);
+      pendingBytes += buf.length;
+    }
+    if (pendingBytes >= MIN_COMPRESS_BYTES) {
+      const started = startZlibStream();
+      markZlibDrain = started.markWaitingDrain;
+      if (typeof cb === 'function') cb();
+      return started.ok;
+    }
+    if (typeof cb === 'function') cb();
+    return true;
+  };
+
+  function flushPassthroughWrite(chunk, encoding, cb) {
+    decided = true;
+    restoreMethods();
+    if (shouldVaryOnEncoding()) {
+      appendVaryHeader(res, 'Accept-Encoding');
+    }
+    for (const item of pendingChunks) {
+      origWrite(item);
+    }
+    pendingChunks = [];
+    pendingBytes = 0;
+    return origWrite(chunk, encoding, cb);
+  }
+
+  res.end = function compressedEnd(chunk, encoding, cb) {
+    if (typeof chunk === 'function') {
+      cb = chunk;
+      chunk = undefined;
+      encoding = undefined;
+    } else if (typeof encoding === 'function') {
+      cb = encoding;
+      encoding = undefined;
+    }
+
+    if (decided) {
+      if (compressing) {
+        if (typeof cb === 'function') res.once('finish', cb);
+        return zlibStream.end(chunk, encoding);
+      }
+      return origEnd(chunk, encoding, cb);
+    }
+
+    if (!chosenEncoding || !isResponseCompressible()) {
+      return flushPassthrough(chunk, encoding, cb);
+    }
+
+    const buf = toBuffer(chunk, encoding);
+    const totalBytes = pendingBytes + (buf ? buf.length : 0);
+    if (totalBytes < MIN_COMPRESS_BYTES) {
+      return flushPassthrough(chunk, encoding, cb);
+    }
+
+    // Single-shot compression with exact Content-Length
+    if (pendingChunks.length === 0 && buf) {
+      decided = true;
+      restoreMethods();
+      const compressed = chosenEncoding === 'br'
+        ? zlib.brotliCompressSync(buf, {
+            params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5 }
+          })
+        : zlib.gzipSync(buf, { level: 6 });
+      if (compressed.length >= buf.length) {
+        appendVaryHeader(res, 'Accept-Encoding');
+        return origEnd(buf, undefined, cb);
+      }
+      prepareCompressedHeaders();
+      res.setHeader('Content-Length', compressed.length);
+      return origEnd(compressed, undefined, cb);
+    }
+
+    if (buf && buf.length > 0) {
+      pendingChunks.push(buf);
+      pendingBytes += buf.length;
+    }
+    startZlibStream();
+    if (typeof cb === 'function') res.once('finish', cb);
+    return zlibStream.end();
+  };
+
+  next();
+}
+
 // Apply HTTP security headers to all responses
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -87,6 +368,15 @@ app.use((req, res, next) => {
     'Content-Security-Policy',
     "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data:; connect-src 'self' ws: wss:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'"
   );
+  next();
+});
+
+// Zero-dep brotli/gzip compression for text/JS/CSS/JSON/SVG responses >= 1 KB
+app.use(httpCompressionMiddleware);
+
+// Prevent caching of all /api and /api/* responses (including 404/error JSON)
+app.use('/api', (req, res, next) => {
+  res.setHeader('Cache-Control', 'no-store');
   next();
 });
 
@@ -142,12 +432,25 @@ app.all(['/api', '/api/*'], (req, res) => {
 
 // Serve frontend in production if built
 const clientDistPath = path.join(__dirname, '../client/dist');
-app.use(express.static(clientDistPath));
+const clientAssetsPath = path.join(clientDistPath, 'assets');
+app.use(
+  express.static(clientDistPath, {
+    setHeaders: (res, filePath) => {
+      const relToAssets = path.relative(clientAssetsPath, filePath);
+      if (relToAssets && !relToAssets.startsWith('..') && !path.isAbsolute(relToAssets)) {
+        res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      } else if (path.basename(filePath) === 'index.html') {
+        res.setHeader('Cache-Control', 'no-cache');
+      }
+    }
+  })
+);
 
 app.get('*', (req, res) => {
   const indexPath = path.join(clientDistPath, 'index.html');
+  res.setHeader('Cache-Control', 'no-cache');
   if (fs.existsSync(indexPath)) {
-    res.sendFile(indexPath);
+    res.sendFile(indexPath, { cacheControl: false });
   } else {
     res.send('Imposter Game Server is running. Start the client dev server via "npm run dev:client" or build client.');
   }

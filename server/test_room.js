@@ -2896,6 +2896,95 @@ console.log('✅ Round 9 Commit 1 persistence, dedup, eviction, usedQuestions & 
       body: bigBody
     });
     assert.strictEqual(tooLargeRes.status, 413, 'Express JSON payload >16KB must return 413');
+
+    // Round 12 Commit 1: HTTP brotli/gzip compression and Cache-Control headers
+    const zlib = require('zlib');
+    const reqHttpBuf = (reqPath, opts = {}) => new Promise((resolve, reject) => {
+      const req = http.request({ hostname: '127.0.0.1', port, path: reqPath, ...opts }, (res) => {
+        const chunks = [];
+        res.on('data', (c) => chunks.push(c));
+        res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks) }));
+      });
+      req.on('error', reject);
+      if (opts.body) req.write(opts.body);
+      req.end();
+    });
+
+    assert.strictEqual(healthRes.headers['cache-control'], 'no-store', '/api/health must set Cache-Control: no-store');
+    assert.strictEqual(healthRes.headers['content-encoding'], undefined, 'Small /api/health JSON must not be compressed');
+    const api404Res = await reqHttpBuf('/api/does-not-exist', {
+      headers: { 'Accept-Encoding': 'br, gzip' }
+    });
+    assert.strictEqual(api404Res.status, 404);
+    assert.strictEqual(api404Res.headers['cache-control'], 'no-store', '/api/* 404 must set Cache-Control: no-store');
+    assert.strictEqual(api404Res.headers['content-encoding'], undefined, 'Small /api/* 404 must not be compressed');
+
+    const assetsDir = path.join(__dirname, '../client/dist/assets');
+    if (fs.existsSync(assetsDir)) {
+      const assetFiles = fs.readdirSync(assetsDir);
+      const jsFile = assetFiles.find((f) => /^index-.*\.js$/.test(f));
+      const cssFile = assetFiles.find((f) => /^index-.*\.css$/.test(f));
+      assert.ok(jsFile && cssFile, 'Built JS and CSS assets must exist in client/dist/assets');
+
+      for (const file of [jsFile, cssFile]) {
+        const assetPath = `/assets/${file}`;
+        const rawRes = await reqHttpBuf(assetPath);
+        assert.strictEqual(rawRes.status, 200);
+        assert.strictEqual(rawRes.headers['content-encoding'], undefined);
+        assert.strictEqual(
+          rawRes.headers['cache-control'],
+          'public, max-age=31536000, immutable',
+          `${assetPath} must be immutably cached`
+        );
+        assert.ok(
+          String(rawRes.headers.vary || '').toLowerCase().includes('accept-encoding'),
+          `${assetPath} must include Vary: Accept-Encoding`
+        );
+
+        const brRes = await reqHttpBuf(assetPath, { headers: { 'Accept-Encoding': 'gzip, br' } });
+        assert.strictEqual(brRes.status, 200);
+        assert.strictEqual(brRes.headers['content-encoding'], 'br', `${assetPath} must prefer br over gzip`);
+        assert.ok(String(brRes.headers.vary || '').toLowerCase().includes('accept-encoding'));
+        assert.strictEqual(brRes.headers['cache-control'], 'public, max-age=31536000, immutable');
+        assert.ok(brRes.body.length < rawRes.body.length * 0.5, `${assetPath} br payload should shrink by >50%`);
+        assert.ok(zlib.brotliDecompressSync(brRes.body).equals(rawRes.body), `${assetPath} br payload must decompress identically`);
+
+        const gzRes = await reqHttpBuf(assetPath, { headers: { 'Accept-Encoding': 'gzip, br;q=0' } });
+        assert.strictEqual(gzRes.status, 200);
+        assert.strictEqual(gzRes.headers['content-encoding'], 'gzip', `${assetPath} must fall back to gzip when br;q=0`);
+        assert.ok(gzRes.body.length < rawRes.body.length * 0.5, `${assetPath} gzip payload should shrink by >50%`);
+        assert.ok(zlib.gunzipSync(gzRes.body).equals(rawRes.body), `${assetPath} gzip payload must decompress identically`);
+
+        const headRes = await reqHttpBuf(assetPath, { method: 'HEAD', headers: { 'Accept-Encoding': 'br, gzip' } });
+        assert.strictEqual(headRes.status, 200);
+        assert.strictEqual(headRes.headers['content-encoding'], undefined, 'HEAD must not compress');
+        assert.strictEqual(headRes.body.length, 0);
+
+        const rangeRes = await reqHttpBuf(assetPath, { headers: { 'Accept-Encoding': 'br, gzip', Range: 'bytes=0-15' } });
+        assert.strictEqual(rangeRes.status, 206);
+        assert.strictEqual(rangeRes.headers['content-encoding'], undefined, 'Range response must not compress');
+        assert.ok(rangeRes.body.equals(rawRes.body.subarray(0, 16)), 'Range bytes must match raw slice');
+      }
+
+      const rootRaw = await reqHttpBuf('/');
+      const rootBr = await reqHttpBuf('/', { headers: { 'Accept-Encoding': 'br, gzip' } });
+      assert.strictEqual(rootRaw.status, 200);
+      assert.strictEqual(rootRaw.headers['cache-control'], 'no-cache', '/ must set Cache-Control: no-cache');
+      assert.strictEqual(rootBr.headers['cache-control'], 'no-cache');
+      if (rootRaw.body.length >= 1024) {
+        assert.strictEqual(rootBr.headers['content-encoding'], 'br', '/ >= 1KB must compress with br');
+        assert.ok(zlib.brotliDecompressSync(rootBr.body).equals(rootRaw.body));
+      }
+
+      const spaRes = await reqHttpBuf('/some-spa-route', { headers: { 'Accept-Encoding': 'gzip' } });
+      assert.strictEqual(spaRes.status, 200);
+      assert.strictEqual(spaRes.headers['cache-control'], 'no-cache', 'SPA fallback must set Cache-Control: no-cache');
+      if (rootRaw.body.length >= 1024) {
+        assert.strictEqual(spaRes.headers['content-encoding'], 'gzip', 'SPA fallback >= 1KB must compress with gzip');
+        assert.ok(zlib.gunzipSync(spaRes.body).equals(rootRaw.body));
+      }
+      console.log('✅ Round 12 Commit 1 HTTP brotli/gzip compression and Cache-Control headers verified');
+    }
   } finally {
     await new Promise((resolve) => {
       if (child.exitCode !== null) return resolve();
