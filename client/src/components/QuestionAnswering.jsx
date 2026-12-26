@@ -7,7 +7,7 @@ export default function QuestionAnswering() {
   const { gameState, submitAnswer, forceAdvance, kickPlayer, isRoomReady, error } = useSocket();
   const [answerInput, setAnswerInput] = useState('');
   const [isRevealed, setIsRevealed] = useState(true);
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [pendingAction, setPendingAction] = useState(null); // null | 'primary' | 'secondary'
   const [confirmForceAdvance, setConfirmForceAdvance] = useState(false);
   const forceTimerRef = useRef(null);
 
@@ -22,7 +22,7 @@ export default function QuestionAnswering() {
   const answeredCount = connectedPlayers.filter((p) => p.hasAnswered).length;
   const totalPlayers = connectedPlayers.length;
   const isHost = Boolean(gameState?.isHost);
-  const { confirmKickId, handleKickClick } = useKickConfirm({
+  const { confirmKickId, kickingIds, handleKickClick } = useKickConfirm({
     players,
     isHost,
     isRoomReady,
@@ -32,7 +32,7 @@ export default function QuestionAnswering() {
 
   useEffect(() => {
     if (hasSubmitted || !isRoomReady || error) {
-      setIsSubmitting(false);
+      setPendingAction(null);
     }
     if (!isRoomReady || error) {
       setConfirmForceAdvance(false);
@@ -59,15 +59,15 @@ export default function QuestionAnswering() {
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    if (!isRoomReady || !answerInput.trim() || isSubmitting || hasSubmitted) return;
-    setIsSubmitting(true);
+    if (!isRoomReady || !answerInput.trim() || pendingAction || hasSubmitted) return;
+    setPendingAction('primary');
     submitAnswer(answerInput.trim(), () => {
-      setIsSubmitting(false);
+      setPendingAction(null);
     });
   };
 
   const handleForceAdvance = () => {
-    if (!isRoomReady || isSubmitting) return;
+    if (!isRoomReady || pendingAction) return;
     if (!confirmForceAdvance) {
       setConfirmForceAdvance(true);
       if (forceTimerRef.current) clearTimeout(forceTimerRef.current);
@@ -82,9 +82,9 @@ export default function QuestionAnswering() {
       forceTimerRef.current = null;
     }
     setConfirmForceAdvance(false);
-    setIsSubmitting(true);
+    setPendingAction('secondary');
     forceAdvance(() => {
-      setIsSubmitting(false);
+      setPendingAction(null);
     });
   };
 
@@ -202,7 +202,7 @@ export default function QuestionAnswering() {
                   maxLength={100}
                   placeholder="Type a short answer..."
                   value={answerInput}
-                  disabled={isSubmitting || !isRoomReady}
+                  disabled={Boolean(pendingAction) || !isRoomReady}
                   onChange={(e) => setAnswerInput(e.target.value)}
                   className="w-full px-4 py-3.5 bg-slate-900 border border-slate-800 rounded-2xl text-white placeholder-slate-400 focus:outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-400 transition text-base"
                 />
@@ -210,15 +210,15 @@ export default function QuestionAnswering() {
 
               <button
                 type="submit"
-                disabled={!answerInput.trim() || isSubmitting || !isRoomReady}
+                disabled={!answerInput.trim() || Boolean(pendingAction) || !isRoomReady}
                 className={`w-full py-3.5 rounded-2xl font-bold text-base flex items-center justify-center gap-2 transition shadow-xl ${
-                  answerInput.trim() && !isSubmitting && isRoomReady
+                  answerInput.trim() && !pendingAction && isRoomReady
                     ? 'bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white shadow-indigo-500/25 active:scale-[0.99]'
                     : 'bg-slate-800 text-slate-500 cursor-not-allowed border border-slate-700/60'
                 }`}
               >
                 <Send className="w-4 h-4" />
-                <span>{isSubmitting ? 'Submitting...' : 'Submit Answer'}</span>
+                <span>{pendingAction === 'primary' ? 'Submitting...' : 'Submit Answer'}</span>
               </button>
             </form>
           )}
@@ -268,6 +268,7 @@ export default function QuestionAnswering() {
                       playerId={p.id}
                       playerName={p.name}
                       isArmed={confirmKickId === p.id}
+                      isPending={kickingIds.has(p.id)}
                       disabled={!isRoomReady}
                       onKick={handleKickClick}
                     />
@@ -279,7 +280,7 @@ export default function QuestionAnswering() {
           {gameState?.isHost && totalPlayers > 0 && answeredCount < totalPlayers && (
             <button
               type="button"
-              disabled={!isRoomReady || isSubmitting}
+              disabled={!isRoomReady || Boolean(pendingAction)}
               onClick={handleForceAdvance}
               className={`mt-2.5 w-full min-h-[36px] py-2 rounded-xl text-xs font-bold border transition disabled:opacity-40 disabled:cursor-not-allowed ${
                 confirmForceAdvance
@@ -287,7 +288,11 @@ export default function QuestionAnswering() {
                   : 'bg-slate-950/60 hover:bg-slate-800 text-slate-300 hover:text-amber-300 border-slate-700'
               }`}
             >
-              {confirmForceAdvance ? 'Tap Again to Force Advance' : 'Host: Skip Waiting (Force Advance)'}
+              {pendingAction === 'secondary'
+                ? 'Advancing...'
+                : confirmForceAdvance
+                ? 'Tap Again to Force Advance'
+                : 'Host: Skip Waiting (Force Advance)'}
             </button>
           )}
         </div>

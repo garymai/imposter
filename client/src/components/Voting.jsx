@@ -8,7 +8,7 @@ const EMPTY_PLAYERS = [];
 export default function Voting() {
   const { gameState, submitVote, forceAdvance, kickPlayer, isRoomReady, error } = useSocket();
   const [selectedIds, setSelectedIds] = useState([]);
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [pendingAction, setPendingAction] = useState(null); // null | 'primary' | 'secondary'
   const [confirmForceAdvance, setConfirmForceAdvance] = useState(false);
   const prevIdToNameRef = useRef(new Map());
   const forceTimerRef = useRef(null);
@@ -22,7 +22,7 @@ export default function Voting() {
   const connectedPlayers = players.filter((p) => p.isConnected !== false && !p.hasLeft);
   const myPlayer = players.find((p) => p.id === myPlayerId);
   const submitted = Boolean(myPlayer?.hasVoted);
-  const { confirmKickId, handleKickClick } = useKickConfirm({
+  const { confirmKickId, kickingIds, handleKickClick } = useKickConfirm({
     players,
     isHost,
     isRoomReady,
@@ -88,7 +88,7 @@ export default function Voting() {
 
   useEffect(() => {
     if (submitted || !isRoomReady || error) {
-      setIsSubmitting(false);
+      setPendingAction(null);
     }
     if (!isRoomReady || error) {
       setConfirmForceAdvance(false);
@@ -106,7 +106,7 @@ export default function Voting() {
   }, []);
 
   const handleForceAdvance = () => {
-    if (!isRoomReady || isSubmitting) return;
+    if (!isRoomReady || pendingAction) return;
     if (!confirmForceAdvance) {
       setConfirmForceAdvance(true);
       if (forceTimerRef.current) clearTimeout(forceTimerRef.current);
@@ -121,14 +121,14 @@ export default function Voting() {
       forceTimerRef.current = null;
     }
     setConfirmForceAdvance(false);
-    setIsSubmitting(true);
+    setPendingAction('secondary');
     forceAdvance(() => {
-      setIsSubmitting(false);
+      setPendingAction(null);
     });
   };
 
   const handleToggleSelect = (targetId) => {
-    if (submitted || isSubmitting) return;
+    if (submitted || pendingAction) return;
 
     if (requiredVotes === 1) {
       setSelectedIds([targetId]);
@@ -149,10 +149,10 @@ export default function Voting() {
   };
 
   const handleConfirmVote = () => {
-    if (!isRoomReady || selectedIds.length !== requiredVotes || isSubmitting || submitted) return;
-    setIsSubmitting(true);
+    if (!isRoomReady || selectedIds.length !== requiredVotes || pendingAction || submitted) return;
+    setPendingAction('primary');
     submitVote(selectedIds, () => {
-      setIsSubmitting(false);
+      setPendingAction(null);
     });
   };
 
@@ -234,10 +234,10 @@ export default function Voting() {
                 key={player.id}
                 type="button"
                 aria-pressed={isSelected}
-                disabled={submitted}
+                disabled={submitted || Boolean(pendingAction)}
                 onClick={() => handleToggleSelect(player.id)}
                 className={`p-4 rounded-2xl border text-left flex items-center justify-between transition-all duration-200 ${
-                  submitted ? 'cursor-default' : 'active:scale-[0.98]'
+                  submitted || pendingAction ? 'cursor-default opacity-80' : 'active:scale-[0.98]'
                 } ${
                   isSelected
                     ? 'bg-rose-500/15 border-rose-500 shadow-lg shadow-rose-950/40 ring-2 ring-rose-500/40'
@@ -315,6 +315,7 @@ export default function Voting() {
                       playerId={p.id}
                       playerName={p.name}
                       isArmed={confirmKickId === p.id}
+                      isPending={kickingIds.has(p.id)}
                       disabled={!isRoomReady}
                       onKick={handleKickClick}
                     />
@@ -343,16 +344,16 @@ export default function Voting() {
         ) : (
           <button
             onClick={handleConfirmVote}
-            disabled={selectedIds.length !== requiredVotes || isSubmitting || !isRoomReady}
+            disabled={selectedIds.length !== requiredVotes || Boolean(pendingAction) || !isRoomReady}
             className={`w-full py-2.5 sm:py-3.5 rounded-2xl font-bold text-sm sm:text-base flex items-center justify-center gap-2 transition shadow-xl ${
-              selectedIds.length === requiredVotes && !isSubmitting && isRoomReady
+              selectedIds.length === requiredVotes && !pendingAction && isRoomReady
                 ? 'bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-700 hover:to-pink-700 text-white shadow-rose-500/25 active:scale-[0.99]'
                 : 'bg-slate-800 text-slate-400 cursor-not-allowed border border-slate-700/60'
             }`}
           >
             <Vote className="w-5 h-5" />
             <span>
-              {isSubmitting
+              {pendingAction === 'primary'
                 ? 'Submitting Ballot...'
                 : selectedIds.length === requiredVotes
                 ? `Confirm Vote for ${selectedIds.length} Suspect${selectedIds.length > 1 ? 's' : ''}`
@@ -363,7 +364,7 @@ export default function Voting() {
         {gameState?.isHost && totalPlayers > 0 && votedCount < totalPlayers && (
           <button
             type="button"
-            disabled={!isRoomReady || isSubmitting}
+            disabled={!isRoomReady || Boolean(pendingAction)}
             onClick={handleForceAdvance}
             className={`mt-1.5 sm:mt-2 w-full min-h-[36px] py-2 rounded-xl text-xs font-bold border transition disabled:opacity-40 disabled:cursor-not-allowed ${
               confirmForceAdvance
@@ -371,7 +372,11 @@ export default function Voting() {
                 : 'bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-amber-300 border-slate-700'
             }`}
           >
-            {confirmForceAdvance ? 'Tap Again to Force Advance' : 'Host: Skip Waiting (Force Advance)'}
+            {pendingAction === 'secondary'
+              ? 'Advancing...'
+              : confirmForceAdvance
+              ? 'Tap Again to Force Advance'
+              : 'Host: Skip Waiting (Force Advance)'}
           </button>
         )}
       </div>

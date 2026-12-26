@@ -14,13 +14,16 @@ function GameContainer() {
   const { gameState, isConnected, isRoomReady, rejoinStatus, retryRejoin, leaveRoom, playAgain } = useSocket();
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [confirmEndRound, setConfirmEndRound] = useState(false);
+  const [isEndingRound, setIsEndingRound] = useState(false);
   const leaveTimerRef = useRef(null);
   const endTimerRef = useRef(null);
   const prevConnectedRef = useRef(isConnected);
+  const isMountedRef = useRef(true);
 
   useEffect(() => {
     if (!isRoomReady || !gameState?.isHost) {
       setConfirmEndRound(false);
+      setIsEndingRound(false);
       if (endTimerRef.current) {
         clearTimeout(endTimerRef.current);
         endTimerRef.current = null;
@@ -46,6 +49,7 @@ function GameContainer() {
     }
     setConfirmLeave(false);
     setConfirmEndRound(false);
+    setIsEndingRound(false);
     if (leaveTimerRef.current) {
       clearTimeout(leaveTimerRef.current);
       leaveTimerRef.current = null;
@@ -57,7 +61,9 @@ function GameContainer() {
   }, [gameState?.code, gameState?.phase]);
 
   useEffect(() => {
+    isMountedRef.current = true;
     return () => {
+      isMountedRef.current = false;
       if (leaveTimerRef.current) clearTimeout(leaveTimerRef.current);
       if (endTimerRef.current) clearTimeout(endTimerRef.current);
     };
@@ -80,11 +86,14 @@ function GameContainer() {
   };
 
   const handleEndRoundClick = () => {
-    if (!isRoomReady) return;
+    if (!isRoomReady || isEndingRound) return;
     if (confirmEndRound) {
       if (endTimerRef.current) clearTimeout(endTimerRef.current);
       setConfirmEndRound(false);
-      playAgain();
+      setIsEndingRound(true);
+      playAgain(() => {
+        if (isMountedRef.current) setIsEndingRound(false);
+      });
       return;
     }
     setConfirmEndRound(true);
@@ -185,16 +194,19 @@ function GameContainer() {
               {gameState.isHost && (
                 <button
                   type="button"
-                  disabled={!isRoomReady}
+                  disabled={!isRoomReady || isEndingRound}
+                  aria-busy={isEndingRound || undefined}
                   onClick={handleEndRoundClick}
-                  className={`min-h-[32px] max-w-full px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 border transition disabled:opacity-40 ${
+                  className={`min-h-[32px] max-w-full px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 border transition disabled:opacity-40 disabled:cursor-not-allowed ${
                     confirmEndRound
                       ? 'bg-amber-500 text-slate-950 border-amber-400'
                       : 'bg-slate-900 hover:bg-slate-800 text-slate-300 border-slate-800'
                   }`}
                 >
-                  <RotateCcw className="w-3 h-3 flex-shrink-0" />
-                  <span className="min-w-0 break-words">{confirmEndRound ? 'Tap to Confirm' : 'End Round'}</span>
+                  <RotateCcw className={`w-3 h-3 flex-shrink-0 ${isEndingRound ? 'animate-spin' : ''}`} />
+                  <span className="min-w-0 break-words">
+                    {isEndingRound ? 'Ending...' : confirmEndRound ? 'Tap to Confirm' : 'End Round'}
+                  </span>
                 </button>
               )}
               <button

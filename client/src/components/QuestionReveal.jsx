@@ -15,7 +15,7 @@ export default function QuestionReveal() {
   const isImposter = roleInfo?.role === 'imposter';
   const myPlayerId = gameState?.myPlayerId;
   const imposterCount = gameState?.settings?.imposterCount || 1;
-  const { confirmKickId, handleKickClick } = useKickConfirm({
+  const { confirmKickId, kickingIds, handleKickClick } = useKickConfirm({
     players,
     isHost,
     isRoomReady,
@@ -147,6 +147,7 @@ export default function QuestionReveal() {
                         playerId={item.playerId}
                         playerName={item.name}
                         isArmed={confirmKickId === item.playerId}
+                        isPending={kickingIds.has(item.playerId)}
                         disabled={!isRoomReady}
                         onKick={handleKickClick}
                       />

@@ -6,7 +6,7 @@ import KickPlayerButton, { useKickConfirm } from './KickPlayerButton';
 export default function ClueRound() {
   const { gameState, nextClue, startVoting, kickPlayer, isRoomReady, error } = useSocket();
   const [showWordReminder, setShowWordReminder] = useState(false);
-  const [isPending, setIsPending] = useState(false);
+  const [pendingAction, setPendingAction] = useState(null); // null | 'primary' | 'secondary'
 
   const isHost = gameState?.isHost;
   const players = gameState?.players || [];
@@ -27,7 +27,7 @@ export default function ClueRound() {
   const currentSpeakerHasLeft = Boolean(currentSpeaker?.hasLeft);
   const currentSpeakerOffline = !currentSpeakerHasLeft && currentSpeaker?.isConnected === false;
   const roleInfo = gameState?.roleInfo;
-  const { confirmKickId, handleKickClick } = useKickConfirm({
+  const { confirmKickId, kickingIds, handleKickClick } = useKickConfirm({
     players,
     isHost,
     isRoomReady,
@@ -36,22 +36,22 @@ export default function ClueRound() {
   });
 
   useEffect(() => {
-    setIsPending(false);
+    setPendingAction(null);
   }, [currentIndex, isRoomReady, error, gameState?.phase]);
 
   const handleNextClue = () => {
-    if (!isRoomReady || isPending) return;
-    setIsPending(true);
+    if (!isRoomReady || pendingAction) return;
+    setPendingAction('primary');
     nextClue(currentIndex, () => {
-      setIsPending(false);
+      setPendingAction(null);
     });
   };
 
   const handleStartVoting = () => {
-    if (!isRoomReady || isPending) return;
-    setIsPending(true);
+    if (!isRoomReady || pendingAction) return;
+    setPendingAction('secondary');
     startVoting(() => {
-      setIsPending(false);
+      setPendingAction(null);
     });
   };
 
@@ -190,6 +190,7 @@ export default function ClueRound() {
                         playerId={player.id}
                         playerName={player.name}
                         isArmed={confirmKickId === player.id}
+                        isPending={kickingIds.has(player.id)}
                         disabled={!isRoomReady}
                         onKick={handleKickClick}
                       />
@@ -216,18 +217,18 @@ export default function ClueRound() {
             <>
               {/* Next Turn button (visible to current speaker or host) */}
               <button
-                disabled={!isRoomReady || isPending}
+                disabled={!isRoomReady || Boolean(pendingAction)}
                 onClick={handleNextClue}
                 className="w-full py-2.5 sm:py-3.5 rounded-2xl font-bold text-sm sm:text-base bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-700 hover:to-pink-700 disabled:from-slate-800 disabled:to-slate-800 disabled:text-slate-400 text-white shadow-lg shadow-rose-500/25 flex items-center justify-center gap-2 active:scale-[0.99] transition"
               >
                 {isLastSpeaker ? (
                   <>
                     <Vote className="w-5 h-5" />
-                    <span>{isPending ? 'Starting Voting...' : 'Finish Clues & Start Voting'}</span>
+                    <span>{pendingAction === 'primary' ? 'Starting Voting...' : 'Finish Clues & Start Voting'}</span>
                   </>
                 ) : (
                   <>
-                    <span>{isPending ? 'Advancing...' : 'Done! Next Player'}</span>
+                    <span>{pendingAction === 'primary' ? 'Advancing...' : 'Done! Next Player'}</span>
                     <ArrowRight className="w-5 h-5" />
                   </>
                 )}
@@ -236,11 +237,13 @@ export default function ClueRound() {
               {/* Host quick skip to voting */}
               {isHost && !isLastSpeaker && (
                 <button
-                  disabled={!isRoomReady || isPending}
+                  disabled={!isRoomReady || Boolean(pendingAction)}
                   onClick={handleStartVoting}
                   className="w-full py-2.5 rounded-xl text-xs font-semibold text-slate-400 hover:text-white disabled:opacity-50 bg-slate-900 hover:bg-slate-800 border border-slate-800 transition"
                 >
-                  Host: Skip Directly to Discussion & Voting
+                  {pendingAction === 'secondary'
+                    ? 'Starting Voting...'
+                    : 'Host: Skip Directly to Discussion & Voting'}
                 </button>
               )}
             </>

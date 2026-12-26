@@ -737,14 +737,17 @@ export const SocketProvider = ({ children }) => {
     });
   }, [socket, clearRejoinTimer, emitWithAck, reportError, saveSession, updateGameState, updateRejoinStatus]);
 
-  const updateSettings = useCallback((newSettings) => {
+  const updateSettings = useCallback((newSettings, callback) => {
     if (rejoinStatusRef.current !== 'idle') {
-      return { error: REJOIN_GUARD_MSG };
+      const res = { error: REJOIN_GUARD_MSG };
+      if (typeof callback === 'function') callback(res);
+      return res;
     }
     const sentCode = gameStateRef.current?.code;
     const sentPhase = gameStateRef.current?.phase;
     emitWithAck(socket, 'update_settings', { newSettings }, (res) => {
       if (res?.error) reportErrorIfSamePhase(res.error, sentCode, sentPhase);
+      if (typeof callback === 'function') callback(res);
     });
   }, [socket, emitWithAck, reportErrorIfSamePhase]);
 

@@ -1,9 +1,12 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { UserX } from 'lucide-react';
+import { UserX, Loader2 } from 'lucide-react';
 
 export function useKickConfirm({ players, isHost, isRoomReady, error, kickPlayer }) {
   const [confirmKickId, setConfirmKickId] = useState(null);
+  const [kickingIds, setKickingIds] = useState(() => new Set());
+  const kickingIdsRef = useRef(new Set());
   const kickTimerRef = useRef(null);
+  const isMountedRef = useRef(true);
 
   const clearTimer = useCallback(() => {
     if (kickTimerRef.current) {
@@ -17,18 +20,47 @@ export function useKickConfirm({ players, isHost, isRoomReady, error, kickPlayer
     setConfirmKickId(null);
   }, [clearTimer]);
 
-  useEffect(() => () => clearTimer(), [clearTimer]);
-
-  // Reset armed kick confirmation on disconnect/rejoin, error, host loss, player count change, or target removal
   useEffect(() => {
-    if (!isRoomReady || error || !isHost) {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      clearTimer();
+    };
+  }, [clearTimer]);
+
+  // Reset armed kick confirmation and prune in-flight IDs on disconnect/rejoin, error, host loss, or target removal
+  useEffect(() => {
+    if (!isRoomReady || !isHost) {
       resetConfirmKick();
+      if (kickingIdsRef.current.size > 0) {
+        kickingIdsRef.current = new Set();
+        setKickingIds(new Set());
+      }
       return;
     }
+    if (error) {
+      resetConfirmKick();
+    }
+    const list = players || [];
     if (confirmKickId) {
-      const target = (players || []).find((p) => p.id === confirmKickId);
+      const target = list.find((p) => p.id === confirmKickId);
       if (!target || target.hasLeft) {
         resetConfirmKick();
+      }
+    }
+    if (kickingIdsRef.current.size > 0) {
+      let changed = false;
+      const next = new Set(kickingIdsRef.current);
+      for (const id of next) {
+        const target = list.find((p) => p.id === id);
+        if (!target || target.hasLeft) {
+          next.delete(id);
+          changed = true;
+        }
+      }
+      if (changed) {
+        kickingIdsRef.current = next;
+        setKickingIds(next);
       }
     }
   }, [isRoomReady, error, isHost, players, confirmKickId, resetConfirmKick]);
@@ -39,10 +71,21 @@ export function useKickConfirm({ players, isHost, isRoomReady, error, kickPlayer
 
   const handleKickClick = useCallback(
     (targetId) => {
-      if (!isRoomReady || !isHost) return;
+      if (!isRoomReady || !isHost || kickingIdsRef.current.has(targetId)) return;
       if (confirmKickId === targetId) {
         resetConfirmKick();
-        kickPlayer(targetId);
+        const next = new Set(kickingIdsRef.current);
+        next.add(targetId);
+        kickingIdsRef.current = next;
+        setKickingIds(next);
+        kickPlayer(targetId, () => {
+          if (!isMountedRef.current) return;
+          if (!kickingIdsRef.current.has(targetId)) return;
+          const updated = new Set(kickingIdsRef.current);
+          updated.delete(targetId);
+          kickingIdsRef.current = updated;
+          setKickingIds(updated);
+        });
         return;
       }
       setConfirmKickId(targetId);
@@ -55,31 +98,56 @@ export function useKickConfirm({ players, isHost, isRoomReady, error, kickPlayer
     [isRoomReady, isHost, confirmKickId, resetConfirmKick, kickPlayer, clearTimer]
   );
 
-  return { confirmKickId, handleKickClick, resetConfirmKick };
+  return { confirmKickId, kickingIds, handleKickClick, resetConfirmKick };
 }
 
 export default function KickPlayerButton({
   playerId,
   playerName,
   isArmed,
+  isPending = false,
   disabled,
   onKick
 }) {
   return (
     <button
       type="button"
-      disabled={disabled}
+      disabled={disabled || isPending}
+      aria-busy={isPending || undefined}
       onClick={() => onKick(playerId)}
-      title={isArmed ? `Tap again to kick ${playerName}` : `Kick ${playerName}`}
-      aria-label={isArmed ? `Confirm kick ${playerName}` : `Kick ${playerName}`}
+      title={
+        isPending
+          ? `Kicking ${playerName}...`
+          : isArmed
+          ? `Tap again to kick ${playerName}`
+          : `Kick ${playerName}`
+      }
+      aria-label={
+        isPending
+          ? `Kicking ${playerName}...`
+          : isArmed
+          ? `Confirm kick ${playerName}`
+          : `Kick ${playerName}`
+      }
       className={`min-h-[32px] min-w-[32px] px-1.5 rounded-lg border text-xs font-bold flex items-center justify-center gap-1 flex-shrink-0 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 disabled:opacity-40 disabled:cursor-not-allowed ${
-        isArmed
+        isPending
+          ? 'bg-rose-600/60 text-white border-rose-400/60 px-2'
+          : isArmed
           ? 'bg-rose-600 hover:bg-rose-700 text-white border-rose-400 px-2'
           : 'bg-slate-950/60 hover:bg-rose-500/15 text-slate-400 hover:text-rose-300 border-slate-700 hover:border-rose-500/40'
       }`}
     >
-      <UserX className="w-3.5 h-3.5 flex-shrink-0" />
-      {isArmed && <span>Kick?</span>}
+      {isPending ? (
+        <>
+          <Loader2 className="w-3.5 h-3.5 flex-shrink-0 animate-spin" />
+          <span>Kicking...</span>
+        </>
+      ) : (
+        <>
+          <UserX className="w-3.5 h-3.5 flex-shrink-0" />
+          {isArmed && <span>Kick?</span>}
+        </>
+      )}
     </button>
   );
 }

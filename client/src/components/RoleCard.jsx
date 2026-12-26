@@ -5,7 +5,7 @@ import { Eye, EyeOff, ShieldCheck, Skull, CheckCircle2, Lock, AlertCircle } from
 export default function RoleCard() {
   const { gameState, playerReady, forceAdvance, isRoomReady, error } = useSocket();
   const [isRevealed, setIsRevealed] = useState(false);
-  const [isPending, setIsPending] = useState(false);
+  const [pendingAction, setPendingAction] = useState(null); // null | 'primary' | 'secondary'
   const [confirmForceAdvance, setConfirmForceAdvance] = useState(false);
   const forceTimerRef = useRef(null);
 
@@ -21,7 +21,7 @@ export default function RoleCard() {
 
   useEffect(() => {
     if (hasConfirmed || !isRoomReady || error) {
-      setIsPending(false);
+      setPendingAction(null);
     }
     if (!isRoomReady || error) {
       setConfirmForceAdvance(false);
@@ -47,15 +47,15 @@ export default function RoleCard() {
   }, []);
 
   const handleConfirmReady = () => {
-    if (!isRoomReady || hasConfirmed || isPending) return;
-    setIsPending(true);
+    if (!isRoomReady || hasConfirmed || pendingAction) return;
+    setPendingAction('primary');
     playerReady(() => {
-      setIsPending(false);
+      setPendingAction(null);
     });
   };
 
   const handleForceAdvance = () => {
-    if (!isRoomReady || isPending) return;
+    if (!isRoomReady || pendingAction) return;
     if (!confirmForceAdvance) {
       setConfirmForceAdvance(true);
       if (forceTimerRef.current) clearTimeout(forceTimerRef.current);
@@ -70,9 +70,9 @@ export default function RoleCard() {
       forceTimerRef.current = null;
     }
     setConfirmForceAdvance(false);
-    setIsPending(true);
+    setPendingAction('secondary');
     forceAdvance(() => {
-      setIsPending(false);
+      setPendingAction(null);
     });
   };
 
@@ -260,11 +260,11 @@ export default function RoleCard() {
         )}
         <button
           onClick={handleConfirmReady}
-          disabled={hasConfirmed || isPending || !isRoomReady}
+          disabled={hasConfirmed || Boolean(pendingAction) || !isRoomReady}
           className={`w-full min-h-[34px] py-1.5 sm:py-3.5 [@media(max-height:500px)]:py-1.5 rounded-xl sm:rounded-2xl [@media(max-height:500px)]:rounded-xl font-bold text-xs sm:text-base [@media(max-height:500px)]:text-xs flex items-center justify-center gap-2 transition ${
             hasConfirmed
               ? 'bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 cursor-not-allowed'
-              : isPending || !isRoomReady
+              : pendingAction || !isRoomReady
               ? 'bg-slate-800 text-slate-400 border border-slate-700 cursor-not-allowed'
               : 'bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white active:scale-[0.99]'
           }`}
@@ -274,7 +274,7 @@ export default function RoleCard() {
               <CheckCircle2 className="w-5 h-5 text-emerald-400" />
               <span>Ready! Waiting for other players...</span>
             </>
-          ) : isPending ? (
+          ) : pendingAction === 'primary' ? (
             <span>Confirming...</span>
           ) : (
             <span>I've Memorized My Role (Ready)</span>
@@ -289,7 +289,7 @@ export default function RoleCard() {
           {gameState?.isHost && totalPlayers > 0 && readyCount < totalPlayers && (
             <button
               type="button"
-              disabled={!isRoomReady || isPending}
+              disabled={!isRoomReady || Boolean(pendingAction)}
               onClick={handleForceAdvance}
               className={`min-h-[32px] px-2.5 py-1 whitespace-nowrap rounded-lg text-[11px] font-bold border transition disabled:opacity-40 disabled:cursor-not-allowed ${
                 confirmForceAdvance
@@ -297,7 +297,11 @@ export default function RoleCard() {
                   : 'bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-amber-300 border-slate-700'
               }`}
             >
-              {confirmForceAdvance ? 'Tap Again to Skip Wait' : 'Force Advance'}
+              {pendingAction === 'secondary'
+                ? 'Advancing...'
+                : confirmForceAdvance
+                ? 'Tap Again to Skip Wait'
+                : 'Force Advance'}
             </button>
           )}
         </div>

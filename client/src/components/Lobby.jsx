@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useSocket } from '../context/SocketContext';
-import { Crown, Users, Play, Settings2, QrCode, Copy, Check, Sparkles, AlertCircle, LogOut, PenTool, UserX } from 'lucide-react';
+import { Crown, Users, Play, Settings2, QrCode, Copy, Check, Sparkles, AlertCircle, LogOut, PenTool } from 'lucide-react';
 import QRCodeModal from './QRCodeModal';
 import CustomQuestionModal from './CustomQuestionModal';
+import KickPlayerButton, { useKickConfirm } from './KickPlayerButton';
 import { copyToClipboard } from '../utils/clipboard';
 
 const AVATARS = ['🦊', '🐱', '🐶', '🦁', '🐼', '🐨', '🦄', '🐸', '🐵', '🐙', '🦉', '🐯'];
@@ -49,9 +50,19 @@ export default function Lobby() {
   const [copyStatus, setCopyStatus] = useState('idle'); // 'idle' | 'copied' | 'failed'
   const [showCustomModal, setShowCustomModal] = useState(false);
   const [isStarting, setIsStarting] = useState(false);
-  const [confirmKickId, setConfirmKickId] = useState(null);
+  const [pendingSettings, setPendingSettings] = useState({});
+  const [pendingSettingKeys, setPendingSettingKeys] = useState({});
   const copyTimerRef = useRef(null);
-  const kickTimerRef = useRef(null);
+  const pendingSettingsRef = useRef({});
+  const settingsSeqRef = useRef({});
+  const isMountedRef = useRef(true);
+  const { confirmKickId, kickingIds, handleKickClick } = useKickConfirm({
+    players: gameState?.players,
+    isHost: Boolean(gameState?.isHost),
+    isRoomReady,
+    error,
+    kickPlayer
+  });
 
   // Check URL query parameters for ?room=ABCD (and resync on bfcache restore)
   useEffect(() => {
@@ -84,12 +95,11 @@ export default function Lobby() {
   }, [isConnected, isRoomReady, error, gameState]);
 
   useEffect(() => {
+    isMountedRef.current = true;
     return () => {
+      isMountedRef.current = false;
       if (copyTimerRef.current) {
         clearTimeout(copyTimerRef.current);
-      }
-      if (kickTimerRef.current) {
-        clearTimeout(kickTimerRef.current);
       }
     };
   }, []);
@@ -98,46 +108,45 @@ export default function Lobby() {
     setShowQR(false);
     setShowCustomModal(false);
     setCopyStatus('idle');
-    setConfirmKickId(null);
+    pendingSettingsRef.current = {};
+    settingsSeqRef.current = {};
+    setPendingSettings({});
+    setPendingSettingKeys({});
     if (copyTimerRef.current) {
       clearTimeout(copyTimerRef.current);
       copyTimerRef.current = null;
     }
-    if (kickTimerRef.current) {
-      clearTimeout(kickTimerRef.current);
-      kickTimerRef.current = null;
-    }
   }, [gameState?.code]);
 
   useEffect(() => {
-    if (!isRoomReady) {
-      setConfirmKickId(null);
-      if (kickTimerRef.current) {
-        clearTimeout(kickTimerRef.current);
-        kickTimerRef.current = null;
+    if (!isRoomReady || !gameState?.isHost) {
+      pendingSettingsRef.current = {};
+      settingsSeqRef.current = {};
+      setPendingSettings({});
+      setPendingSettingKeys({});
+    }
+  }, [isRoomReady, gameState?.isHost]);
+
+  // Clear optimistic setting overrides once authoritative gameState.settings catches up
+  useEffect(() => {
+    const authSettings = gameState?.settings;
+    if (!authSettings) return;
+    const current = pendingSettingsRef.current;
+    const keys = Object.keys(current);
+    if (keys.length === 0) return;
+    let changed = false;
+    const next = { ...current };
+    for (const key of keys) {
+      if (authSettings[key] === current[key]) {
+        delete next[key];
+        changed = true;
       }
     }
-  }, [isRoomReady]);
-
-  useEffect(() => {
-    setConfirmKickId(null);
-    if (kickTimerRef.current) {
-      clearTimeout(kickTimerRef.current);
-      kickTimerRef.current = null;
+    if (changed) {
+      pendingSettingsRef.current = next;
+      setPendingSettings(next);
     }
-  }, [gameState?.players?.length, gameState?.isHost]);
-
-  useEffect(() => {
-    if (!confirmKickId) return;
-    const target = gameState?.players?.find((p) => p.id === confirmKickId);
-    if (!target || target.hasLeft) {
-      setConfirmKickId(null);
-      if (kickTimerRef.current) {
-        clearTimeout(kickTimerRef.current);
-        kickTimerRef.current = null;
-      }
-    }
-  }, [confirmKickId, gameState?.players]);
+  }, [gameState?.settings]);
 
   useEffect(() => {
     if (gameState?.settings?.gameMode !== 'questions') {
@@ -210,23 +219,59 @@ export default function Lobby() {
     });
   };
 
-  const handleKickClick = (targetId) => {
-    if (!isRoomReady) return;
-    if (confirmKickId === targetId) {
-      if (kickTimerRef.current) {
-        clearTimeout(kickTimerRef.current);
-        kickTimerRef.current = null;
+  const handleUpdateSetting = (patch) => {
+    if (!isRoomReady || !gameState?.settings) return;
+    const currentEffective = { ...gameState.settings, ...pendingSettingsRef.current };
+    const filtered = {};
+    for (const [key, value] of Object.entries(patch)) {
+      if (currentEffective[key] !== value) {
+        filtered[key] = value;
       }
-      setConfirmKickId(null);
-      kickPlayer(targetId);
-      return;
     }
-    setConfirmKickId(targetId);
-    if (kickTimerRef.current) clearTimeout(kickTimerRef.current);
-    kickTimerRef.current = setTimeout(() => {
-      setConfirmKickId(null);
-      kickTimerRef.current = null;
-    }, 3000);
+    const keys = Object.keys(filtered);
+    if (keys.length === 0) return;
+
+    const seqs = {};
+    const nextPending = { ...pendingSettingsRef.current };
+    const nextInFlight = {};
+    for (const key of keys) {
+      const nextSeq = (settingsSeqRef.current[key] || 0) + 1;
+      settingsSeqRef.current[key] = nextSeq;
+      seqs[key] = nextSeq;
+      nextPending[key] = filtered[key];
+      nextInFlight[key] = true;
+    }
+    pendingSettingsRef.current = nextPending;
+    setPendingSettings(nextPending);
+    setPendingSettingKeys((prev) => ({ ...prev, ...nextInFlight }));
+
+    updateSettings(filtered, (res) => {
+      if (!isMountedRef.current) return;
+      const latestPending = { ...pendingSettingsRef.current };
+      let pendingChanged = false;
+      const finishedKeys = {};
+      for (const key of keys) {
+        if (settingsSeqRef.current[key] !== seqs[key]) continue;
+        finishedKeys[key] = false;
+        if (res?.error) {
+          delete latestPending[key];
+          pendingChanged = true;
+        }
+      }
+      if (pendingChanged) {
+        pendingSettingsRef.current = latestPending;
+        setPendingSettings(latestPending);
+      }
+      if (Object.keys(finishedKeys).length > 0) {
+        setPendingSettingKeys((prev) => {
+          const updated = { ...prev };
+          for (const key of Object.keys(finishedKeys)) {
+            delete updated[key];
+          }
+          return updated;
+        });
+      }
+    });
   };
 
   // If not inside a room, show Join/Create screens
@@ -423,7 +468,11 @@ export default function Lobby() {
 
   // Inside Room Lobby
   const isHost = gameState.isHost;
-  const minPlayers = MIN_PLAYERS_BY_IMPOSTERS[gameState.settings.imposterCount] || 3;
+  const effectiveSettings = isHost
+    ? { ...gameState.settings, ...pendingSettings }
+    : gameState.settings;
+  const effectiveGameMode = effectiveSettings.gameMode || 'classic';
+  const minPlayers = MIN_PLAYERS_BY_IMPOSTERS[effectiveSettings.imposterCount] || 3;
   const connectedPlayers = gameState.players.filter((p) => p.isConnected !== false);
   const offlineCount = gameState.players.length - connectedPlayers.length;
   const canStart = connectedPlayers.length >= minPlayers;
@@ -523,11 +572,11 @@ export default function Lobby() {
               <div role="group" aria-label="Game Mode" className="flex flex-wrap gap-2 bg-slate-950 p-1.5 rounded-2xl border border-slate-800">
                 <button
                   type="button"
-                  aria-pressed={(gameState.settings.gameMode || 'classic') === 'classic'}
+                  aria-pressed={effectiveGameMode === 'classic'}
                   disabled={!isRoomReady}
-                  onClick={() => updateSettings({ gameMode: 'classic' })}
+                  onClick={() => handleUpdateSetting({ gameMode: 'classic' })}
                   className={`flex-auto min-w-0 max-w-full py-2.5 px-3 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 text-center whitespace-normal break-words leading-tight transition disabled:opacity-50 disabled:cursor-not-allowed ${
-                    (gameState.settings.gameMode || 'classic') === 'classic'
+                    effectiveGameMode === 'classic'
                       ? 'bg-rose-600 text-white shadow-md shadow-rose-500/25'
                       : 'text-slate-300 hover:text-white'
                   }`}
@@ -537,11 +586,11 @@ export default function Lobby() {
                 </button>
                 <button
                   type="button"
-                  aria-pressed={gameState.settings.gameMode === 'questions'}
+                  aria-pressed={effectiveGameMode === 'questions'}
                   disabled={!isRoomReady}
-                  onClick={() => updateSettings({ gameMode: 'questions' })}
+                  onClick={() => handleUpdateSetting({ gameMode: 'questions' })}
                   className={`flex-auto min-w-0 max-w-full py-2.5 px-3 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 text-center whitespace-normal break-words leading-tight transition disabled:opacity-50 disabled:cursor-not-allowed ${
-                    gameState.settings.gameMode === 'questions'
+                    effectiveGameMode === 'questions'
                       ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/25'
                       : 'text-slate-400 hover:text-white'
                   }`}
@@ -551,7 +600,7 @@ export default function Lobby() {
                 </button>
               </div>
               <p className="text-[11px] text-slate-400 mt-1.5 px-1">
-                {gameState.settings.gameMode === 'questions'
+                {effectiveGameMode === 'questions'
                   ? '❓ Everyone answers their secret question. Imposter gets a slightly different question. Then debate who gave the odd answer!'
                   : '🕵️ Innocents see the secret word. Imposter bluffs without knowing it!'}
               </p>
@@ -569,12 +618,12 @@ export default function Lobby() {
                       key={count}
                       type="button"
                       aria-label={`${count} imposter${count > 1 ? 's' : ''}`}
-                      aria-pressed={gameState.settings.imposterCount === count}
+                      aria-pressed={effectiveSettings.imposterCount === count}
                       disabled={!isRoomReady}
-                      onClick={() => updateSettings({ imposterCount: count })}
+                      onClick={() => handleUpdateSetting({ imposterCount: count })}
                       className={`min-h-[40px] py-2 rounded-xl font-bold text-sm transition disabled:opacity-50 disabled:cursor-not-allowed ${
-                        gameState.settings.imposterCount === count
-                          ? gameState.settings.gameMode === 'questions' ? 'bg-indigo-600 text-white shadow-md' : 'bg-rose-600 text-white shadow-md'
+                        effectiveSettings.imposterCount === count
+                          ? effectiveGameMode === 'questions' ? 'bg-indigo-600 text-white shadow-md' : 'bg-rose-600 text-white shadow-md'
                           : 'text-slate-300 hover:text-white'
                       }`}
                     >
@@ -582,7 +631,7 @@ export default function Lobby() {
                     </button>
                   ))}
                 </div>
-                {gameState.settings.imposterCount > 1 && (
+                {effectiveSettings.imposterCount > 1 && (
                   <p className="text-xs text-amber-400/90 mt-1.5 flex items-center gap-1 font-medium">
                     <span>⚠️ Requires at least {minPlayers} players</span>
                   </p>
@@ -592,17 +641,17 @@ export default function Lobby() {
               {/* Category Pack */}
               <div>
                 <label
-                  htmlFor={gameState.settings.gameMode === 'questions' ? 'lobby-question-category' : 'lobby-classic-category'}
+                  htmlFor={effectiveGameMode === 'questions' ? 'lobby-question-category' : 'lobby-classic-category'}
                   className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2"
                 >
-                  {gameState.settings.gameMode === 'questions' ? 'Question Category' : 'Word Category'}
+                  {effectiveGameMode === 'questions' ? 'Question Category' : 'Word Category'}
                 </label>
-                {gameState.settings.gameMode === 'questions' ? (
+                {effectiveGameMode === 'questions' ? (
                   <select
                     id="lobby-question-category"
                     disabled={!isRoomReady}
-                    value={gameState.settings.questionCategoryId || 'all'}
-                    onChange={(e) => updateSettings({ questionCategoryId: e.target.value })}
+                    value={effectiveSettings.questionCategoryId || 'all'}
+                    onChange={(e) => handleUpdateSetting({ questionCategoryId: e.target.value })}
                     className="w-full px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-2xl text-white text-base font-semibold focus:outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-400 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     <option value="all">🎲 Random / All Topics</option>
@@ -616,8 +665,8 @@ export default function Lobby() {
                   <select
                     id="lobby-classic-category"
                     disabled={!isRoomReady}
-                    value={gameState.settings.categoryId}
-                    onChange={(e) => updateSettings({ categoryId: e.target.value })}
+                    value={effectiveSettings.categoryId}
+                    onChange={(e) => handleUpdateSetting({ categoryId: e.target.value })}
                     className="w-full px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-2xl text-white text-base font-semibold focus:outline-none focus:border-rose-400 focus:ring-2 focus:ring-indigo-400 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     <option value="all">🎲 Random / All Categories</option>
@@ -631,13 +680,15 @@ export default function Lobby() {
               </div>
             </div>
 
-            {gameState.settings.gameMode === 'questions' &&
-              (!gameState.settings.questionCategoryId ||
-                gameState.settings.questionCategoryId === 'all') && (
+            {effectiveGameMode === 'questions' &&
+              (!effectiveSettings.questionCategoryId ||
+                effectiveSettings.questionCategoryId === 'all') && (
                 <label
                   htmlFor="lobby-include-adult"
                   className={`flex items-center justify-between gap-3 pt-3 border-t border-slate-800/80 ${
-                    !isRoomReady ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
+                    !isRoomReady || pendingSettingKeys.includeAdultQuestions
+                      ? 'opacity-50 cursor-not-allowed'
+                      : 'cursor-pointer'
                   }`}
                 >
                   <div>
@@ -651,10 +702,10 @@ export default function Lobby() {
                   <input
                     id="lobby-include-adult"
                     type="checkbox"
-                    disabled={!isRoomReady}
-                    checked={Boolean(gameState.settings.includeAdultQuestions)}
+                    disabled={!isRoomReady || Boolean(pendingSettingKeys.includeAdultQuestions)}
+                    checked={Boolean(effectiveSettings.includeAdultQuestions)}
                     onChange={(e) =>
-                      updateSettings({ includeAdultQuestions: e.target.checked })
+                      handleUpdateSetting({ includeAdultQuestions: e.target.checked })
                     }
                     className="w-5 h-5 accent-indigo-500 rounded cursor-pointer disabled:cursor-not-allowed"
                   />
@@ -754,21 +805,14 @@ export default function Lobby() {
                   </span>
                 </div>
                 {isHost && player.id !== gameState.myPlayerId && !player.hasLeft && (
-                  <button
-                    type="button"
+                  <KickPlayerButton
+                    playerId={player.id}
+                    playerName={player.name}
+                    isArmed={confirmKickId === player.id}
+                    isPending={kickingIds.has(player.id)}
                     disabled={!isRoomReady}
-                    onClick={() => handleKickClick(player.id)}
-                    title={confirmKickId === player.id ? 'Tap again to kick' : `Kick ${player.name}`}
-                    aria-label={confirmKickId === player.id ? `Confirm kick ${player.name}` : `Kick ${player.name}`}
-                    className={`min-h-[32px] min-w-[32px] px-1.5 rounded-lg border text-xs font-bold flex items-center justify-center gap-1 flex-shrink-0 transition disabled:opacity-40 disabled:cursor-not-allowed ${
-                      confirmKickId === player.id
-                        ? 'bg-rose-600 hover:bg-rose-700 text-white border-rose-400 px-2'
-                        : 'bg-slate-950/60 hover:bg-rose-500/15 text-slate-400 hover:text-rose-300 border-slate-700 hover:border-rose-500/40'
-                    }`}
-                  >
-                    <UserX className="w-3.5 h-3.5 flex-shrink-0" />
-                    {confirmKickId === player.id && <span>Kick?</span>}
-                  </button>
+                    onKick={handleKickClick}
+                  />
                 )}
               </div>
             ))}
