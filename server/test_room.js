@@ -3647,6 +3647,194 @@ console.log('✅ Round 13 B2 (304 Vary: Accept-Encoding), B3 (headersSent guard)
 }
 console.log('✅ Round 14 Bug 1 (createRoom solo-room vacancy before maxRooms cap/eviction) verified');
 
+// Round 15 Bug 1: always emit Vary: Origin on dynamic CORS responses (including disallowed Origin)
+{
+  const http = require('http');
+  const vm = require('vm');
+  const zlib = require('zlib');
+  const express = require('express');
+  const cors = require('cors');
+  const { spawn } = require('child_process');
+
+  const indexSrc = fs.readFileSync(path.join(__dirname, 'index.js'), 'utf8');
+  const corsHelperStart = indexSrc.indexOf('function isPrivateOrLocalHostname(');
+  const corsHelperEnd = indexSrc.indexOf('function parseTrustProxy(');
+  const compStart = indexSrc.indexOf('const MIN_COMPRESS_BYTES = 1024;');
+  const compEnd = indexSrc.indexOf('// Apply HTTP security headers');
+  const corsUseStart = indexSrc.indexOf('// Restrict CORS to configured CORS_ORIGIN');
+  const corsUseEnd = indexSrc.indexOf("app.use(express.json(");
+  assert.ok(
+    corsHelperStart !== -1 && corsHelperEnd !== -1 &&
+    compStart !== -1 && compEnd !== -1 &&
+    corsUseStart !== -1 && corsUseEnd !== -1,
+    'Could not extract CORS and compression middleware from server/index.js'
+  );
+
+  const countVaryTokens = (varyHeader, token) => {
+    if (typeof varyHeader !== 'string') return 0;
+    return varyHeader
+      .split(',')
+      .map((t) => t.trim().toLowerCase())
+      .filter((t) => t === token.toLowerCase())
+      .length;
+  };
+
+  const reqOnce = (port, urlPath, headers = {}, method = 'GET') => new Promise((resolve, reject) => {
+    const req = http.request(
+      { hostname: '127.0.0.1', port, path: urlPath, method, agent: false, headers: { Connection: 'close', ...headers } },
+      (res) => {
+        const chunks = [];
+        res.on('data', (c) => chunks.push(c));
+        res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks) }));
+        res.on('error', reject);
+      }
+    );
+    req.on('error', reject);
+    req.end();
+  });
+
+  // Part A: extracted real middleware with immutable /assets/* and index.html
+  const tmpCorsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'r15_cors_static_'));
+  const tmpAssetsDir = path.join(tmpCorsDir, 'assets');
+  fs.mkdirSync(tmpAssetsDir);
+  fs.writeFileSync(path.join(tmpCorsDir, 'index.html'), '<!doctype html><html><body>' + 'a'.repeat(1500) + '</body></html>', 'utf8');
+  fs.writeFileSync(path.join(tmpAssetsDir, 'app.js'), 'console.log("' + 'x'.repeat(2048) + '");\n', 'utf8');
+  fs.writeFileSync(path.join(tmpAssetsDir, 'style.css'), 'body { color: #fff; }\n'.repeat(100), 'utf8');
+
+  const app = express();
+  const sandbox = {
+    zlib,
+    Buffer,
+    URL,
+    process: { env: {} },
+    app,
+    cors,
+    module: { exports: {} }
+  };
+  const extracted =
+    indexSrc.slice(corsHelperStart, corsHelperEnd) + '\n' +
+    indexSrc.slice(compStart, compEnd) + '\n' +
+    'app.use(httpCompressionMiddleware);\n' +
+    indexSrc.slice(corsUseStart, corsUseEnd) + '\n' +
+    'module.exports = { isAllowedOrigin };';
+  vm.runInNewContext(extracted, sandbox);
+
+  app.use(
+    express.static(tmpCorsDir, {
+      setHeaders: (res, filePath) => {
+        const relToAssets = path.relative(tmpAssetsDir, filePath);
+        if (relToAssets && !relToAssets.startsWith('..') && !path.isAbsolute(relToAssets)) {
+          res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+        } else if (path.basename(filePath) === 'index.html') {
+          res.setHeader('Cache-Control', 'no-cache');
+        }
+      }
+    })
+  );
+
+  const srv = http.createServer(app);
+  await new Promise((resolve) => srv.listen(0, '127.0.0.1', resolve));
+  const staticPort = srv.address().port;
+
+  let child = null;
+  try {
+    for (const target of ['/', '/assets/app.js', '/assets/style.css']) {
+      for (const method of ['GET', 'HEAD']) {
+        const evil = await reqOnce(staticPort, target, {
+          Origin: 'https://evil.example',
+          'Accept-Encoding': 'br'
+        }, method);
+        assert.strictEqual(evil.status, 200, `${method} ${target} disallowed Origin status`);
+        assert.strictEqual(evil.headers['access-control-allow-origin'], undefined, `${method} ${target} must omit ACAO for disallowed Origin`);
+        assert.strictEqual(countVaryTokens(evil.headers.vary, 'Origin'), 1, `${method} ${target} disallowed Origin must emit single Vary: Origin (got: ${evil.headers.vary})`);
+        assert.strictEqual(countVaryTokens(evil.headers.vary, 'Accept-Encoding'), 1, `${method} ${target} disallowed Origin must emit single Vary: Accept-Encoding (got: ${evil.headers.vary})`);
+        if (target.startsWith('/assets/')) {
+          assert.strictEqual(evil.headers['cache-control'], 'public, max-age=31536000, immutable');
+        }
+
+        const allowed = await reqOnce(staticPort, target, {
+          Origin: 'http://localhost:3000',
+          'Accept-Encoding': 'br'
+        }, method);
+        assert.strictEqual(allowed.status, 200, `${method} ${target} allowed Origin status`);
+        assert.strictEqual(allowed.headers['access-control-allow-origin'], 'http://localhost:3000', `${method} ${target} must reflect allowed Origin`);
+        assert.strictEqual(countVaryTokens(allowed.headers.vary, 'Origin'), 1, `${method} ${target} allowed Origin must emit single Vary: Origin (got: ${allowed.headers.vary})`);
+        assert.strictEqual(countVaryTokens(allowed.headers.vary, 'Accept-Encoding'), 1, `${method} ${target} allowed Origin must emit single Vary: Accept-Encoding (got: ${allowed.headers.vary})`);
+
+        const noOrigin = await reqOnce(staticPort, target, {
+          'Accept-Encoding': 'br'
+        }, method);
+        assert.strictEqual(noOrigin.status, 200, `${method} ${target} no Origin status`);
+        assert.strictEqual(noOrigin.headers['access-control-allow-origin'], undefined);
+        assert.strictEqual(countVaryTokens(noOrigin.headers.vary, 'Origin'), 1, `${method} ${target} no Origin must emit single Vary: Origin (got: ${noOrigin.headers.vary})`);
+        assert.strictEqual(countVaryTokens(noOrigin.headers.vary, 'Accept-Encoding'), 1, `${method} ${target} no Origin must emit single Vary: Accept-Encoding (got: ${noOrigin.headers.vary})`);
+      }
+
+      // 304 preserves single Vary: Origin + Accept-Encoding for disallowed Origin
+      const base = await reqOnce(staticPort, target, { Origin: 'https://evil.example', 'Accept-Encoding': 'br' });
+      const r304 = await reqOnce(staticPort, target, {
+        Origin: 'https://evil.example',
+        'Accept-Encoding': 'br',
+        'If-None-Match': base.headers.etag
+      });
+      assert.strictEqual(r304.status, 304, `${target} disallowed Origin 304`);
+      assert.strictEqual(r304.headers['access-control-allow-origin'], undefined);
+      assert.strictEqual(countVaryTokens(r304.headers.vary, 'Origin'), 1, `${target} 304 must emit single Vary: Origin`);
+      assert.strictEqual(countVaryTokens(r304.headers.vary, 'Accept-Encoding'), 1, `${target} 304 must emit single Vary: Accept-Encoding`);
+    }
+
+    // Part B: live ephemeral server/index.js for /api/network-info 403 + Cache-Control: no-store
+    child = spawn(process.execPath, [path.join(__dirname, 'index.js')], {
+      env: { ...process.env, PORT: '0', CUSTOM_QUESTIONS_PATH: customQuestionsTestFile },
+      stdio: ['ignore', 'pipe', 'pipe']
+    });
+    const livePort = await new Promise((resolve, reject) => {
+      let stdout = '';
+      let stderr = '';
+      const timer = setTimeout(() => reject(new Error(`Server did not start in time. stdout=${stdout} stderr=${stderr}`)), 10000);
+      child.stdout.on('data', (chunk) => {
+        stdout += chunk.toString('utf8');
+        const m = stdout.match(/http:\/\/localhost:(\d+)/);
+        if (m) {
+          clearTimeout(timer);
+          resolve(Number(m[1]));
+        }
+      });
+      child.stderr.on('data', (chunk) => { stderr += chunk.toString('utf8'); });
+      child.once('exit', (code) => {
+        clearTimeout(timer);
+        reject(new Error(`Server exited early (${code}). stderr=${stderr}`));
+      });
+    });
+
+    const netEvil = await reqOnce(livePort, '/api/network-info', { Origin: 'https://evil.example', 'Accept-Encoding': 'br' });
+    assert.strictEqual(netEvil.status, 403, '/api/network-info disallowed Origin must return 403');
+    assert.strictEqual(netEvil.headers['cache-control'], 'no-store');
+    assert.strictEqual(netEvil.headers['access-control-allow-origin'], undefined);
+    assert.strictEqual(countVaryTokens(netEvil.headers.vary, 'Origin'), 1, `/api/network-info 403 must emit single Vary: Origin (got: ${netEvil.headers.vary})`);
+    assert.strictEqual(countVaryTokens(netEvil.headers.vary, 'Accept-Encoding'), 1, `/api/network-info 403 must emit single Vary: Accept-Encoding (got: ${netEvil.headers.vary})`);
+
+    const netAllowed = await reqOnce(livePort, '/api/network-info', { Origin: 'http://localhost:3000', 'Accept-Encoding': 'br' });
+    assert.strictEqual(netAllowed.status, 200);
+    assert.strictEqual(netAllowed.headers['cache-control'], 'no-store');
+    assert.strictEqual(netAllowed.headers['access-control-allow-origin'], 'http://localhost:3000');
+    assert.strictEqual(countVaryTokens(netAllowed.headers.vary, 'Origin'), 1, `/api/network-info 200 must emit single Vary: Origin (got: ${netAllowed.headers.vary})`);
+    assert.strictEqual(countVaryTokens(netAllowed.headers.vary, 'Accept-Encoding'), 1, `/api/network-info 200 must emit single Vary: Accept-Encoding (got: ${netAllowed.headers.vary})`);
+  } finally {
+    if (child && child.exitCode === null) {
+      await new Promise((resolve) => {
+        const killTimer = setTimeout(() => { try { child.kill('SIGKILL'); } catch {} resolve(); }, 3000);
+        child.once('exit', () => { clearTimeout(killTimer); resolve(); });
+        child.kill('SIGTERM');
+      });
+    }
+    if (typeof srv.closeAllConnections === 'function') srv.closeAllConnections();
+    await new Promise((resolve) => srv.close(resolve));
+    fs.rmSync(tmpCorsDir, { recursive: true, force: true });
+  }
+}
+console.log('✅ Round 15 Bug 1 (Vary: Origin emitted on dynamic CORS responses including disallowed Origin) verified');
+
 console.log('\n🎉 ALL ROOM MANAGER, MULTI-IMPOSTER, QUESTION MODE & CUSTOM QUESTION TESTS PASSED!\n');
 } finally {
   roomManager.lobbyGraceMs = 30000;

@@ -395,7 +395,13 @@ app.use('/api', (req, res, next) => {
   next();
 });
 
-// Restrict CORS to configured CORS_ORIGIN allowlist, or localhost/private LAN origins by default
+// Restrict CORS to configured CORS_ORIGIN allowlist, or localhost/private LAN origins by default.
+// cors@2.8.5 skips Vary: Origin when a dynamic origin callback returns false, so always emit it
+// to prevent shared caches from serving an ACAO-less response to allowed origins.
+app.use((req, res, next) => {
+  appendVaryHeader(res, 'Origin');
+  next();
+});
 app.use(cors({ origin: corsOriginHandler }));
 app.use(express.json({ limit: '16kb' }));
 
