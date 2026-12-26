@@ -464,7 +464,7 @@ export default function Lobby() {
           >
             🕵️‍♂️
           </div>
-          <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight bg-gradient-to-r from-rose-400 via-pink-400 to-amber-400 bg-clip-text text-transparent">
+          <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight bg-gradient-to-r from-rose-400 via-pink-400 to-amber-400 bg-clip-text text-transparent focus:outline-none">
             THE IMPOSTER
           </h1>
           <p className="text-slate-400 text-sm sm:text-base mt-2 font-medium">

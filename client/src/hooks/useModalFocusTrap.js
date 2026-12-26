@@ -20,6 +20,7 @@ export function useModalFocusTrap(isOpen, onClose, returnFocusRef, options) {
   useEffect(() => {
     if (!isOpen) return;
 
+    const mountedDialog = dialogRef.current;
     previousFocusRef.current =
       typeof document !== 'undefined' ? document.activeElement : null;
 
@@ -86,14 +87,35 @@ export function useModalFocusTrap(isOpen, onClose, returnFocusRef, options) {
         typeof optionsRef.current?.shouldRestoreFocus === 'function'
           ? optionsRef.current.shouldRestoreFocus()
           : true;
-      if (!shouldRestore) return;
+      if (!shouldRestore || typeof document === 'undefined') return;
       const preferred = returnFocusRef?.current;
-      const target =
-        preferred && typeof preferred.focus === 'function' && preferred.isConnected !== false
-          ? preferred
-          : prev;
-      if (target && typeof target.focus === 'function' && target.isConnected !== false) {
+      const isRestorable = (el) =>
+        Boolean(
+          el &&
+            el !== document.body &&
+            el !== document.documentElement &&
+            typeof el.focus === 'function' &&
+            el.isConnected !== false
+        );
+      const target = isRestorable(preferred) ? preferred : isRestorable(prev) ? prev : null;
+      if (target) {
         target.focus();
+        return;
+      }
+      const active = document.activeElement;
+      const focusWasLost =
+        !active ||
+        active === document.body ||
+        active === document.documentElement ||
+        (mountedDialog && mountedDialog.contains(active));
+      if (!focusWasLost) return;
+      const mainEl = document.querySelector('main');
+      const fallback = mainEl?.querySelector('h1') || mainEl;
+      if (fallback && typeof fallback.focus === 'function') {
+        if (!fallback.hasAttribute('tabindex')) {
+          fallback.setAttribute('tabindex', '-1');
+        }
+        fallback.focus({ preventScroll: true });
       }
     };
   }, [isOpen]);
