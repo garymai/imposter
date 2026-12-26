@@ -111,7 +111,7 @@ export default function ClueRound() {
           </div>
 
           <h1 tabIndex={-1} className="text-3xl font-black text-white tracking-tight break-words focus:outline-none">
-            {isMyTurn ? 'Say Your Clue!' : `${currentSpeakerName}'s Turn`}
+            {isMyTurn ? 'Say Your Clue!' : <><bdi>{currentSpeakerName}</bdi>&apos;s Turn</>}
           </h1>
 
           {(currentSpeakerHasLeft || currentSpeakerOffline) && (
@@ -121,13 +121,15 @@ export default function ClueRound() {
           )}
 
           <p className="text-xs text-slate-300 mt-2 max-w-xs mx-auto break-words">
-            {isMyTurn
-              ? 'Give a 1-word or short clue out loud to the group!'
-              : currentSpeakerHasLeft
-              ? `${currentSpeakerName} has left the game.`
-              : currentSpeakerOffline
-              ? `${currentSpeakerName} is temporarily offline — waiting for reconnect...`
-              : `Listen carefully to ${currentSpeakerName}'s clue to spot any suspicion.`}
+            {isMyTurn ? (
+              'Give a 1-word or short clue out loud to the group!'
+            ) : currentSpeakerHasLeft ? (
+              <><bdi>{currentSpeakerName}</bdi> has left the game.</>
+            ) : currentSpeakerOffline ? (
+              <><bdi>{currentSpeakerName}</bdi> is temporarily offline — waiting for reconnect...</>
+            ) : (
+              <>Listen carefully to <bdi>{currentSpeakerName}</bdi>&apos;s clue to spot any suspicion.</>
+            )}
           </p>
         </div>
 
@@ -162,7 +164,7 @@ export default function ClueRound() {
                       {idx + 1}.
                     </span>
                     <span aria-hidden="true" className="text-base flex-shrink-0">{player?.avatar}</span>
-                    <span className="truncate min-w-0">{player?.name || 'Player'}</span>
+                    <span className="truncate min-w-0"><bdi>{player?.name || 'Player'}</bdi></span>
                     {player?.id === gameState.myPlayerId && (
                       <span className="text-xs px-1.5 py-0.5 rounded bg-slate-800 text-slate-200 flex-shrink-0">
                         You

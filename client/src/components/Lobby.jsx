@@ -805,7 +805,7 @@ export default function Lobby() {
                 <div className="overflow-hidden flex-1 min-w-0">
                   <div className="flex items-center gap-1.5">
                     <span className="font-bold text-sm text-white truncate">
-                      {player.name}
+                      <bdi>{player.name}</bdi>
                     </span>
                     {player.isHost && (
                       <Crown className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />

@@ -138,8 +138,8 @@ export default function QuestionAnswering() {
                 <span className="text-[11px] font-bold text-indigo-400 uppercase tracking-widest block mb-1">
                   Question
                 </span>
-                <div className="text-lg sm:text-xl font-bold text-white tracking-wide leading-relaxed break-words">
-                  "{question || 'Loading question...'}"
+                <div dir="auto" className="text-lg sm:text-xl font-bold text-white tracking-wide leading-relaxed break-words">
+                  &ldquo;<bdi dir="auto">{question || 'Loading question...'}</bdi>&rdquo;
                 </div>
               </div>
 
@@ -177,8 +177,8 @@ export default function QuestionAnswering() {
                 <CheckCircle2 className="w-5 h-5" />
                 <span>Answer Submitted!</span>
               </div>
-              <div className="p-2.5 bg-slate-950/80 border border-slate-800 rounded-xl text-slate-200 font-semibold text-sm break-words">
-                "{submittedAnswer}"
+              <div dir="auto" className="p-2.5 bg-slate-950/80 border border-slate-800 rounded-xl text-slate-200 font-semibold text-sm break-words">
+                &ldquo;<bdi dir="auto">{submittedAnswer}</bdi>&rdquo;
               </div>
               <p className="text-xs text-slate-400">
                 Waiting for remaining players to submit their answers...
@@ -198,6 +198,7 @@ export default function QuestionAnswering() {
                 <input
                   id="qa-answer-input"
                   type="text"
+                  dir="auto"
                   required
                   maxLength={100}
                   placeholder="Type a short answer..."
@@ -259,7 +260,7 @@ export default function QuestionAnswering() {
                   }`}
                 >
                   <span aria-hidden="true">{p.avatar}</span>
-                  <span className="truncate max-w-[140px] sm:max-w-[160px]">{p.name}</span>
+                  <span className="truncate max-w-[140px] sm:max-w-[160px]"><bdi>{p.name}</bdi></span>
                   {hasLeft && <span className="text-xs text-slate-300">(Left)</span>}
                   {isOffline && <span className="text-xs text-slate-300">(Offline)</span>}
                   {!hasLeft && p.hasAnswered && <CheckCircle2 className="w-3 h-3 text-emerald-400" />}

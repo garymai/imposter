@@ -94,7 +94,7 @@ export default function Results() {
             {innocentsWon ? 'Innocents Win!' : isMultiImposter ? 'Imposters Win!' : 'Imposter Wins!'}
           </h1>
 
-          <p className="text-xs sm:text-sm text-slate-300 mt-2 max-w-sm mx-auto leading-relaxed">
+          <p dir="auto" className="text-xs sm:text-sm text-slate-300 mt-2 max-w-sm mx-auto leading-relaxed break-words">
             {winReason}
           </p>
 
@@ -105,16 +105,16 @@ export default function Results() {
                 <span className="text-[11px] uppercase tracking-widest font-black text-emerald-400 block mb-0.5">
                   <span aria-hidden="true">🛡️</span> Normal Question (Innocents)
                 </span>
-                <span className="text-sm sm:text-base font-bold text-white block leading-snug break-words">
-                  "{gameState.revealedQuestion}"
+                <span dir="auto" className="text-sm sm:text-base font-bold text-white block leading-snug break-words">
+                  &ldquo;<bdi dir="auto">{gameState.revealedQuestion}</bdi>&rdquo;
                 </span>
               </div>
               <div className="p-3.5 bg-slate-950/90 border border-rose-500/40 rounded-2xl">
                 <span className="text-[11px] uppercase tracking-widest font-black text-rose-400 block mb-0.5">
                   <span aria-hidden="true">🕵️‍♂️</span> Imposter Question (Secret)
                 </span>
-                <span className="text-sm sm:text-base font-bold text-rose-200 block leading-snug break-words">
-                  "{gameState.imposterQuestion}"
+                <span dir="auto" className="text-sm sm:text-base font-bold text-rose-200 block leading-snug break-words">
+                  &ldquo;<bdi dir="auto">{gameState.imposterQuestion}</bdi>&rdquo;
                 </span>
               </div>
 
@@ -122,7 +122,7 @@ export default function Results() {
                 <div className="text-center pt-1">
                   <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs font-bold">
                     <span aria-hidden="true">⭐</span>
-                    <span>Prompt written by {gameState.questionAuthor}</span>
+                    <span>Prompt written by <bdi>{gameState.questionAuthor}</bdi></span>
                   </span>
                 </div>
               )}
@@ -132,7 +132,7 @@ export default function Results() {
               <span className="text-xs uppercase tracking-widest font-semibold text-slate-400 block mb-1">
                 The Secret Word Was
               </span>
-              <span className="text-2xl sm:text-3xl font-black text-white tracking-wider break-words">
+              <span dir="auto" className="text-2xl sm:text-3xl font-black text-white tracking-wider break-words block">
                 {secretWord}
               </span>
             </div>
@@ -173,7 +173,7 @@ export default function Results() {
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-1.5 min-w-0">
                           <h3 className="font-bold text-white text-sm truncate">
-                            {player.name}
+                            <bdi>{player.name}</bdi>
                           </h3>
                           {player.id === gameState.myPlayerId && (
                             <span className="text-xs px-1.5 py-0.5 rounded bg-slate-800 text-slate-200 flex-shrink-0">
@@ -225,7 +225,7 @@ export default function Results() {
                   {player.answer && (
                     <div className="w-full px-2.5 py-1.5 bg-slate-950/80 rounded-lg border border-slate-800/80 text-xs text-slate-200 break-words">
                       <span className="text-slate-300 font-semibold text-[11px] block">Answer:</span>
-                      <span className="font-bold">"{player.answer}"</span>
+                      <span dir="auto" className="font-bold block">&ldquo;<bdi dir="auto">{player.answer}</bdi>&rdquo;</span>
                     </div>
                   )}
                 </div>
@@ -236,7 +236,7 @@ export default function Results() {
       </div>
 
       {/* Host Rematch Button (Sticky at bottom so always visible) */}
-      <div className="sticky bottom-0 z-20 bg-slate-950/95 backdrop-blur-md pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] sm:pt-3 sm:pb-[calc(1rem+env(safe-area-inset-bottom))] border-t border-slate-800/80 -mx-4 px-4 space-y-1.5 sm:space-y-2 shadow-[0_-10px_25px_rgba(0,0,0,0.6)]">
+      <div className="sticky bottom-0 z-20 bg-slate-950/95 backdrop-blur-md pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] sm:pt-3 sm:pb-[calc(1rem+env(safe-area-inset-bottom))] border-t border-slate-800/80 -mx-3 px-3 sm:-mx-4 sm:px-4 space-y-1.5 sm:space-y-2 shadow-[0_-10px_25px_rgba(0,0,0,0.6)]">
         {error && (
           <div role="alert" aria-live="assertive" className="flex items-center gap-2 p-2.5 bg-rose-500/10 border border-rose-500/20 rounded-xl text-rose-300 text-xs">
             <AlertCircle className="w-4 h-4 flex-shrink-0" />

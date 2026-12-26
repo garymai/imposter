@@ -209,7 +209,7 @@ function GameContainer() {
                 <span className="text-slate-400">
                   {' · '}
                   <span className="text-slate-300 font-medium">
-                    <span aria-hidden="true">{myPlayer.avatar}</span> {myPlayer.name}
+                    <span aria-hidden="true">{myPlayer.avatar}</span> <bdi>{myPlayer.name}</bdi>
                   </span>
                 </span>
               )}

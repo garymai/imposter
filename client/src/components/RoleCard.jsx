@@ -180,7 +180,14 @@ export default function RoleCard() {
                     {roleInfo?.fellowImposters?.length > 0 && (
                       <div className="mt-1.5 pt-1.5 border-t border-slate-800 text-amber-300">
                         <span aria-hidden="true">🤝</span> Fellow {roleInfo.fellowImposters.length > 1 ? 'Imposters' : 'Imposter'}:{' '}
-                        <strong>{roleInfo.fellowImposters.join(', ')}</strong>
+                        <strong>
+                          {roleInfo.fellowImposters.map((name, i) => (
+                            <React.Fragment key={`${name}-${i}`}>
+                              {i > 0 && ', '}
+                              <bdi>{name}</bdi>
+                            </React.Fragment>
+                          ))}
+                        </strong>
                       </div>
                     )}
                   </div>
@@ -209,7 +216,7 @@ export default function RoleCard() {
               {myPlayer && (
                 <div className="inline-flex items-center gap-1.5 px-3 py-1 mb-2.5 rounded-full bg-slate-800/90 border border-slate-700/70 text-xs font-semibold text-slate-200 max-w-full">
                   <span aria-hidden="true">{myPlayer.avatar}</span>
-                  <span className="truncate max-w-[180px]">{myPlayer.name}</span>
+                  <span className="truncate max-w-[180px]"><bdi>{myPlayer.name}</bdi></span>
                 </div>
               )}
               <h2 className="text-2xl font-black text-white mb-2">Role Is Hidden</h2>

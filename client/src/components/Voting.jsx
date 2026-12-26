@@ -203,7 +203,7 @@ export default function Voting() {
               <span className="text-slate-300 font-semibold block text-[11px] uppercase tracking-wider mb-0.5">
                 The Question Was:
               </span>
-              <span className="font-bold text-white break-words block">"{gameState.revealedQuestion}"</span>
+              <span dir="auto" className="font-bold text-white break-words block">&ldquo;<bdi dir="auto">{gameState.revealedQuestion}</bdi>&rdquo;</span>
             </div>
           )}
 
@@ -249,7 +249,7 @@ export default function Voting() {
                   <div className="flex-1 overflow-hidden">
                     <div className="flex items-center gap-1.5">
                       <span className="font-bold text-white text-base leading-tight truncate">
-                        {player.name}
+                        <bdi>{player.name}</bdi>
                       </span>
                       {player.isConnected === false && (
                         <span className="text-xs px-1.5 py-0.5 rounded bg-slate-800 text-slate-200 flex-shrink-0">
@@ -258,8 +258,8 @@ export default function Voting() {
                       )}
                     </div>
                     {player.answer ? (
-                      <div className="mt-1 px-2 py-1 bg-slate-950/80 rounded-lg border border-slate-800 text-xs text-slate-200 break-words whitespace-normal">
-                        "{player.answer}"
+                      <div dir="auto" className="mt-1 px-2 py-1 bg-slate-950/80 rounded-lg border border-slate-800 text-xs text-slate-200 break-words whitespace-normal">
+                        &ldquo;<bdi dir="auto">{player.answer}</bdi>&rdquo;
                       </div>
                     ) : (
                       <span className="text-xs text-slate-400">Suspect</span>
@@ -306,7 +306,7 @@ export default function Voting() {
                   }`}
                 >
                   <span aria-hidden="true">{p.avatar}</span>
-                  <span className="truncate max-w-[140px] sm:max-w-[160px]">{p.name}</span>
+                  <span className="truncate max-w-[140px] sm:max-w-[160px]"><bdi>{p.name}</bdi></span>
                   {hasLeft && <span className="text-xs text-slate-300">(Left)</span>}
                   {isOffline && <span className="text-xs text-slate-300">(Offline)</span>}
                   {!hasLeft && p.hasVoted && <CheckCircle className="w-3 h-3 text-emerald-400" />}

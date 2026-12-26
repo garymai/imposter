@@ -341,6 +341,7 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
                 </label>
                 <textarea
                   id="cq-normal-question"
+                  dir="auto"
                   required
                   rows={2}
                   maxLength={150}
@@ -362,6 +363,7 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
                 </label>
                 <textarea
                   id="cq-imposter-question"
+                  dir="auto"
                   required
                   rows={2}
                   maxLength={150}
@@ -457,13 +459,13 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
                       <span className="text-[11px] uppercase font-bold text-emerald-400 block mb-0.5">
                         <span aria-hidden="true">🛡️</span> Normal
                       </span>
-                      <p className="text-xs font-medium text-slate-200 break-words">"{q.normalQuestion}"</p>
+                      <p dir="auto" className="text-xs font-medium text-slate-200 break-words">&ldquo;<bdi dir="auto">{q.normalQuestion}</bdi>&rdquo;</p>
                     </div>
                     <div className="pr-10 min-w-0">
                       <span className="text-[11px] uppercase font-bold text-rose-400 block mb-0.5">
                         <span aria-hidden="true">🕵️‍♂️</span> Imposter
                       </span>
-                      <p className="text-xs font-medium text-slate-300 break-words">"{q.imposterQuestion}"</p>
+                      <p dir="auto" className="text-xs font-medium text-slate-300 break-words">&ldquo;<bdi dir="auto">{q.imposterQuestion}</bdi>&rdquo;</p>
                     </div>
 
                     <button
@@ -496,11 +498,11 @@ export default function CustomQuestionModal({ isOpen, onClose }) {
                     className="p-3.5 bg-slate-950/80 border border-slate-800 rounded-2xl flex flex-wrap items-center justify-between gap-2.5 sm:gap-3"
                   >
                     <div className="flex-1 min-w-[160px] basis-[160px] space-y-1">
-                      <p className="text-xs font-medium text-slate-200 break-words">
-                        <span aria-hidden="true">🛡️</span> "{tpl.normalQuestion}"
+                      <p dir="auto" className="text-xs font-medium text-slate-200 break-words">
+                        <span aria-hidden="true">🛡️</span> &ldquo;<bdi dir="auto">{tpl.normalQuestion}</bdi>&rdquo;
                       </p>
-                      <p className="text-xs font-medium text-slate-300 break-words">
-                        <span aria-hidden="true">🕵️‍♂️</span> "{tpl.imposterQuestion}"
+                      <p dir="auto" className="text-xs font-medium text-slate-300 break-words">
+                        <span aria-hidden="true">🕵️‍♂️</span> &ldquo;<bdi dir="auto">{tpl.imposterQuestion}</bdi>&rdquo;
                       </p>
                     </div>
 

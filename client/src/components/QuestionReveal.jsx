@@ -54,8 +54,8 @@ export default function QuestionReveal() {
           <span className="text-[11px] font-black uppercase tracking-widest text-indigo-400 block mb-1">
             The Revealed Question Is
           </span>
-          <h1 tabIndex={-1} className="text-xl sm:text-2xl font-black text-white tracking-tight leading-snug break-words focus:outline-none">
-            "{revealedQuestion}"
+          <h1 tabIndex={-1} dir="auto" className="text-xl sm:text-2xl font-black text-white tracking-tight leading-snug break-words focus:outline-none">
+            &ldquo;<bdi dir="auto">{revealedQuestion}</bdi>&rdquo;
           </h1>
 
           <div className="mt-3 p-2.5 bg-slate-950/80 border border-slate-800 rounded-xl text-xs text-slate-300 flex items-center justify-center gap-2">
@@ -76,12 +76,19 @@ export default function QuestionReveal() {
                 <span>{imposterCount > 1 ? 'You are an Imposter!' : 'You are the Imposter!'}</span>
               </div>
               <p className="text-xs text-slate-300 break-words">
-                Your question was: <strong className="text-white">"{roleInfo?.myQuestion}"</strong>.
+                Your question was: <strong dir="auto" className="text-white">&ldquo;<bdi dir="auto">{roleInfo?.myQuestion}</bdi>&rdquo;</strong>.
               </p>
               {roleInfo?.fellowImposters?.length > 0 && (
                 <p className="text-xs text-amber-300 mt-1">
                   <span aria-hidden="true">🤝</span> Fellow {roleInfo.fellowImposters.length > 1 ? 'Imposters' : 'Imposter'}:{' '}
-                  <strong>{roleInfo.fellowImposters.join(', ')}</strong>
+                  <strong>
+                    {roleInfo.fellowImposters.map((name, i) => (
+                      <React.Fragment key={`${name}-${i}`}>
+                        {i > 0 && ', '}
+                        <bdi>{name}</bdi>
+                      </React.Fragment>
+                    ))}
+                  </strong>
                 </p>
               )}
               <p className="text-[11px] text-rose-300/90 mt-1 font-medium">
@@ -126,7 +133,7 @@ export default function QuestionReveal() {
                   <div className="flex items-center justify-between gap-2 mb-1.5 min-w-0">
                     <div className="flex items-center gap-2 min-w-0 flex-1">
                       <span aria-hidden="true" className="text-xl flex-shrink-0">{item.avatar}</span>
-                      <span className="font-bold text-sm text-white truncate min-w-0">{item.name}</span>
+                      <span className="font-bold text-sm text-white truncate min-w-0"><bdi>{item.name}</bdi></span>
                       {isMe && (
                         <span className="text-xs px-1.5 py-0.5 rounded bg-slate-800 text-slate-200 flex-shrink-0">
                           You
@@ -154,9 +161,9 @@ export default function QuestionReveal() {
                     )}
                   </div>
 
-                  <div className="text-base sm:text-lg font-bold text-slate-100 bg-slate-950/80 px-3.5 py-2.5 rounded-xl border border-slate-800/80 tracking-wide break-words">
+                  <div dir="auto" className="text-base sm:text-lg font-bold text-slate-100 bg-slate-950/80 px-3.5 py-2.5 rounded-xl border border-slate-800/80 tracking-wide break-words">
                     {item.answer ? (
-                      `"${item.answer}"`
+                      <>&ldquo;<bdi dir="auto">{item.answer}</bdi>&rdquo;</>
                     ) : (
                       <span className="italic text-slate-300 text-sm font-medium">
                         {hasLeft

@@ -211,6 +211,7 @@ export default function ImposterGuess() {
             <input
               id="imposter-guess-input"
               type="text"
+              dir="auto"
               maxLength={100}
               placeholder="Type word..."
               value={customGuess}
