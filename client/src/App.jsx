@@ -1,15 +1,24 @@
-import React, { Suspense, lazy, useState, useEffect, useRef } from 'react';
+import React, { Suspense, lazy, useState, useEffect, useRef, useCallback } from 'react';
 import { SocketProvider, useSocket } from './context/SocketContext';
 import Lobby from './components/Lobby';
-import { WifiOff, LogOut, RotateCcw, RefreshCw } from 'lucide-react';
+import ErrorBoundary from './components/ErrorBoundary';
+import { WifiOff, LogOut, RotateCcw, RefreshCw, AlertCircle } from 'lucide-react';
 
-const RoleCard = lazy(() => import('./components/RoleCard'));
-const ClueRound = lazy(() => import('./components/ClueRound'));
-const QuestionAnswering = lazy(() => import('./components/QuestionAnswering'));
-const QuestionReveal = lazy(() => import('./components/QuestionReveal'));
-const Voting = lazy(() => import('./components/Voting'));
-const ImposterGuess = lazy(() => import('./components/ImposterGuess'));
-const Results = lazy(() => import('./components/Results'));
+const PHASE_LOADERS = {
+  role_reveal: () => import('./components/RoleCard'),
+  clue_round: () => import('./components/ClueRound'),
+  question_answering: () => import('./components/QuestionAnswering'),
+  question_reveal: () => import('./components/QuestionReveal'),
+  voting: () => import('./components/Voting'),
+  imposter_guess: () => import('./components/ImposterGuess'),
+  results: () => import('./components/Results')
+};
+
+function createLazyPhaseComponents() {
+  return Object.fromEntries(
+    Object.entries(PHASE_LOADERS).map(([phase, loader]) => [phase, lazy(loader)])
+  );
+}
 
 function PhaseLoadingFallback() {
   return (
@@ -23,17 +32,71 @@ function PhaseLoadingFallback() {
   );
 }
 
+function PhaseErrorFallback({ onRetry }) {
+  return (
+    <div className="flex-1 flex items-center justify-center p-6">
+      <div
+        role="alert"
+        aria-live="assertive"
+        className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-6 shadow-2xl text-center space-y-4"
+      >
+        <div className="w-12 h-12 mx-auto rounded-2xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center text-rose-400">
+          <AlertCircle className="w-6 h-6" aria-hidden="true" />
+        </div>
+        <div className="space-y-1.5">
+          <h1 tabIndex={-1} className="text-xl font-extrabold text-white focus:outline-none">
+            Couldn&apos;t load this screen
+          </h1>
+          <p className="text-sm text-slate-300">
+            Check your connection and try again, or reload the page.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+          <button
+            type="button"
+            onClick={onRetry}
+            className="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-sm font-bold flex items-center gap-2 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
+          >
+            <RefreshCw className="w-4 h-4" aria-hidden="true" />
+            <span>Retry</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+          >
+            Reload Page
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function GameContainer() {
   const { gameState, isConnected, isRoomReady, rejoinStatus, retryRejoin, leaveRoom, playAgain } = useSocket();
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [confirmEndRound, setConfirmEndRound] = useState(false);
   const [isEndingRound, setIsEndingRound] = useState(false);
+  const [phaseComponents, setPhaseComponents] = useState(createLazyPhaseComponents);
+  const [phaseRetrySeq, setPhaseRetrySeq] = useState(0);
   const leaveTimerRef = useRef(null);
   const endTimerRef = useRef(null);
   const prevConnectedRef = useRef(isConnected);
   const isMountedRef = useRef(true);
   const mainRef = useRef(null);
-  const prevViewKeyRef = useRef(null);
+  const prevFocusTriggerRef = useRef(null);
+  const failedPhasesRef = useRef(new Set());
+  const prevRoomCodeRef = useRef(gameState?.code);
+
+  const handleRetryPhase = useCallback((phase) => {
+    const loader = PHASE_LOADERS[phase];
+    if (loader) {
+      failedPhasesRef.current.delete(phase);
+      setPhaseComponents((prev) => ({ ...prev, [phase]: lazy(loader) }));
+    }
+    setPhaseRetrySeq((seq) => seq + 1);
+  }, []);
 
   useEffect(() => {
     if (!isRoomReady || !gameState?.isHost) {
@@ -72,6 +135,25 @@ function GameContainer() {
     if (endTimerRef.current) {
       clearTimeout(endTimerRef.current);
       endTimerRef.current = null;
+    }
+    const roomChanged = prevRoomCodeRef.current !== gameState?.code;
+    prevRoomCodeRef.current = gameState?.code;
+    if (failedPhasesRef.current.size > 0) {
+      const currentPhase = gameState?.phase;
+      const toReset = [];
+      for (const p of failedPhasesRef.current) {
+        if ((roomChanged || p !== currentPhase) && PHASE_LOADERS[p]) {
+          toReset.push(p);
+        }
+      }
+      if (toReset.length > 0) {
+        for (const p of toReset) failedPhasesRef.current.delete(p);
+        setPhaseComponents((prev) => {
+          const next = { ...prev };
+          for (const p of toReset) next[p] = lazy(PHASE_LOADERS[p]);
+          return next;
+        });
+      }
     }
   }, [gameState?.code, gameState?.phase]);
 
@@ -125,36 +207,25 @@ function GameContainer() {
       return <Lobby />;
     }
 
-    switch (gameState.phase) {
-      case 'role_reveal':
-        return <RoleCard />;
-      case 'clue_round':
-        return <ClueRound />;
-      case 'question_answering':
-        return <QuestionAnswering />;
-      case 'question_reveal':
-        return <QuestionReveal />;
-      case 'voting':
-        return <Voting />;
-      case 'imposter_guess':
-        return <ImposterGuess />;
-      case 'results':
-        return <Results />;
-      default:
-        return <Lobby />;
+    const PhaseComponent = phaseComponents[gameState.phase];
+    if (!PhaseComponent) {
+      return <Lobby />;
     }
+
+    return <PhaseComponent />;
   };
 
   const myPlayer = gameState?.players?.find((p) => p.id === gameState?.myPlayerId);
   const showMidGameBar =
     gameState && gameState.phase !== 'lobby' && gameState.phase !== 'results';
   const viewKey = `${gameState?.code || 'home'}:${gameState?.phase || 'lobby'}`;
+  const focusTrigger = `${viewKey}#${phaseRetrySeq}`;
 
   useEffect(() => {
-    const isInitialMount = prevViewKeyRef.current === null;
-    const viewChanged = prevViewKeyRef.current !== viewKey;
-    prevViewKeyRef.current = viewKey;
-    if (isInitialMount || !viewChanged) return;
+    const isInitialMount = prevFocusTriggerRef.current === null;
+    const triggerChanged = prevFocusTriggerRef.current !== focusTrigger;
+    prevFocusTriggerRef.current = focusTrigger;
+    if (isInitialMount || !triggerChanged) return;
     if (typeof window === 'undefined') return;
     let observer = null;
     const focusHeading = (onlyIfMainFocused = false) => {
@@ -196,7 +267,7 @@ function GameContainer() {
       window.cancelAnimationFrame(raf);
       if (observer) observer.disconnect();
     };
-  }, [viewKey]);
+  }, [focusTrigger]);
 
   return (
     <div className="relative min-h-[100dvh] bg-slate-950 text-slate-100 flex flex-col justify-between overflow-x-clip">
@@ -291,9 +362,23 @@ function GameContainer() {
 
       {/* Main Game Phase View */}
       <main ref={mainRef} tabIndex={-1} key={viewKey} className="flex-1 w-full flex flex-col focus:outline-none">
-        <Suspense fallback={<PhaseLoadingFallback />}>
-          {renderCurrentPhase()}
-        </Suspense>
+        <ErrorBoundary
+          resetKeys={[viewKey]}
+          onError={() => {
+            const phase = gameState?.phase;
+            if (phase && PHASE_LOADERS[phase]) {
+              failedPhasesRef.current.add(phase);
+            }
+          }}
+          onReset={() => handleRetryPhase(gameState?.phase)}
+          fallback={({ resetErrorBoundary }) => (
+            <PhaseErrorFallback onRetry={resetErrorBoundary} />
+          )}
+        >
+          <Suspense fallback={<PhaseLoadingFallback />}>
+            {renderCurrentPhase()}
+          </Suspense>
+        </ErrorBoundary>
       </main>
     </div>
   );

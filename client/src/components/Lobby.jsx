@@ -1,14 +1,15 @@
 import React, { Suspense, lazy, useState, useEffect, useRef } from 'react';
 import { useSocket } from '../context/SocketContext';
-import { Crown, Users, Play, Settings2, QrCode, Copy, Check, Sparkles, AlertCircle, LogOut, PenTool, Loader2 } from 'lucide-react';
+import { Crown, Users, Play, Settings2, QrCode, Copy, Check, Sparkles, AlertCircle, LogOut, PenTool, Loader2, RefreshCw, X } from 'lucide-react';
 import KickPlayerButton, { useKickConfirm } from './KickPlayerButton';
+import ErrorBoundary from './ErrorBoundary';
 import { copyToClipboard } from '../utils/clipboard';
 import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
 
-const QRCodeModal = lazy(() => import('./QRCodeModal'));
-const CustomQuestionModal = lazy(() => import('./CustomQuestionModal'));
+const loadQRCodeModal = () => import('./QRCodeModal');
+const loadCustomQuestionModal = () => import('./CustomQuestionModal');
 
-function ModalLoadingFallback({ label, onClose, returnFocusRef, shouldRestoreFocus }) {
+function ModalLoadingFallback({ label, closeLabel, onClose, returnFocusRef, shouldRestoreFocus }) {
   const dialogRef = useModalFocusTrap(true, onClose, returnFocusRef, { shouldRestoreFocus });
   return (
     <div
@@ -21,6 +22,7 @@ function ModalLoadingFallback({ label, onClose, returnFocusRef, shouldRestoreFoc
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
+        aria-busy="true"
         aria-label={label}
         tabIndex={-1}
         className="w-full max-w-xs bg-slate-900 border border-slate-800 rounded-3xl p-6 shadow-2xl text-center space-y-4 focus:outline-none"
@@ -34,10 +36,89 @@ function ModalLoadingFallback({ label, onClose, returnFocusRef, shouldRestoreFoc
         <button
           type="button"
           onClick={onClose}
-          className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
+          aria-label={closeLabel}
+          className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold inline-flex items-center gap-1.5 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
         >
-          Cancel
+          <X className="w-3.5 h-3.5" aria-hidden="true" />
+          <span>Close</span>
         </button>
+      </div>
+    </div>
+  );
+}
+
+function ModalErrorFallback({
+  titleId,
+  descId,
+  title,
+  message,
+  onRetry,
+  onClose,
+  returnFocusRef,
+  shouldRestoreFocus
+}) {
+  const dialogRef = useModalFocusTrap(true, onClose, returnFocusRef, { shouldRestoreFocus });
+  return (
+    <div
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-sm"
+    >
+      <div
+        ref={dialogRef}
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        aria-describedby={descId}
+        tabIndex={-1}
+        className="w-full max-w-sm bg-slate-900 border border-slate-800 rounded-3xl p-5 sm:p-6 shadow-2xl text-center space-y-4 focus:outline-none"
+      >
+        <div className="flex items-start justify-between gap-2 text-left">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 flex-shrink-0 rounded-xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center text-rose-400">
+              <AlertCircle className="w-5 h-5" aria-hidden="true" />
+            </div>
+            <h2 id={titleId} className="text-base font-extrabold text-white leading-tight break-words">
+              {title}
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close dialog"
+            className="flex-shrink-0 p-1.5 text-slate-400 hover:text-white rounded-full bg-slate-800/60 hover:bg-slate-800 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
+          >
+            <X className="w-4 h-4" aria-hidden="true" />
+          </button>
+        </div>
+        <p id={descId} className="text-sm text-slate-300 text-left">
+          {message}
+        </p>
+        <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+          <button
+            type="button"
+            onClick={onRetry}
+            className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold flex items-center gap-1.5 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
+          >
+            <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Retry</span>
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+          >
+            Close
+          </button>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="px-4 py-2 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-700 text-slate-200 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+          >
+            Reload Page
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -86,6 +167,10 @@ export default function Lobby() {
   const [showQR, setShowQR] = useState(false);
   const [copyStatus, setCopyStatus] = useState('idle'); // 'idle' | 'copied' | 'failed'
   const [showCustomModal, setShowCustomModal] = useState(false);
+  const [QRCodeModalComp, setQRCodeModalComp] = useState(() => lazy(loadQRCodeModal));
+  const [CustomQuestionModalComp, setCustomQuestionModalComp] = useState(() =>
+    lazy(loadCustomQuestionModal)
+  );
   const [isStarting, setIsStarting] = useState(false);
   const [pendingSettings, setPendingSettings] = useState({});
   const [pendingSettingKeys, setPendingSettingKeys] = useState({});
@@ -99,6 +184,8 @@ export default function Lobby() {
   showQRRef.current = showQR;
   const showCustomModalRef = useRef(showCustomModal);
   showCustomModalRef.current = showCustomModal;
+  const qrErrorRef = useRef(false);
+  const customErrorRef = useRef(false);
 
   const handleOpenQR = (e) => {
     qrTriggerRef.current =
@@ -122,6 +209,16 @@ export default function Lobby() {
   const handleCloseCustomModal = () => {
     showCustomModalRef.current = false;
     setShowCustomModal(false);
+  };
+
+  const handleRetryQR = () => {
+    qrErrorRef.current = false;
+    setQRCodeModalComp(() => lazy(loadQRCodeModal));
+  };
+
+  const handleRetryCustomModal = () => {
+    customErrorRef.current = false;
+    setCustomQuestionModalComp(() => lazy(loadCustomQuestionModal));
   };
   const { confirmKickId, kickingIds, handleKickClick } = useKickConfirm({
     players: gameState?.players,
@@ -174,6 +271,14 @@ export default function Lobby() {
   useEffect(() => {
     setShowQR(false);
     setShowCustomModal(false);
+    if (qrErrorRef.current) {
+      qrErrorRef.current = false;
+      setQRCodeModalComp(() => lazy(loadQRCodeModal));
+    }
+    if (customErrorRef.current) {
+      customErrorRef.current = false;
+      setCustomQuestionModalComp(() => lazy(loadCustomQuestionModal));
+    }
     setCopyStatus('idle');
     pendingSettingsRef.current = {};
     settingsSeqRef.current = {};
@@ -218,6 +323,10 @@ export default function Lobby() {
   useEffect(() => {
     if (gameState?.settings?.gameMode !== 'questions') {
       setShowCustomModal(false);
+      if (customErrorRef.current) {
+        customErrorRef.current = false;
+        setCustomQuestionModalComp(() => lazy(loadCustomQuestionModal));
+      }
     }
   }, [gameState?.settings?.gameMode]);
 
@@ -945,44 +1054,86 @@ export default function Lobby() {
 
       {/* QR Code Modal */}
       {showQR && (
-        <Suspense
-          fallback={
-            <ModalLoadingFallback
-              label="Loading QR code"
-              onClose={handleCloseQR}
+        <ErrorBoundary
+          onError={() => { qrErrorRef.current = true; }}
+          onReset={handleRetryQR}
+          fallback={({ resetErrorBoundary }) => (
+            <ModalErrorFallback
+              titleId="qr-error-title"
+              descId="qr-error-desc"
+              title="Couldn't load QR code"
+              message="Check your connection and try again, or reload the page."
+              onRetry={resetErrorBoundary}
+              onClose={() => {
+                handleRetryQR();
+                handleCloseQR();
+              }}
               returnFocusRef={qrTriggerRef}
               shouldRestoreFocus={() => !showQRRef.current}
             />
-          }
+          )}
         >
-          <QRCodeModal
-            isOpen={showQR}
-            onClose={handleCloseQR}
-            roomCode={gameState.code}
-            serverIp={gameState.serverIp}
-            returnFocusRef={qrTriggerRef}
-          />
-        </Suspense>
+          <Suspense
+            fallback={
+              <ModalLoadingFallback
+                label="Loading QR code"
+                closeLabel="Close QR code modal"
+                onClose={handleCloseQR}
+                returnFocusRef={qrTriggerRef}
+                shouldRestoreFocus={() => !showQRRef.current}
+              />
+            }
+          >
+            <QRCodeModalComp
+              isOpen={showQR}
+              onClose={handleCloseQR}
+              roomCode={gameState.code}
+              serverIp={gameState.serverIp}
+              returnFocusRef={qrTriggerRef}
+            />
+          </Suspense>
+        </ErrorBoundary>
       )}
 
       {/* Custom Questions Modal */}
       {showCustomModal && (
-        <Suspense
-          fallback={
-            <ModalLoadingFallback
-              label="Loading custom questions"
-              onClose={handleCloseCustomModal}
+        <ErrorBoundary
+          onError={() => { customErrorRef.current = true; }}
+          onReset={handleRetryCustomModal}
+          fallback={({ resetErrorBoundary }) => (
+            <ModalErrorFallback
+              titleId="custom-questions-error-title"
+              descId="custom-questions-error-desc"
+              title="Couldn't load custom questions"
+              message="Check your connection and try again, or reload the page."
+              onRetry={resetErrorBoundary}
+              onClose={() => {
+                handleRetryCustomModal();
+                handleCloseCustomModal();
+              }}
               returnFocusRef={customTriggerRef}
               shouldRestoreFocus={() => !showCustomModalRef.current}
             />
-          }
+          )}
         >
-          <CustomQuestionModal
-            isOpen={showCustomModal}
-            onClose={handleCloseCustomModal}
-            returnFocusRef={customTriggerRef}
-          />
-        </Suspense>
+          <Suspense
+            fallback={
+              <ModalLoadingFallback
+                label="Loading custom questions"
+                closeLabel="Close custom questions modal"
+                onClose={handleCloseCustomModal}
+                returnFocusRef={customTriggerRef}
+                shouldRestoreFocus={() => !showCustomModalRef.current}
+              />
+            }
+          >
+            <CustomQuestionModalComp
+              isOpen={showCustomModal}
+              onClose={handleCloseCustomModal}
+              returnFocusRef={customTriggerRef}
+            />
+          </Suspense>
+        </ErrorBoundary>
       )}
     </div>
   );
