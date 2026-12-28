@@ -10,7 +10,7 @@ description: >-
 ## Data Preservation & Alignment
 
 - **Preserve live custom questions:** Never clear, reset, or overwrite `server/custom_questions.json` (it stores live user-submitted custom questions from real play sessions). Always isolate tests and ad-hoc scripts by setting `CUSTOM_QUESTIONS_PATH` to a temporary file.
-- **Keep word datasets in sync:** Whenever editing `server/words.json` (6 categories, 124 words), update both:
+- **Keep word datasets in sync:** Whenever editing `server/words.json` (10 categories, 410 words), update both:
   - `server/word_hints.json` (every word mapped to non-empty 1–2 word `vague`, `balanced`, and `close` hints, never containing the target word case-insensitively)
   - `server/double_blind_words.json` (matching category IDs with curated close word pairs)
 

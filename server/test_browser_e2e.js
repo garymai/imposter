@@ -982,24 +982,24 @@ async function main() {
         btn.click();
       })()`);
     };
-    // Default All (6) must show ALL 6 checkboxes checked
+    // Default All (10) must show ALL 10 checkboxes checked
     const initialWordStates = await getWordCheckboxStates();
-    assert.strictEqual(Object.keys(initialWordStates).length, 6, `Expected 6 word categories, got ${JSON.stringify(initialWordStates)}`);
-    assert.ok(Object.values(initialWordStates).every(Boolean), `All 6 word categories must be checked in All mode: ${JSON.stringify(initialWordStates)}`);
+    assert.strictEqual(Object.keys(initialWordStates).length, 10, `Expected 10 word categories, got ${JSON.stringify(initialWordStates)}`);
+    assert.ok(Object.values(initialWordStates).every(Boolean), `All 10 word categories must be checked in All mode: ${JSON.stringify(initialWordStates)}`);
 
-    // Unchecking one shows 5 of 6 selected, re-checking keeps ALL 6 checked
+    // Unchecking one shows 9 of 10 selected, re-checking keeps ALL 10 checked
     await toggleWordCheckbox('Jobs & Occupations');
-    await hostCdp.waitFor(`/5 of 6 selected/i.test(document.body.innerText)`, 'Word category badge shows 5 of 6 selected');
+    await hostCdp.waitFor(`/9 of 10 selected/i.test(document.body.innerText)`, 'Word category badge shows 9 of 10 selected');
     const afterUncheckOne = await getWordCheckboxStates();
-    assert.strictEqual(Object.values(afterUncheckOne).filter(Boolean).length, 5, '5 of 6 word categories must remain checked');
+    assert.strictEqual(Object.values(afterUncheckOne).filter(Boolean).length, 9, '9 of 10 word categories must remain checked');
     await toggleWordCheckbox('Jobs & Occupations');
-    await hostCdp.waitFor(`/All \\(6\\)/i.test(document.body.innerText)`, 'Word category badge returns to All (6)');
+    await hostCdp.waitFor(`/All \\(10\\)/i.test(document.body.innerText)`, 'Word category badge returns to All (10)');
     const afterRecheckAll = await getWordCheckboxStates();
-    assert.ok(Object.values(afterRecheckAll).every(Boolean), `Re-checking last word category must keep ALL 6 checked: ${JSON.stringify(afterRecheckAll)}`);
+    assert.ok(Object.values(afterRecheckAll).every(Boolean), `Re-checking last word category must keep ALL 10 checked: ${JSON.stringify(afterRecheckAll)}`);
 
-    // Clear -> 0 of 6 selected & Start Game disabled
+    // Clear -> 0 of 10 selected & Start Game disabled
     await clickWordHeaderButton('^Clear$');
-    await hostCdp.waitFor(`/0 of 6 selected/i.test(document.body.innerText)`, 'Word category badge shows 0 of 6 selected');
+    await hostCdp.waitFor(`/0 of 10 selected/i.test(document.body.innerText)`, 'Word category badge shows 0 of 10 selected');
     const startDisabledWhenCleared = await hostCdp.eval(`Boolean(Array.from(document.querySelectorAll('button')).find(b => /Start Game/i.test(b.innerText || ''))?.disabled)`);
     assert.strictEqual(startDisabledWhenCleared, true, 'Start Game must be disabled when 0 word categories are selected');
     assert.strictEqual(Object.values(await getWordCheckboxStates()).filter(Boolean).length, 0, '0 word categories must be checked after Clear');
@@ -1007,8 +1007,8 @@ async function main() {
     await toggleWordCheckbox('Food & Drinks');
     await toggleWordCheckbox('Animals');
     await hostCdp.waitFor(
-      `/2 of 6 selected/i.test(document.body.innerText)`,
-      'Word category count badge shows 2 of 6 selected'
+      `/2 of 10 selected/i.test(document.body.innerText)`,
+      'Word category count badge shows 2 of 10 selected'
     );
     const bothWordsChecked = await hostCdp.eval(`(() => {
       const checked = (txt) => Boolean(Array.from(document.querySelectorAll('fieldset label')).find(l => (l.innerText || '').includes(txt))?.querySelector('input')?.checked);
@@ -1022,8 +1022,8 @@ async function main() {
     await setViewportAndZoom(hostCdp, 1280, 900, 16);
     await clickWordHeaderButton('Select All');
     await hostCdp.waitFor(
-      `/All \\(6\\)/i.test(document.body.innerText)`,
-      'Word category count badge reset to All (6)'
+      `/All \\(10\\)/i.test(document.body.innerText)`,
+      'Word category count badge reset to All (10)'
     );
     assert.ok(Object.values(await getWordCheckboxStates()).every(Boolean), 'Select All must check all 6 word categories');
 

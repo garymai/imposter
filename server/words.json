@@ -5,8 +5,11 @@
     "icon": "🍕",
     "words": [
       "Pizza", "Sushi", "Hamburger", "Taco", "Ice Cream", "Pancakes", "Hot Dog", "Spaghetti",
-      "Donut", "Burrito", "Fried Chicken", "Sandwich", "Chocolate", "Coffee", "Boba Tea",
-      "Ramen", "Popcorn", "Waffles", "Guacamole", "Steak", "Cupcake", "French Fries", "Salad"
+      "Donut", "Burrito", "Fried Chicken", "Sandwich", "Chocolate", "Coffee", "Boba Tea", "Ramen",
+      "Popcorn", "Waffles", "Guacamole", "Steak", "Cupcake", "French Fries", "Salad", "Bagel",
+      "Pretzel", "Brownie", "Muffin", "Lasagna", "Dumplings", "Nachos", "Curry", "Biryani",
+      "Hummus", "Salsa", "Milkshake", "Smoothie", "Lemonade", "Matcha", "Macaron", "Tiramisu",
+      "Cinnamon Roll", "Omelette", "Grilled Cheese", "Ice Pop", "Cotton Candy"
     ]
   },
   {
@@ -16,7 +19,10 @@
     "words": [
       "Lion", "Penguin", "Elephant", "Giraffe", "Kangaroo", "Dolphin", "Cheetah", "Panda",
       "Octopus", "Sloth", "Koala", "Gorilla", "Zebra", "Flamingo", "Chameleon", "Owl",
-      "Shark", "Wolf", "Hedgehog", "Polar Bear", "Parrot", "Crocodile", "Tiger"
+      "Shark", "Wolf", "Hedgehog", "Polar Bear", "Parrot", "Crocodile", "Tiger", "Whale",
+      "Eagle", "Fox", "Raccoon", "Squirrel", "Bison", "Rhino", "Moose", "Llama",
+      "Peacock", "Ostrich", "Bat", "Frog", "Cobra", "Crab", "Lobster", "Seahorse",
+      "Otter", "Platypus", "Toucan", "Wolverine", "Camel"
     ]
   },
   {
@@ -24,9 +30,11 @@
     "name": "Places & Travel",
     "icon": "✈️",
     "words": [
-      "Airport", "Beach", "Amusement Park", "Museum", "Cinema", "Hospital", "School",
-      "Library", "Hotel", "Supermarket", "Gym", "Restaurant", "Subway Station", "Zoo",
-      "Campground", "Eiffel Tower", "Statue of Liberty", "Pyramids", "Space Station", "Castle"
+      "Airport", "Beach", "Amusement Park", "Museum", "Cinema", "Hospital", "School", "Library",
+      "Hotel", "Supermarket", "Gym", "Restaurant", "Subway Station", "Zoo", "Campground", "Eiffel Tower",
+      "Statue of Liberty", "Pyramids", "Space Station", "Castle", "Bakery", "Aquarium", "Bowling Alley", "Stadium",
+      "Casino", "Lighthouse", "Harbor", "Vineyard", "Greenhouse", "Observatory", "Volcano", "Desert",
+      "Glacier", "Canyon", "Waterfall", "Skyscraper", "Boardwalk", "Arcade", "Spa", "Farm"
     ]
   },
   {
@@ -34,9 +42,11 @@
     "name": "Everyday Objects",
     "icon": "📦",
     "words": [
-      "Smartphone", "Toothbrush", "Backpack", "Sunglasses", "Umbrella", "Headphones",
-      "Alarm Clock", "Microwave", "Key", "Wallet", "Sofa", "Flashlight", "Guitar",
-      "Scissors", "Water Bottle", "Sneakers", "Mirror", "Bicycle", "Candle", "Coffee Mug"
+      "Smartphone", "Toothbrush", "Backpack", "Sunglasses", "Umbrella", "Headphones", "Alarm Clock", "Microwave",
+      "Key", "Wallet", "Sofa", "Flashlight", "Guitar", "Scissors", "Water Bottle", "Sneakers",
+      "Mirror", "Bicycle", "Candle", "Coffee Mug", "Laptop", "Toaster", "Blender", "Kettle",
+      "Compass", "Hammer", "Wrench", "Broom", "Stapler", "Calculator", "Camera", "Flash Drive",
+      "Watch", "Ring", "Necklace", "Belt", "Scarf", "Gloves", "Pillow", "Blanket"
     ]
   },
   {
@@ -44,9 +54,11 @@
     "name": "Movies & Pop Culture",
     "icon": "🎬",
     "words": [
-      "Spider-Man", "Harry Potter", "Batman", "Star Wars", "Barbie", "Shrek", "Titanic",
-      "Avengers", "The Lion King", "Jurassic Park", "Toy Story", "Minecraft", "Pokemon",
-      "Mario", "Frozen", "Stranger Things", "Squid Game", "Goku", "Sherlock Holmes"
+      "Spider-Man", "Harry Potter", "Batman", "Star Wars", "Barbie", "Shrek", "Titanic", "Avengers",
+      "The Lion King", "Jurassic Park", "Toy Story", "Minecraft", "Pokemon", "Mario", "Frozen", "Stranger Things",
+      "Squid Game", "Goku", "Sherlock Holmes", "Inception", "Interstellar", "Finding Nemo", "Ratatouille", "Up",
+      "Monsters Inc", "The Incredibles", "Zootopia", "Coco", "Moana", "Spirited Away", "Totoro", "The Office",
+      "Friends", "Breaking Bad", "Game of Thrones", "The Simpsons", "SpongeBob", "Pacman", "Tetris", "Fortnite"
     ]
   },
   {
@@ -54,9 +66,59 @@
     "name": "Jobs & Occupations",
     "icon": "💼",
     "words": [
-      "Astronaut", "Firefighter", "Doctor", "Chef", "Detective", "Pilot", "Teacher",
-      "Magician", "Photographer", "Lifeguard", "Architect", "Scientist", "Dentist",
-      "Actor", "Farmer", "Musician", "Judge", "Software Engineer", "Mechanic"
+      "Astronaut", "Firefighter", "Doctor", "Chef", "Detective", "Pilot", "Teacher", "Magician",
+      "Photographer", "Lifeguard", "Architect", "Scientist", "Dentist", "Actor", "Farmer", "Musician",
+      "Judge", "Software Engineer", "Mechanic", "Barista", "Bartender", "Butcher", "Carpenter", "Plumber",
+      "Locksmith", "Tailor", "Florist", "Blacksmith", "Welder", "Sculptor", "Novelist", "Accountant",
+      "Cashier", "Barber", "Beekeeper", "Jeweler", "Diplomat", "Optometrist", "Coach", "Astronomer"
+    ]
+  },
+  {
+    "id": "sports",
+    "name": "Sports & Games",
+    "icon": "⚽",
+    "words": [
+      "Soccer", "Basketball", "Baseball", "Tennis", "Volleyball", "Golf", "Bowling", "Boxing",
+      "Swimming", "Surfing", "Snowboarding", "Skateboarding", "Archery", "Fencing", "Karate", "Cycling",
+      "Marathon", "Gymnastics", "Rowing", "Cricket", "Rugby", "Badminton", "Table Tennis", "Darts",
+      "Billiards", "Chess", "Checkers", "Poker", "Uno", "Monopoly", "Scrabble", "Catan",
+      "Jenga", "Twister", "Dodgeball", "Frisbee", "Curling", "Ice Hockey", "Pickleball", "Rock Climbing"
+    ]
+  },
+  {
+    "id": "nature",
+    "name": "Nature & Space",
+    "icon": "🌋",
+    "words": [
+      "Rainbow", "Aurora", "Lightning", "Tornado", "Hurricane", "Earthquake", "Tsunami", "Avalanche",
+      "Blizzard", "Fog", "Dew", "Geyser", "Coral Reef", "Rainforest", "Tundra", "Savanna",
+      "Cactus", "Oak Tree", "Bamboo", "Sunflower", "Redwood", "Mushroom", "Moon", "Sun",
+      "Mars", "Saturn", "Jupiter", "Venus", "Mercury", "Neptune", "Comet", "Asteroid",
+      "Meteor", "Black Hole", "Nebula", "Galaxy", "Solar Eclipse", "Full Moon", "Fossil", "Crystal"
+    ]
+  },
+  {
+    "id": "music_arts",
+    "name": "Music & Hobbies",
+    "icon": "🎸",
+    "words": [
+      "Piano", "Drums", "Violin", "Saxophone", "Trumpet", "Flute", "Cello", "Harp",
+      "Accordion", "Bagpipes", "Harmonica", "Turntable", "Vinyl Record", "Karaoke", "Opera", "Ballet",
+      "Salsa Dance", "Origami", "Knitting", "Crochet", "Pottery", "Painting", "Watercolor", "Calligraphy",
+      "Graffiti", "Photography", "Gardening", "Birdwatching", "Baking", "Fishing", "Hiking", "Camping",
+      "Stargazing", "Scrapbooking", "Woodworking", "Puzzle", "Crossword", "Sudoku", "Geocaching", "Cosplay"
+    ]
+  },
+  {
+    "id": "fantasy_sci_fi",
+    "name": "Fantasy, Myth & Sci-Fi",
+    "icon": "🧙",
+    "words": [
+      "Dragon", "Unicorn", "Phoenix", "Griffin", "Centaur", "Mermaid", "Kraken", "Vampire",
+      "Werewolf", "Zombie", "Ghost", "Witch", "Wizard", "Fairy", "Elf", "Dwarf",
+      "Goblin", "Troll", "Ogre", "Minotaur", "Medusa", "Pegasus", "Cyclops", "Genie",
+      "Leprechaun", "Bigfoot", "Robot", "Cyborg", "Android", "Alien", "UFO", "Time Machine",
+      "Portal", "Force Field", "Laser Sword", "Hoverboard", "Jetpack", "Spaceship", "Warp Drive", "Clone"
     ]
   }
 ]

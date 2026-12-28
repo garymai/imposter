@@ -292,7 +292,7 @@ test.describe('Visual review gallery (26 screens × 3 devices)', () => {
     await wordFieldset.getByRole('button', { name: 'Clear' }).click();
     await wordFieldset.locator('label', { hasText: 'Food & Drinks' }).click();
     await wordFieldset.locator('label', { hasText: 'Animals' }).click();
-    await expect(page.getByText('2 of 6 selected')).toBeVisible();
+    await expect(page.getByText('2 of 10 selected')).toBeVisible();
     await snap(page, '05-lobby-classic-host.png');
 
     // 10: QR Code modal (deterministic LAN IP 192.168.1.50)

@@ -12,7 +12,7 @@ const SCREENS = [
   { id: '03-avatar-customizer-top', file: '03-avatar-customizer-top.png', title: 'Avatar Customizer: Drawing Stage', group: 'Home & Avatar', config: 'Wizard hat, pen size 8, smile stroke, top view', captureMode: 'viewport' },
   { id: '04-avatar-customizer-hats', file: '04-avatar-customizer-hats.png', title: 'Avatar Customizer: Emojis & Hats', group: 'Home & Avatar', config: 'Scrolled to Base Emoji, Hat grid & Save footer', captureMode: 'viewport' },
 
-  { id: '05-lobby-classic-host', file: '05-lobby-classic-host.png', title: 'Lobby: Classic Host', group: 'Lobby & Modals', config: '4p, 2/6 Word Categories, Hint: Balanced', captureMode: 'fullPage' },
+  { id: '05-lobby-classic-host', file: '05-lobby-classic-host.png', title: 'Lobby: Classic Host', group: 'Lobby & Modals', config: '4p, 2/10 Word Categories, Hint: Balanced', captureMode: 'fullPage' },
   { id: '06-lobby-classic-guest', file: '06-lobby-classic-guest.png', title: 'Lobby: Classic Guest', group: 'Lobby & Modals', config: 'Read-only summary, (You) first, Edit avatar', captureMode: 'fullPage' },
   { id: '07-lobby-double-blind', file: '07-lobby-double-blind.png', title: 'Lobby: Double Blind Classic', group: 'Lobby & Modals', config: 'Double Blind ON, Decoy Closeness: Close', captureMode: 'fullPage' },
   { id: '08-lobby-questions-picker', file: '08-lobby-questions-picker.png', title: 'Lobby: Question Multi-Select', group: 'Lobby & Modals', config: 'Question Mode, panel open, 2 topics selected', captureMode: 'fullPage' },

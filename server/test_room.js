@@ -1536,44 +1536,62 @@ assert.ok(ncFirst, 'First next_clue advances 0 -> 1');
 assert.strictEqual(ncRace, null, 'Simultaneous next_clue without expectedIndex rejected');
 assert.strictEqual(ncRoom.currentClueIndex, 1, 'Did not skip speaker #1');
 
-// Prompt anti-repeat history & minimum 3 question pairs per selectable category
+// Prompt anti-repeat history & expanded question bank invariants (36 categories, 400 pairs)
+const loadedWordsJson = JSON.parse(
+  fs.readFileSync(path.join(__dirname, 'words.json'), 'utf-8')
+);
 const loadedQuestionsJson = JSON.parse(
   fs.readFileSync(path.join(__dirname, 'questions.json'), 'utf-8')
 );
 const catCounts = new Map();
 const seenQIds = new Set();
+const seenPromptsLower = new Set();
 for (const q of loadedQuestionsJson) {
   assert.ok(!seenQIds.has(q.id), `Duplicate question id: ${q.id}`);
   seenQIds.add(q.id);
   catCounts.set(q.category, (catCounts.get(q.category) || 0) + 1);
+  assert.ok(typeof q.normalQuestion === 'string' && q.normalQuestion.trim().length > 0 && q.normalQuestion.length <= 150, `Invalid normalQuestion: ${q.id}`);
+  assert.ok(typeof q.imposterQuestion === 'string' && q.imposterQuestion.trim().length > 0 && q.imposterQuestion.length <= 150, `Invalid imposterQuestion: ${q.id}`);
+  assert.notStrictEqual(q.normalQuestion.trim().toLowerCase(), q.imposterQuestion.trim().toLowerCase(), `Identical prompts: ${q.id}`);
+  const nLow = q.normalQuestion.trim().toLowerCase();
+  const iLow = q.imposterQuestion.trim().toLowerCase();
+  assert.ok(!seenPromptsLower.has(nLow), `Duplicate normalQuestion prompt: ${q.id}`);
+  seenPromptsLower.add(nLow);
+  assert.ok(!seenPromptsLower.has(iLow), `Duplicate imposterQuestion prompt: ${q.id}`);
+  seenPromptsLower.add(iLow);
 }
+assert.strictEqual(loadedQuestionsJson.length, 400, 'Expected 400 curated question pairs');
+assert.strictEqual(catCounts.size, 36, 'Expected 36 question categories');
+assert.strictEqual(catCounts.get('After Dark (18+)'), 50, 'Expected 50 After Dark (18+) question pairs');
 for (const [cat, count] of catCounts.entries()) {
-  assert.ok(count >= 3, `Category "${cat}" has only ${count} question pair(s), expected >= 3`);
+  assert.ok(count >= 10, `Category "${cat}" has only ${count} question pair(s), expected >= 10`);
 }
 
-// Verify per-room anti-repeat exhausts pool before repeating (Classic mode 'jobs' = 19 words)
+// Verify per-room anti-repeat exhausts pool before repeating (Classic mode 'jobs' = 40 words)
+const jobsWordCount = loadedWordsJson.find(c => c.id === 'jobs').words.length;
 const arRoom = roomManager.createRoom('ar_0', 'AR0', '👑');
 roomManager.joinRoom(arRoom.code, 'ar_1', 'AR1', '🐶');
 roomManager.joinRoom(arRoom.code, 'ar_2', 'AR2', '🐱');
 roomManager.updateSettings(arRoom.code, 'ar_0', { gameMode: 'classic', categoryId: 'jobs' });
 const seenWords = new Set();
-for (let i = 0; i < 19; i++) {
+for (let i = 0; i < jobsWordCount; i++) {
   const s = roomManager.startGame(arRoom.code, 'ar_0');
   assert.ifError(s.error);
   assert.strictEqual(seenWords.has(s.room.currentWord), false, `Repeated word before pool exhausted: ${s.room.currentWord}`);
   seenWords.add(s.room.currentWord);
   roomManager.playAgain(arRoom.code, 'ar_0');
 }
-// 20th round resets cleanly without error
+// Wraparound round resets cleanly without error
 const wrapClassic = roomManager.startGame(arRoom.code, 'ar_0');
 assert.ifError(wrapClassic.error);
 assert.ok(wrapClassic.room.currentWord);
 roomManager.playAgain(arRoom.code, 'ar_0');
 
-// Verify per-room anti-repeat in Question mode ('Daily Habits' = 3 pairs)
+// Verify per-room anti-repeat in Question mode ('Daily Habits' = 10 pairs)
+const dailyHabitsCount = catCounts.get('Daily Habits');
 roomManager.updateSettings(arRoom.code, 'ar_0', { gameMode: 'questions', questionCategoryId: 'Daily Habits' });
 const seenQ = new Set();
-for (let i = 0; i < 3; i++) {
+for (let i = 0; i < dailyHabitsCount; i++) {
   const s = roomManager.startGame(arRoom.code, 'ar_0');
   assert.ifError(s.error);
   assert.strictEqual(seenQ.has(s.room.currentQuestionPair.id), false, 'Repeated question before pool exhausted');
@@ -3921,6 +3939,7 @@ console.log('✅ Round 15 Bug 2 (selectContentEncoding RFC 9110 qvalue syntax & 
 {
   const wordsJson = JSON.parse(fs.readFileSync(path.join(__dirname, 'words.json'), 'utf-8'));
   const dbWordsJson = JSON.parse(fs.readFileSync(path.join(__dirname, 'double_blind_words.json'), 'utf-8'));
+  assert.strictEqual(dbWordsJson.length, 10, 'Expected 10 categories in double_blind_words.json');
   assert.strictEqual(dbWordsJson.length, wordsJson.length, 'double_blind_words.json category count must match words.json');
   const expectedCatIds = new Set(wordsJson.map(c => c.id));
   const classicWordSet = new Set(wordsJson.flatMap(c => c.words.map(w => w.trim().toLowerCase())));
@@ -3929,7 +3948,8 @@ console.log('✅ Round 15 Bug 2 (selectContentEncoding RFC 9110 qvalue syntax & 
   const TIER_KEYS = ['word', 'close', 'balanced', 'vague'];
   for (const cat of dbWordsJson) {
     assert.ok(expectedCatIds.has(cat.id), `Unexpected category id ${cat.id} in double_blind_words.json`);
-    assert.ok(Array.isArray(cat.pairs) && cat.pairs.length === 15, `${cat.id} must have 15 curated tiered sets`);
+    assert.ok(Array.isArray(cat.pairs) && cat.pairs.length === 30, `${cat.id} must have 30 curated tiered sets`);
+    const catUniqueWords = new Set();
     for (const entry of cat.pairs) {
       assert.ok(entry && typeof entry === 'object' && !Array.isArray(entry), `Invalid tiered entry in ${cat.id}`);
       const vals = TIER_KEYS.map(k => entry[k]);
@@ -3939,6 +3959,7 @@ console.log('✅ Round 15 Bug 2 (selectContentEncoding RFC 9110 qvalue syntax & 
           `Empty ${TIER_KEYS[i]} in ${cat.id}`
         );
         const lowA = vals[i].trim().toLowerCase();
+        catUniqueWords.add(lowA);
         for (let j = i + 1; j < vals.length; j++) {
           const lowB = vals[j].trim().toLowerCase();
           assert.notStrictEqual(lowA, lowB, `Duplicate word in ${cat.id} entry: ${vals[i]}`);
@@ -3954,9 +3975,10 @@ console.log('✅ Round 15 Bug 2 (selectContentEncoding RFC 9110 qvalue syntax & 
       assert.ok(!classicWordSet.has(primaryLow), `Double Blind primary word should be distinct from words.json: ${entry.word}`);
       totalSets += 1;
     }
+    assert.strictEqual(catUniqueWords.size, 120, `${cat.id} must have 120 unique words across 30 4-tier sets`);
   }
-  assert.strictEqual(totalSets, 90, 'Must contain exactly 90 curated Double Blind tiered sets');
-  console.log('✅ double_blind_words.json integrity verified (6 categories, 90 unique tiered sets, 0 substring overlaps)');
+  assert.strictEqual(totalSets, 300, 'Must contain exactly 300 curated Double Blind tiered sets');
+  console.log('✅ double_blind_words.json integrity verified (10 categories, 300 unique tiered sets, 0 substring overlaps)');
 
   // Helper to verify zero role/hint leaks in blind state
   const assertZeroBlindLeak = (state, label, isQuestions) => {
@@ -4122,18 +4144,18 @@ console.log('✅ Round 15 Bug 2 (selectContentEncoding RFC 9110 qvalue syntax & 
   assert.ok(resState.players.every(p => p.imposterHint === undefined), 'Double Blind Classic players[].imposterHint must be undefined');
   assert.ok(resState.players.every(p => p.role === 'imposter' || p.role === 'innocent'));
 
-  // Anti-repeat across all 15 curated pairs in 'food' category, then cycle
-  const seenPairKeys = new Set([Array.from(dbRoom.usedDoubleBlindPairs)[0]]);
-  for (let r = 1; r < 15; r++) {
+  // Anti-repeat across all curated pairs in 'food' category, then cycle
+  const foodPairCount = foodEntries.length;
+  for (let r = 1; r < foodPairCount; r++) {
     assert.ok(!roomManager.playAgain(dbRoom.code, dbRoom.hostId).error);
     assert.strictEqual(dbRoom.imposterWord, null, 'playAgain must clear imposterWord');
     assert.ok(!roomManager.startGame(dbRoom.code, dbRoom.hostId).error);
     assert.strictEqual(dbRoom.usedDoubleBlindPairs.size, r + 1);
   }
-  assert.strictEqual(dbRoom.usedDoubleBlindPairs.size, 15);
+  assert.strictEqual(dbRoom.usedDoubleBlindPairs.size, foodPairCount);
   assert.ok(!roomManager.playAgain(dbRoom.code, dbRoom.hostId).error);
   assert.ok(!roomManager.startGame(dbRoom.code, dbRoom.hostId).error);
-  assert.strictEqual(dbRoom.usedDoubleBlindPairs.size, 1, 'After exhausting 15 pairs, set must cycle cleanly');
+  assert.strictEqual(dbRoom.usedDoubleBlindPairs.size, 1, `After exhausting ${foodPairCount} pairs, set must cycle cleanly`);
 
   // Random mode (imposterHintLevel: 0) draws from Double Blind unique category word pool with anti-repeat wraparound
   const dbRandRoom = roomManager.createRoom('dbr_h', 'DBRandHost', '👑');
@@ -4147,7 +4169,7 @@ console.log('✅ Round 15 Bug 2 (selectContentEncoding RFC 9110 qvalue syntax & 
   const animalDbPool = new Set(
     dbWordsJson.find(c => c.id === 'animals').pairs.flatMap(e => [e.word, e.close, e.balanced, e.vague])
   );
-  assert.strictEqual(animalDbPool.size, 60);
+  assert.strictEqual(animalDbPool.size, 120);
   assert.ok(!roomManager.startGame(dbRandRoom.code, 'dbr_h').error);
   assert.ok(dbRandRoom.currentWord && dbRandRoom.imposterWord);
   assert.notStrictEqual(dbRandRoom.currentWord.toLowerCase(), dbRandRoom.imposterWord.toLowerCase());
@@ -4171,16 +4193,16 @@ console.log('✅ Round 15 Bug 2 (selectContentEncoding RFC 9110 qvalue syntax & 
   const rResState = roomManager.getClientState(dbRandRoom, rImp);
   assert.strictEqual(rResState.secretWord, dbRandRoom.currentWord);
   assert.strictEqual(rResState.imposterWord, dbRandRoom.imposterWord);
-  // Exhaust remaining 59 random words in animals pool and confirm clean wraparound
+  // Exhaust remaining random words in animals pool and confirm clean wraparound
   assert.strictEqual(dbRandRoom.usedWords.size, 1);
-  for (let r = 1; r < 60; r++) {
+  for (let r = 1; r < animalDbPool.size; r++) {
     assert.ok(!roomManager.playAgain(dbRandRoom.code, 'dbr_h').error);
     assert.ok(!roomManager.startGame(dbRandRoom.code, 'dbr_h').error);
     assert.strictEqual(dbRandRoom.usedWords.size, r + 1);
   }
   assert.ok(!roomManager.playAgain(dbRandRoom.code, 'dbr_h').error);
   assert.ok(!roomManager.startGame(dbRandRoom.code, 'dbr_h').error);
-  assert.strictEqual(dbRandRoom.usedWords.size, 1, 'Random Double Blind pool wraps around after 60 unique words');
+  assert.strictEqual(dbRandRoom.usedWords.size, 1, `Random Double Blind pool wraps around after ${animalDbPool.size} unique words`);
 
   // Question Imposter + Double Blind (5 players, 2 imposters, allowImposterTeammateReveal: true)
   const dbqRoom = roomManager.createRoom('dbq_h', 'DBQHost', '👑');
@@ -4237,17 +4259,23 @@ console.log('✅ Round 15 Bug 2 (selectContentEncoding RFC 9110 qvalue syntax & 
   const wordsJson = JSON.parse(fs.readFileSync(path.join(__dirname, 'words.json'), 'utf-8'));
   const wordHints = JSON.parse(fs.readFileSync(path.join(__dirname, 'word_hints.json'), 'utf-8'));
   const allWords = wordsJson.flatMap(c => c.words);
-  assert.strictEqual(allWords.length, 124, 'Expected 124 words in words.json');
-  assert.strictEqual(Object.keys(wordHints).length, 124, 'Expected 124 entries in word_hints.json');
+  assert.strictEqual(wordsJson.length, 10, 'Expected 10 categories in words.json');
+  assert.strictEqual(allWords.length, 410, 'Expected 410 words in words.json');
+  assert.strictEqual(new Set(allWords.map(w => w.toLowerCase())).size, 410, 'All words in words.json must be unique');
+  assert.strictEqual(Object.keys(wordHints).length, 410, 'Expected 410 entries in word_hints.json');
   for (const w of allWords) {
     const entry = wordHints[w];
     assert.ok(entry, `Missing hint entry for ${w}`);
+    const seenTiers = new Set();
     for (const key of ['vague', 'balanced', 'close']) {
       assert.ok(typeof entry[key] === 'string' && entry[key].trim().length > 0, `Empty ${key} hint for ${w}`);
       assert.ok(
         !entry[key].toLowerCase().includes(w.toLowerCase()),
         `Hint ${key} for ${w} leaks target word: ${entry[key]}`
       );
+      const lowTier = entry[key].trim().toLowerCase();
+      assert.ok(!seenTiers.has(lowTier), `Duplicate hint tier for ${w}: ${entry[key]}`);
+      seenTiers.add(lowTier);
     }
   }
 
@@ -4494,7 +4522,7 @@ console.log('✅ Round 15 Bug 2 (selectContentEncoding RFC 9110 qvalue syntax & 
     assert.strictEqual(roomManager.getClientState(featRoom, p.id).roleInfo.hint, undefined);
   }
   roomManager.evictRoom(featRoom.code);
-  console.log('✅ word_hints (124/124), imposterHintLevel (0..3), sanitizeAvatarCustom, updatePlayerAvatar & 30m cleanup verified');
+  console.log('✅ word_hints (410/410), imposterHintLevel (0..3), sanitizeAvatarCustom, updatePlayerAvatar & 30m cleanup verified');
 }
 
 // Multi-select Word & Question Categories Unit Tests
