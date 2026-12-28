@@ -212,7 +212,7 @@ async function openAndAddCustomQuestion(page, { captureModalFile = null } = {}) 
   await page.locator('[role="dialog"][aria-modal="true"]').waitFor({ state: 'detached' });
 }
 
-test.describe('Visual review gallery (25 screens × 3 devices)', () => {
+test.describe('Visual review gallery (26 screens × 3 devices)', () => {
   let pageErrors = [];
   let consoleErrors = [];
 
@@ -377,7 +377,7 @@ test.describe('Visual review gallery (25 screens × 3 devices)', () => {
     await snap(page, '21-voting-multi-4imp.png');
   });
 
-  test('12, 13, 16, 23, 24 Classic Innocent Flow & Double Blind Results', async ({ page }) => {
+  test('12, 13, 16, 23, 24, 26 Classic Innocent Flow, Clue Hint Results & Double Blind Results', async ({ page }) => {
     // Seed 1: Host (Maya) is Innocent, Bella (b2) is Imposter
     await resetServer(1);
     const roomCode = await createHostRoom(page, 'Maya');
@@ -400,6 +400,28 @@ test.describe('Visual review gallery (25 screens × 3 devices)', () => {
     await readyAllBots(bots);
     await expect(page.getByText('Turn Order')).toBeVisible();
     await snap(page, '16-clue-round.png');
+
+    // 26: Standard Classic Results (seed 1: Bella is deterministically Imposter, Clue Hint = Balanced)
+    await advanceHostToVoting(page);
+    const classicImpBot = bots[1];
+    const classicInnBot = bots[0];
+    if (classicImpBot.stateRef.current?.roleInfo?.role !== 'imposter') {
+      throw new Error(`Expected bots[1] (${classicImpBot.profile.name}) to be Imposter under seed 1`);
+    }
+    await selectVotingCard(page, classicImpBot.profile.name);
+    for (const b of bots) {
+      const target = b === classicImpBot
+        ? classicInnBot.stateRef.current.myPlayerId
+        : classicImpBot.stateRef.current.myPlayerId;
+      await emitAck(b.socket, 'submit_vote', { targetIds: [target] });
+    }
+    await page.getByRole('button', { name: /Confirm Vote for 1 Suspect/i }).click();
+    await expect(page.getByText(/Imposter Was Caught!/i)).toBeVisible();
+    const classicGuessAck = await emitAck(classicImpBot.socket, 'submit_imposter_guess', { guessedWord: 'ZZZZ_NOT_THE_WORD' });
+    if (!classicGuessAck?.success) throw new Error(`Bot submit_imposter_guess failed: ${JSON.stringify(classicGuessAck)}`);
+    await page.getByRole('button', { name: /Play Again/i }).waitFor({ state: 'visible' });
+    await expect(page.locator('[data-testid="results-hero-imposter-hint"]')).toBeVisible();
+    await snap(page, '26-results-classic-hint.png');
 
     // 23 & 24: Double Blind Classic (seed 1: Host Innocent, bot Imposter caught -> wrong guess -> Innocents Win)
     await resetServer(1);

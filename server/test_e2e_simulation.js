@@ -1380,9 +1380,72 @@ async function runE2ESimulation() {
       assert.ok(midGameAv.error, 'update_avatar must be rejected mid-game');
       const hintImposter = dbClients.find((c) => latestState.get(c).roleInfo.role === 'imposter');
       const hintInnocent = dbClients.find((c) => latestState.get(c).roleInfo.role === 'innocent');
-      assert.ok(latestState.get(hintImposter).roleInfo.hint, 'Imposter receives clue hint at level 3');
+      const expectedLvl3Hint = latestState.get(hintImposter).roleInfo.hint;
+      assert.ok(expectedLvl3Hint, 'Imposter receives clue hint at level 3');
       assert.strictEqual(latestState.get(hintImposter).roleInfo.hintLevel, 3);
       assert.strictEqual(latestState.get(hintInnocent).roleInfo.hint, undefined, 'Innocent never receives clue hint');
+      for (const c of dbClients) {
+        assert.strictEqual(latestState.get(c).imposterHint, null, 'Results imposterHint must stay null before results');
+        assert.strictEqual(latestState.get(c).imposterHintLevel, null);
+        assert.ok(latestState.get(c).players.every((p) => p.imposterHint === undefined));
+      }
+
+      // Advance a fresh Classic level 3 round to Results (avoids dbHost/dbGuests[0] 20/5s rate-limit bucket)
+      const rhClients = [
+        await createClientWithIp('198.51.100.220'),
+        await createClientWithIp('198.51.100.221'),
+        await createClientWithIp('198.51.100.222')
+      ];
+      const [rhHost, ...rhGuests] = rhClients;
+      const rhCreate = await emitAck(rhHost, 'create_room', { playerName: 'ResHintHost', avatar: '👑' });
+      assert.ok(rhCreate.success);
+      for (let i = 0; i < rhGuests.length; i++) {
+        assert.ok((await emitAck(rhGuests[i], 'join_room', {
+          roomCode: rhCreate.roomCode,
+          playerName: `ResHintG${i + 1}`,
+          avatar: '🐱'
+        })).success);
+      }
+      assert.ok((await emitAck(rhHost, 'update_settings', {
+        newSettings: { gameMode: 'classic', doubleBlind: false, imposterHintLevel: 3 }
+      })).success);
+      assert.ok((await emitAck(rhHost, 'start_game', {})).success);
+      await new Promise((r) => setTimeout(r, 60));
+      const rhImposter = rhClients.find((c) => latestState.get(c).roleInfo.role === 'imposter');
+      const rhInnocent = rhClients.find((c) => latestState.get(c).roleInfo.role === 'innocent');
+      const rhExpectedHint = latestState.get(rhImposter).roleInfo.hint;
+      assert.ok(rhExpectedHint, 'Imposter receives clue hint at level 3');
+      assert.strictEqual(latestState.get(rhInnocent).roleInfo.hint, undefined);
+      for (const c of rhClients) {
+        assert.strictEqual(latestState.get(c).imposterHint, null);
+        assert.strictEqual(latestState.get(c).imposterHintLevel, null);
+        assert.ok(latestState.get(c).players.every((p) => p.imposterHint === undefined));
+      }
+      for (const c of rhClients) {
+        assert.ok((await emitAck(c, 'player_ready', {})).success);
+      }
+      assert.ok((await emitAck(rhHost, 'start_voting', {})).success);
+      const rhImpId = latestState.get(rhImposter).myPlayerId;
+      for (const c of rhClients) {
+        const otherInn = rhClients.find((o) => o !== c && o !== rhImposter);
+        const target = c === rhInnocent ? latestState.get(otherInn).myPlayerId : latestState.get(rhInnocent).myPlayerId;
+        assert.ok((await emitAck(c, 'submit_vote', { targetIds: [target] })).success);
+      }
+      await new Promise((r) => setTimeout(r, 80));
+      for (const c of rhClients) {
+        const resSt = latestState.get(c);
+        assert.strictEqual(resSt.phase, 'results');
+        assert.strictEqual(resSt.imposterHint, rhExpectedHint, 'Results reveals imposterHint to every client');
+        assert.strictEqual(resSt.imposterHintLevel, 3);
+        for (const p of resSt.players) {
+          if (p.id === rhImpId) {
+            assert.strictEqual(p.imposterHint, rhExpectedHint);
+          } else {
+            assert.strictEqual(p.imposterHint, undefined);
+          }
+        }
+      }
+      assert.ok((await emitAck(rhHost, 'play_again', {})).success);
 
       // Multi-select Word & Question categories over Socket.IO
       assert.ok((await emitAck(dbtHost, 'update_settings', {

@@ -35,7 +35,8 @@ const SCREENS = [
   { id: '22-imposter-guess-imposter', file: '22-imposter-guess-imposter.png', title: 'Imposter Guess: DB Plot Twist', group: 'Voting & Results', config: 'Caught Double Blind imposter decoy reveal + typed guess', captureMode: 'fullPage' },
   { id: '23-imposter-guess-innocent', file: '23-imposter-guess-innocent.png', title: 'Imposter Guess: Innocent Waiting', group: 'Voting & Results', config: 'Suspense view + Host Skip AFK button', captureMode: 'fullPage' },
   { id: '24-results-classic-db', file: '24-results-classic-db.png', title: 'Results: Double Blind Classic', group: 'Voting & Results', config: 'Innocents Win + winner avatars + decoy word', captureMode: 'fullPage' },
-  { id: '25-results-questions-imposter-win', file: '25-results-questions-imposter-win.png', title: 'Results: Question Mode', group: 'Voting & Results', config: 'Imposters Win + author credit + both prompts', captureMode: 'fullPage' }
+  { id: '25-results-questions-imposter-win', file: '25-results-questions-imposter-win.png', title: 'Results: Question Mode', group: 'Voting & Results', config: 'Imposters Win + author credit + both prompts', captureMode: 'fullPage' },
+  { id: '26-results-classic-hint', file: '26-results-classic-hint.png', title: 'Results: Classic + Clue Hint', group: 'Voting & Results', config: 'Standard Classic Results with Secret Word + Imposter Clue Hint (Balanced)', captureMode: 'fullPage' }
 ];
 
 const GROUPS = Array.from(new Set(SCREENS.map((s) => s.group)));

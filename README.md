@@ -17,7 +17,7 @@ Up to **24 players** join on their own smartphones via a 4-letter room code (Jac
 
 ### 1. 🕵️ Classic Word Mode
 - **Content Pool**: **6 categories** containing **124 words** (`server/words.json`) with **3 curated clue hints per word** (`server/word_hints.json`: *Vague*, *Balanced*, and *Close*). Hosts can play **All Categories** or **multi-select** any combination of word categories.
-- **Secret Roles**: Innocents see the Secret Word (e.g., *Pizza*); Imposter(s) see only the category — plus an optional **Imposter Clue Hint** controlled by the host's 4-position slider (`Off` / `Vague` / `Balanced` [default] / `Close`, shown on the Imposter's `RoleCard` only).
+- **Secret Roles**: Innocents see the Secret Word (e.g., *Pizza*); Imposter(s) see only the category — plus an optional **Imposter Clue Hint** controlled by the host's 4-position slider (`Off` / `Vague` / `Balanced` [default] / `Close`, shown on the Imposter's `RoleCard` only and revealed on **Results**).
 - **Clue Round**: Players take turns giving a 1-word or short clue aloud (kept in speaking order).
 - **Discussion & Voting**: Vote out who you believe is the Imposter (in multi-imposter rounds, every player selects `requiredVotes` distinct non-self suspects).
 - **Shared Last Stand**: If all imposters are caught, they share **1 final typed guess** (no multiple-choice options; forgiving matching ignores case, punctuation, leading articles, and spaces) to steal the win. The host can also skip the guess (`Skip Imposter Guess` / `skip_imposter_guess`) if the caught imposter(s) are AFK.
@@ -127,8 +127,8 @@ To look up your local IP manually:
 | `npm run test:e2e` | Run the **27-section** full-stack Socket.IO simulation (`server/test_e2e_simulation.js`, incl. 12p/4-imposter, 24p LAN join, 24p burst coalescing, Question Mode + custom questions, Double Blind Classic & Question Mode, custom avatar sync/lock, Imposter clue hints, AFK recovery, `TRUST_PROXY`, rate limits, and `player_ready` suppression). |
 | `npm test` | Run `test:unit` followed by `test:e2e`. |
 | `npm run test:browser` | Run the zero-dep headless browser E2E, CSP, a11y, focus-trap & 150–200% zoom suite (`server/test_browser_e2e.js`). Requires `client/dist` to be built and a Chromium/Chrome/Edge binary (auto-detected or set via `BROWSER_PATH`). |
-| `npm run test:visual` | Run local Playwright visual screenshot tests across **25 screens × 3 devices** (`Mobile Safari` WebKit, `Mobile Chrome`, `Desktop Chrome` = 75 baselines in `tests/visual/screenshots.spec.mjs`). Not CI-enforced (font/emoji rendering differs between Windows and Linux). |
-| `npm run test:visual:update` | Capture/update all 75 local screenshot baselines and rebuild `tests/visual/visual-gallery.html`. |
+| `npm run test:visual` | Run local Playwright visual screenshot tests across **26 screens × 3 devices** (`Mobile Safari` WebKit, `Mobile Chrome`, `Desktop Chrome` = 78 baselines in `tests/visual/screenshots.spec.mjs`). Not CI-enforced (font/emoji rendering differs between Windows and Linux). |
+| `npm run test:visual:update` | Capture/update all 78 local screenshot baselines and rebuild `tests/visual/visual-gallery.html`. |
 | `npm run test:visual:gallery` | Rebuild the self-contained interactive side-by-side HTML review board (`tests/visual/visual-gallery.html`) with inlined PNGs. |
 | `npm run test:visual:serve` | Serve `tests/visual/visual-gallery.html` locally at `http://localhost:3109/`. |
 | `npm run test:visual:report` | Open the generated Playwright HTML diff report. |

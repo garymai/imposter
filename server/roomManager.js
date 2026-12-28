@@ -1012,6 +1012,8 @@ class RoomManager {
       currentCategory: null,
       currentWord: null,
       imposterWord: null,
+      imposterHint: null,
+      imposterHintLevel: null,
       currentQuestionPair: null,
       answers: {}, // playerId -> string
       customQuestions: (this.persistentCustomQuestions || [])
@@ -1830,6 +1832,8 @@ class RoomManager {
       room.currentQuestionPair = chosenPair;
       room.currentWord = null;
       room.imposterWord = null;
+      room.imposterHint = null;
+      room.imposterHintLevel = null;
       room.answers = {};
       room.imposterIds = imposterIds;
       room.clueOrder = [];
@@ -1870,6 +1874,8 @@ class RoomManager {
     let chosenCat = null;
     let chosenWord = null;
     let imposterWord = null;
+    let imposterHint = null;
+    let imposterHintLevel = null;
     let guessOptions = [];
 
     if (isDoubleBlind) {
@@ -1937,6 +1943,14 @@ class RoomManager {
       chosenCat = chosenEntry.category;
       chosenWord = chosenEntry.word;
 
+      const hintLevel = Number.isInteger(room.settings.imposterHintLevel)
+        ? room.settings.imposterHintLevel
+        : 2;
+      const hintKey = hintLevel > 0 ? IMPOSTER_HINT_KEYS[hintLevel] : null;
+      const hintEntry = hintKey && chosenWord ? wordHintsData[chosenWord] : null;
+      imposterHint = hintEntry && hintEntry[hintKey] ? hintEntry[hintKey] : null;
+      imposterHintLevel = imposterHint ? hintLevel : null;
+
       // Typed-only Last Stand: never send multiple-choice word options
       guessOptions = [];
     }
@@ -1948,6 +1962,8 @@ class RoomManager {
     room.currentCategory = { id: chosenCat.id, name: chosenCat.name, icon: chosenCat.icon };
     room.currentWord = chosenWord;
     room.imposterWord = imposterWord;
+    room.imposterHint = imposterHint;
+    room.imposterHintLevel = imposterHintLevel;
     room.currentQuestionPair = null;
     room.answers = {};
     room.imposterIds = imposterIds;
@@ -2456,6 +2472,8 @@ class RoomManager {
     room.currentCategory = null;
     room.currentWord = null;
     room.imposterWord = null;
+    room.imposterHint = null;
+    room.imposterHintLevel = null;
     room.currentQuestionPair = null;
     room.answers = {};
     room.imposterIds = [];
@@ -2490,6 +2508,9 @@ class RoomManager {
 
     // In lobby or after game ends (results), full transparency is allowed
     const showAllSecrets = room.phase === 'results';
+    const roundImposterHint =
+      !isQuestionsMode && !isDoubleBlind ? (room.imposterHint || null) : null;
+    const roundImposterHintLevel = roundImposterHint ? (room.imposterHintLevel || null) : null;
 
     let roleInfo = null;
     if (room.phase !== 'lobby') {
@@ -2560,18 +2581,9 @@ class RoomManager {
           };
           if (isDoubleBlind) {
             roleInfo.decoyWord = room.imposterWord;
-          } else {
-            const hintLevel = Number.isInteger(room.settings.imposterHintLevel)
-              ? room.settings.imposterHintLevel
-              : 2;
-            if (hintLevel > 0) {
-              const hintKey = IMPOSTER_HINT_KEYS[hintLevel];
-              const hintEntry = wordHintsData[room.currentWord];
-              if (hintKey && hintEntry && hintEntry[hintKey]) {
-                roleInfo.hint = hintEntry[hintKey];
-                roleInfo.hintLevel = hintLevel;
-              }
-            }
+          } else if (roundImposterHint) {
+            roleInfo.hint = roundImposterHint;
+            roleInfo.hintLevel = roundImposterHintLevel;
           }
         } else {
           roleInfo = {
@@ -2627,12 +2639,16 @@ class RoomManager {
         hasVoted: votedPlayerIds.includes(p.id),
         hasAnswered: !!room.answers[p.id],
         answer: showAnswers ? (room.answers[p.id] || '') : undefined,
-        // Reveal imposter role only during results phase
+        // Reveal imposter role and Classic clue hint only during results phase
         role: showAllSecrets
           ? room.imposterIds.includes(p.id)
             ? 'imposter'
             : 'innocent'
-          : undefined
+          : undefined,
+        imposterHint:
+          showAllSecrets && room.imposterIds.includes(p.id) && roundImposterHint
+            ? roundImposterHint
+            : undefined
       })),
       settings: room.settings,
       requiredVotes: this.getRequiredVotes(room),
@@ -2645,6 +2661,8 @@ class RoomManager {
       voteResults: room.voteResults,
       secretWord: showAllSecrets ? room.currentWord : null,
       imposterWord: showAllSecrets ? (room.imposterWord || null) : null,
+      imposterHint: showAllSecrets ? roundImposterHint : null,
+      imposterHintLevel: showAllSecrets ? roundImposterHintLevel : null,
       revealedQuestion:
         isQuestionsMode && (showAllSecrets || (!isDoubleBlind && showAnswers)) && room.currentQuestionPair
           ? room.currentQuestionPair.normalQuestion

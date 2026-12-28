@@ -1614,11 +1614,25 @@ async function main() {
     );
     const winnerAvatarsCount = await hostCdp.eval(`document.querySelectorAll('[data-testid="results-winner-avatars"] > div').length`);
     assert.ok(winnerAvatarsCount >= 1, 'Results screen must render winning group avatars at top');
+    const heroHintText = await hostCdp.eval(`document.querySelector('[data-testid="results-hero-imposter-hint"]')?.innerText || ''`);
+    assert.match(heroHintText, /Imposters’ Clue Hint \(Balanced\)/i, 'Classic Results hero must show Imposters’ Clue Hint (Balanced)');
+    const playerHintCount = await hostCdp.eval(`document.querySelectorAll('[data-testid="results-player-imposter-hint"]').length`);
+    assert.strictEqual(playerHintCount, 4, 'Classic 4-imposter Results must show Clue Hint on all 4 imposter cards only');
     const firstResultCard = await hostCdp.eval(`(() => {
       const h = Array.from(document.querySelectorAll('h2')).find(el => /Players, Roles/i.test(el.innerText));
       return h?.nextElementSibling?.firstElementChild?.innerText || '';
     })()`);
     assert.match(firstResultCard, /BrowserHost/, '(You) must be pinned at index 0 in Results breakdown');
+    for (const [w, h, px] of [
+      [360, 740, 16],
+      [390, 844, 32]
+    ]) {
+      await setViewportAndZoom(hostCdp, w, h, px);
+      await assertNoHorizontalOverflow(hostCdp, `Classic Results ${w}x${h} @ ${px}px`, [
+        '[data-testid="results-hero-imposter-hint"]'
+      ]);
+    }
+    await setViewportAndZoom(hostCdp, 1280, 900, 16);
     await sleep(300); // Allow confetti canvas animation to run under CSP
     if (imposterCdp) {
       const impCsp = await imposterCdp.eval(`window.__cspViolations || []`);

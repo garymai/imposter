@@ -3966,9 +3966,12 @@ console.log('✅ Round 15 Bug 2 (selectContentEncoding RFC 9110 qvalue syntax & 
     assert.strictEqual(state.roleInfo.hintLevel, undefined, `${label}: hintLevel must NEVER leak in Double Blind`);
     assert.strictEqual(state.secretWord, null, `${label}: secretWord must be null`);
     assert.strictEqual(state.imposterWord, null, `${label}: imposterWord must be null`);
+    assert.strictEqual(state.imposterHint, null, `${label}: imposterHint must be null`);
+    assert.strictEqual(state.imposterHintLevel, null, `${label}: imposterHintLevel must be null`);
     assert.deepStrictEqual(state.guessOptions, [], `${label}: guessOptions must be empty`);
     for (const p of state.players) {
       assert.strictEqual(p.role, undefined, `${label}: players[].role must be undefined`);
+      assert.strictEqual(p.imposterHint, undefined, `${label}: players[].imposterHint must be undefined`);
     }
     if (isQuestions) {
       assert.strictEqual(state.revealedQuestion, null, `${label}: revealedQuestion must be null in Double Blind`);
@@ -4114,6 +4117,9 @@ console.log('✅ Round 15 Bug 2 (selectContentEncoding RFC 9110 qvalue syntax & 
   const resState = roomManager.getClientState(dbRoom, dbInnIds[0]);
   assert.strictEqual(resState.secretWord, dbRoom.currentWord);
   assert.strictEqual(resState.imposterWord, dbRoom.imposterWord);
+  assert.strictEqual(resState.imposterHint, null, 'Double Blind Classic results must not expose imposterHint');
+  assert.strictEqual(resState.imposterHintLevel, null, 'Double Blind Classic results must not expose imposterHintLevel');
+  assert.ok(resState.players.every(p => p.imposterHint === undefined), 'Double Blind Classic players[].imposterHint must be undefined');
   assert.ok(resState.players.every(p => p.role === 'imposter' || p.role === 'innocent'));
 
   // Anti-repeat across all 15 curated pairs in 'food' category, then cycle
@@ -4413,15 +4419,25 @@ console.log('✅ Round 15 Bug 2 (selectContentEncoding RFC 9110 qvalue syntax & 
   assert.strictEqual(featReconnCustom.hat, 'wizard', 'avatarCustom.hat persists across reconnect');
   assert.strictEqual(featReconnCustom.drawing, validPng1, 'avatarCustom.drawing persists across reconnect');
 
-  // Level 0 = Off -> no hint attached
+  // Level 0 = Off -> no hint attached (even in results)
   assert.ifError(roomManager.updateSettings(featRoom.code, 'feat_h2', { imposterHintLevel: 0 }).error);
   roomManager.startGame(featRoom.code, 'feat_h2');
   const imp0 = featRoom.imposterIds[0];
   assert.strictEqual(roomManager.getClientState(featRoom, imp0).roleInfo.hint, undefined);
+  assert.strictEqual(roomManager.getClientState(featRoom, imp0).imposterHint, null);
+  assert.strictEqual(roomManager.getClientState(featRoom, imp0).imposterHintLevel, null);
   assert.ok(roomManager.updatePlayerAvatar(featRoom.code, imp0, '🐸', null).error, 'Avatar locked mid-game');
+  for (const p of featRoom.players) roomManager.playerReady(featRoom.code, p.id);
+  roomManager.startVoting(featRoom.code, 'feat_h2');
+  roomManager.forceAdvancePhase(featRoom.code, 'feat_h2'); // 0 votes -> results
+  assert.strictEqual(featRoom.phase, 'results');
+  const offResSt = roomManager.getClientState(featRoom, 'feat_h2');
+  assert.strictEqual(offResSt.imposterHint, null);
+  assert.strictEqual(offResSt.imposterHintLevel, null);
+  assert.ok(offResSt.players.every(p => p.imposterHint === undefined));
   roomManager.playAgain(featRoom.code, 'feat_h2');
 
-  // Levels 1, 2, 3 attach exact curated hints for Imposter ONLY (never Innocent)
+  // Levels 1, 2, 3 attach exact curated hints for Imposter ONLY (never Innocent) and hide results hint fields pre-results
   for (const [lvl, key] of [[1, 'vague'], [2, 'balanced'], [3, 'close']]) {
     assert.ifError(roomManager.updateSettings(featRoom.code, 'feat_h2', { imposterHintLevel: lvl, doubleBlind: false }).error);
     roomManager.startGame(featRoom.code, 'feat_h2');
@@ -4432,8 +4448,44 @@ console.log('✅ Round 15 Bug 2 (selectContentEncoding RFC 9110 qvalue syntax & 
     assert.strictEqual(impSt.roleInfo.hint, wordHints[featRoom.currentWord][key]);
     assert.strictEqual(impSt.roleInfo.hintLevel, lvl);
     assert.strictEqual(innSt.roleInfo.hint, undefined, 'Innocent must never receive clue hint');
+    assert.strictEqual(impSt.imposterHint, null, 'Results imposterHint must be null pre-results');
+    assert.strictEqual(impSt.imposterHintLevel, null, 'Results imposterHintLevel must be null pre-results');
+    assert.strictEqual(innSt.imposterHint, null, 'Results imposterHint must be null pre-results for Innocent');
+    assert.strictEqual(innSt.imposterHintLevel, null, 'Results imposterHintLevel must be null pre-results for Innocent');
+    assert.ok(impSt.players.every(p => p.imposterHint === undefined), 'players[].imposterHint must be undefined pre-results');
+    assert.ok(innSt.players.every(p => p.imposterHint === undefined), 'players[].imposterHint must be undefined pre-results');
     roomManager.playAgain(featRoom.code, 'feat_h2');
   }
+
+  // 5-player 2-imposter Classic level 2 -> results reveals imposterHint for every imposter ONLY
+  roomManager.joinRoom(featRoom.code, 'feat_3', 'Feat3', '🦁');
+  roomManager.joinRoom(featRoom.code, 'feat_4', 'Feat4', '🐨');
+  assert.ifError(roomManager.updateSettings(featRoom.code, 'feat_h2', { imposterCount: 2, imposterHintLevel: 2, doubleBlind: false }).error);
+  assert.ifError(roomManager.startGame(featRoom.code, 'feat_h2').error);
+  const expectedBalancedHint = wordHints[featRoom.currentWord].balanced;
+  assert.strictEqual(featRoom.imposterHint, expectedBalancedHint);
+  assert.strictEqual(featRoom.imposterHintLevel, 2);
+  for (const p of featRoom.players) roomManager.playerReady(featRoom.code, p.id);
+  roomManager.startVoting(featRoom.code, 'feat_h2');
+  roomManager.forceAdvancePhase(featRoom.code, 'feat_h2'); // 0 votes -> results
+  assert.strictEqual(featRoom.phase, 'results');
+  const imp2Id = featRoom.imposterIds[0];
+  const inn2Id = featRoom.players.find(p => !featRoom.imposterIds.includes(p.id)).id;
+  for (const viewerId of [imp2Id, inn2Id]) {
+    const resSt = roomManager.getClientState(featRoom, viewerId);
+    assert.strictEqual(resSt.imposterHint, expectedBalancedHint);
+    assert.strictEqual(resSt.imposterHintLevel, 2);
+    for (const p of resSt.players) {
+      if (featRoom.imposterIds.includes(p.id)) {
+        assert.strictEqual(p.imposterHint, expectedBalancedHint, 'Each imposter must have imposterHint at results');
+      } else {
+        assert.strictEqual(p.imposterHint, undefined, 'Innocents must not have imposterHint at results');
+      }
+    }
+  }
+  assert.ifError(roomManager.playAgain(featRoom.code, 'feat_h2').error);
+  assert.strictEqual(featRoom.imposterHint, null, 'playAgain must clear imposterHint');
+  assert.strictEqual(featRoom.imposterHintLevel, null, 'playAgain must clear imposterHintLevel');
 
   // Double Blind NEVER attaches hint
   assert.ifError(roomManager.updateSettings(featRoom.code, 'feat_h2', { doubleBlind: true, imposterHintLevel: 3 }).error);

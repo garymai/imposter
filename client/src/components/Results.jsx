@@ -5,6 +5,8 @@ import PlayerAvatar from './PlayerAvatar';
 import ScrollFadeBar from './ScrollFadeBar';
 import { sortSelfFirst } from '../utils/playerOrder';
 
+const HINT_LEVEL_NAMES = { 1: 'Vague', 2: 'Balanced', 3: 'Close' };
+
 export default function Results() {
   const { gameState, playAgain, leaveRoom, isRoomReady, error, errorId } = useSocket();
   const [isResetting, setIsResetting] = useState(false);
@@ -14,6 +16,7 @@ export default function Results() {
   const isMultiImposter = (gameState?.settings?.imposterCount || 1) > 1;
   const winReason = gameState?.winReason;
   const secretWord = gameState?.secretWord;
+  const imposterHintLevelLabel = HINT_LEVEL_NAMES[gameState?.imposterHintLevel] || null;
   const players = gameState?.players || [];
   const sortedPlayers = sortSelfFirst(players, (p) => p.id, gameState?.myPlayerId);
   const winningGroup = innocentsWon
@@ -193,6 +196,29 @@ export default function Results() {
                 </span>
               </div>
             </div>
+          ) : gameState?.imposterHint ? (
+            <div className="mt-5 space-y-2.5 text-left">
+              <div className="p-3.5 bg-slate-950/90 border border-slate-800 rounded-2xl">
+                <span className="text-[11px] uppercase tracking-widest font-black text-emerald-400 block mb-0.5">
+                  <span aria-hidden="true">🛡️</span> Secret Word
+                </span>
+                <span dir="auto" className="text-xl sm:text-2xl font-black text-white tracking-wider break-words block">
+                  <bdi dir="auto">{secretWord}</bdi>
+                </span>
+              </div>
+              <div
+                data-testid="results-hero-imposter-hint"
+                className="p-3.5 bg-slate-950/90 border border-amber-500/40 rounded-2xl"
+              >
+                <span className="text-[11px] uppercase tracking-widest font-black text-amber-300 block mb-0.5">
+                  <span aria-hidden="true">💡</span> {isMultiImposter ? 'Imposters’ Clue Hint' : 'Imposter Clue Hint'}
+                  {imposterHintLevelLabel ? ` (${imposterHintLevelLabel})` : ''}
+                </span>
+                <span dir="auto" className="text-xl sm:text-2xl font-black text-amber-100 tracking-wider break-words block">
+                  <bdi dir="auto">{gameState.imposterHint}</bdi>
+                </span>
+              </div>
+            </div>
           ) : (
             <div className="mt-5 p-3.5 bg-slate-950/80 border border-slate-800 rounded-2xl inline-block w-full">
               <span className="text-xs uppercase tracking-widest font-semibold text-slate-400 block mb-1">
@@ -222,7 +248,7 @@ export default function Results() {
               const hasLeft = Boolean(player.hasLeft);
 
               return (
-                <div
+                <article
                   key={player.id}
                   className={`p-2.5 sm:p-3 rounded-2xl border flex flex-col gap-1.5 transition ${
                     hasLeft
@@ -289,7 +315,23 @@ export default function Results() {
                       <span dir="auto" className="font-bold block">&ldquo;<bdi dir="auto">{player.answer}</bdi>&rdquo;</span>
                     </div>
                   )}
-                </div>
+
+                  {/* Display Classic imposter clue hint full width below header row */}
+                  {isImp && player.imposterHint && (
+                    <div
+                      data-testid="results-player-imposter-hint"
+                      className="w-full px-2.5 py-1.5 bg-amber-950/30 rounded-lg border border-amber-500/30 text-xs text-amber-100 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 break-words"
+                    >
+                      <span aria-hidden="true" className="flex-shrink-0">💡</span>
+                      <span className="text-amber-300 font-semibold text-[11px] uppercase tracking-wider">
+                        Clue Hint{imposterHintLevelLabel ? ` (${imposterHintLevelLabel})` : ''}:
+                      </span>
+                      <span dir="auto" className="font-bold text-amber-100 min-w-0 max-w-full break-words">
+                        <bdi dir="auto">{player.imposterHint}</bdi>
+                      </span>
+                    </div>
+                  )}
+                </article>
               );
             })}
           </div>
