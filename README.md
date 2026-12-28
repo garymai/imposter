@@ -57,7 +57,7 @@ The host can enable **Double Blind Mode** (`doubleBlind`) on top of **either** C
 - **Results Winner Showcase**: The top hero on **Results** displays the winning group's customized avatars.
 - **Join Flow & Player Lists**: Room code sits at the bottom of the Join form so Nickname and Avatar customization stay grouped; **`(You)` is pinned at index 0** in Lobby, Answers Submitted, Submitted Answers, Votes Submitted, and Results (Clue Round keeps actual speaking order); compact 2-column mobile grids auto-reflow to 1 column at 200% zoom.
 - **Scroll Indicator**: A clear bottom gradient fade appears whenever content extends below the fold.
-- **Streamlined Role Reveal**: Tap anywhere on the card to reveal/hide (no duplicate footer button) and tap the high-contrast emerald **Ready** button.
+- **Streamlined Role Reveal**: Tap anywhere on the card to reveal/hide (no duplicate footer button); the high-contrast emerald **Ready** button stays disabled (**Reveal Role First** / **Reveal Word First**) until you reveal your card at least once.
 
 ---
 

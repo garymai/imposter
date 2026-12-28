@@ -9,6 +9,7 @@ const HINT_LEVEL_NAMES = { 1: 'Vague', 2: 'Balanced', 3: 'Close' };
 export default function RoleCard() {
   const { gameState, playerReady, forceAdvance, isRoomReady, error, errorId } = useSocket();
   const [isRevealed, setIsRevealed] = useState(false);
+  const [hasRevealedOnce, setHasRevealedOnce] = useState(false);
   const [pendingAction, setPendingAction] = useState(null); // null | 'primary' | 'secondary'
   const [confirmForceAdvance, setConfirmForceAdvance] = useState(false);
   const forceTimerRef = useRef(null);
@@ -48,13 +49,18 @@ export default function RoleCard() {
   }, [players.length, gameState?.isHost, readyCount >= totalPlayers]);
 
   useEffect(() => {
+    setIsRevealed(false);
+    setHasRevealedOnce(false);
+  }, [gameState?.code]);
+
+  useEffect(() => {
     return () => {
       if (forceTimerRef.current) clearTimeout(forceTimerRef.current);
     };
   }, []);
 
   const handleConfirmReady = () => {
-    if (!isRoomReady || hasConfirmed || pendingAction) return;
+    if (!isRoomReady || hasConfirmed || pendingAction || !hasRevealedOnce) return;
     setPendingAction('primary');
     playerReady(() => {
       setPendingAction(null);
@@ -84,7 +90,11 @@ export default function RoleCard() {
   };
 
   const toggleReveal = () => {
-    setIsRevealed((prev) => !prev);
+    setIsRevealed((prev) => {
+      const next = !prev;
+      if (next) setHasRevealedOnce(true);
+      return next;
+    });
   };
 
   return (
@@ -291,11 +301,11 @@ export default function RoleCard() {
         )}
         <button
           onClick={handleConfirmReady}
-          disabled={hasConfirmed || Boolean(pendingAction) || !isRoomReady}
+          disabled={!hasRevealedOnce || hasConfirmed || Boolean(pendingAction) || !isRoomReady}
           className={`w-full min-h-[44px] px-3 sm:px-4 py-3 sm:py-3.5 [@media(max-height:500px)]:py-2 rounded-2xl font-black text-base [@media(max-height:500px)]:text-sm flex flex-wrap items-center justify-center gap-2 text-center leading-tight transition shadow-xl ${
             hasConfirmed
               ? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 cursor-not-allowed shadow-none'
-              : pendingAction || !isRoomReady
+              : !hasRevealedOnce || pendingAction || !isRoomReady
               ? 'bg-slate-800 text-slate-400 border border-slate-700 cursor-not-allowed shadow-none'
               : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-emerald-500/25 active:scale-[0.99]'
           }`}
@@ -307,6 +317,13 @@ export default function RoleCard() {
             </>
           ) : pendingAction === 'primary' ? (
             <span className="min-w-0 max-w-full break-words">Confirming...</span>
+          ) : !hasRevealedOnce ? (
+            <>
+              <Lock className="w-4 h-4 flex-shrink-0" />
+              <span className="min-w-0 max-w-full break-words">
+                {isDoubleBlind ? 'Reveal Word First' : 'Reveal Role First'}
+              </span>
+            </>
           ) : (
             <span className="min-w-0 max-w-full break-words">Ready</span>
           )}

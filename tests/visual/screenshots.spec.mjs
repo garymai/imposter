@@ -368,6 +368,7 @@ test.describe('Visual review gallery (26 screens × 3 devices)', () => {
     await expect(page.getByRole('button', { name: '4 imposters' })).toHaveAttribute('aria-pressed', 'true');
     await page.getByRole('button', { name: 'Start Game' }).click();
     await page.getByRole('button', { name: /Reveal secret/i }).waitFor({ state: 'visible' });
+    await page.getByRole('button', { name: /Reveal secret/i }).click();
     await page.getByRole('button', { name: /^Ready$/i }).click();
     await readyAllBots(bots11);
     await advanceHostToVoting(page);
@@ -388,6 +389,7 @@ test.describe('Visual review gallery (26 screens × 3 devices)', () => {
     // 12: RoleCard Hidden
     const revealBtn = page.getByRole('button', { name: 'Reveal secret role' });
     await expect(revealBtn).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Reveal Role First' })).toBeDisabled();
     await snap(page, '12-role-card-hidden.png');
 
     // 13: RoleCard Innocent Revealed
@@ -432,6 +434,7 @@ test.describe('Visual review gallery (26 screens × 3 devices)', () => {
     await expect(page.getByText('Decoy Word Closeness')).toBeVisible();
     await page.getByRole('button', { name: 'Start Game' }).click();
     await page.getByRole('button', { name: /Reveal secret/i }).waitFor({ state: 'visible' });
+    await page.getByRole('button', { name: /Reveal secret/i }).click();
     await page.getByRole('button', { name: /^Ready$/i }).click();
     await readyAllBots(dbBots);
     await advanceHostToVoting(page);

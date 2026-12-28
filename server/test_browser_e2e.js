@@ -1444,6 +1444,26 @@ async function main() {
       return btns.some(b => /Hide My Role|Tap to Reveal Role|Hide My Word|Tap to Reveal Word/i.test(b.innerText || ''));
     })()`);
     assert.strictEqual(roleFooterHasDupReveal, false, 'Duplicate reveal/hide footer button must be removed');
+    const initialClassicReady = await hostCdp.eval(`(() => {
+      const btn = Array.from(document.querySelectorAll('button')).find(b => /Reveal Role First/i.test(b.innerText || ''));
+      return { found: Boolean(btn), disabled: Boolean(btn?.disabled) };
+    })()`);
+    assert.deepStrictEqual(initialClassicReady, { found: true, disabled: true }, 'Classic Ready button must be disabled as Reveal Role First until revealed');
+    await hostCdp.eval(`document.querySelector('[role="button"][aria-label*="Reveal secret"]')?.click()`);
+    await hostCdp.waitFor(
+      `Array.from(document.querySelectorAll('button')).some(b => /^Ready$/i.test((b.innerText || '').trim()) && !b.disabled)`,
+      'Classic Ready button enabled after reveal'
+    );
+    await hostCdp.eval(`document.querySelector('[role="button"][aria-label*="Hide secret"]')?.click()`);
+    await hostCdp.waitFor(
+      `/Role Is Hidden/i.test(document.body.innerText)`,
+      'Classic role card re-hidden'
+    );
+    const readyAfterRehide = await hostCdp.eval(`(() => {
+      const btn = Array.from(document.querySelectorAll('button')).find(b => /^Ready$/i.test((b.innerText || '').trim()));
+      return { found: Boolean(btn), disabled: Boolean(btn?.disabled) };
+    })()`);
+    assert.deepStrictEqual(readyAfterRehide, { found: true, disabled: false }, 'Ready button must remain enabled after re-hiding role card');
     await clickButtonByText(hostCdp, 'Ready', true);
     await Promise.all(botSockets.map((bot) => emitAck(bot, 'player_ready', {})));
     await hostCdp.waitFor(
@@ -1960,7 +1980,16 @@ async function main() {
       `/Word Is Hidden/i.test(document.body.innerText)`,
       'Double Blind neutral hidden RoleCard'
     );
+    const initialDbReady = await hostCdp.eval(`(() => {
+      const btn = Array.from(document.querySelectorAll('button')).find(b => /Reveal Word First/i.test(b.innerText || ''));
+      return { found: Boolean(btn), disabled: Boolean(btn?.disabled) };
+    })()`);
+    assert.deepStrictEqual(initialDbReady, { found: true, disabled: true }, 'Double Blind Ready button must be disabled as Reveal Word First until revealed');
     await hostCdp.eval(`document.querySelector('[role="button"][aria-label*="Reveal secret"]')?.click()`);
+    await hostCdp.waitFor(
+      `Array.from(document.querySelectorAll('button')).some(b => /^Ready$/i.test((b.innerText || '').trim()) && !b.disabled)`,
+      'Double Blind Ready button enabled after reveal'
+    );
     await hostCdp.waitFor(
       `/Double Blind — Secret Word/i.test(document.body.innerText)`,
       'Double Blind revealed neutral RoleCard'

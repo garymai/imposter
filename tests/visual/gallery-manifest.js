@@ -20,7 +20,7 @@ const SCREENS = [
   { id: '10-modal-qr-code', file: '10-modal-qr-code.png', title: 'Modal: QR Code', group: 'Lobby & Modals', config: 'Deterministic LAN IP 192.168.1.50 & QR canvas', captureMode: 'viewport' },
   { id: '11-modal-custom-questions', file: '11-modal-custom-questions.png', title: 'Modal: Custom Questions', group: 'Lobby & Modals', config: '1 submitted prompt + form', captureMode: 'viewport' },
 
-  { id: '12-role-card-hidden', file: '12-role-card-hidden.png', title: 'RoleCard: Hidden', group: 'Classic Mode', config: 'Tap to Reveal card + emerald Ready button', captureMode: 'fullPage' },
+  { id: '12-role-card-hidden', file: '12-role-card-hidden.png', title: 'RoleCard: Hidden', group: 'Classic Mode', config: 'Tap to Reveal card + disabled Ready button until revealed', captureMode: 'fullPage' },
   { id: '13-role-card-innocent', file: '13-role-card-innocent.png', title: 'RoleCard: Innocent Revealed', group: 'Classic Mode', config: 'Classic Innocent sees Secret Word', captureMode: 'fullPage' },
   { id: '14-role-card-imposter-hint', file: '14-role-card-imposter-hint.png', title: 'RoleCard: Imposter + Clue Hint', group: 'Classic Mode', config: '??? HIDDEN ??? + Clue Hint (Balanced)', captureMode: 'fullPage' },
   { id: '15-role-card-double-blind', file: '15-role-card-double-blind.png', title: 'RoleCard: Double Blind Word', group: 'Classic Mode', config: 'Neutral assigned decoy word card', captureMode: 'fullPage' },
